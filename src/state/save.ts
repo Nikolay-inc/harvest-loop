@@ -1,0 +1,342 @@
+// Сохранение игры: формат, миграции по version и SaveService — единая точка load/save.
+// Данные лежат в localStorage (в приложении — Preferences, preferencesBackend.ts), в облако уходят через
+// src/cloud/sync.ts. Формат — по плану (шаг 1.2); поля этапов 2–10 пока пустые и заполняются своими шагами.
+// Логика без Phaser — покрыта тестами (tests/save.test.ts).
+
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'harvest-loop.save';
+
+export type Stars = 1 | 2 | 3;
+export type Lang = '' | 'en' | 'ru';
+
+/** Постройка на карте фермы (этап 5): id — уникальный, type — из каталога, x/y — клетка, lv — 1–3, t0 — начало цикла, мс. */
+export interface Building {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  lv: number;
+  t0: number;
+}
+
+/** Постройка на складе (этап 5.1). */
+export interface InventoryItem {
+  type: string;
+  lv: number;
+}
+
+/** Задания дня (этап 6.3). */
+export interface Quests {
+  /** День заданий по местному времени, YYYY-MM-DD; пусто — заданий ещё не было. */
+  day: string;
+  list: { id: string; progress: number; claimed: boolean }[];
+  /** Сундук за все три забран. */
+  chestClaimed: boolean;
+}
+
+/** Настройки устройства: в облако не уходят и при слиянии не меняются. */
+export interface Settings {
+  /** Язык интерфейса; пусто — как в системе. */
+  lang: Lang;
+  sound: boolean;
+  music: boolean;
+  vibration: boolean;
+}
+
+export interface SaveData {
+  version: number;
+  /** Время последнего изменения (ISO) — по нему сливаются устройство и облако (merge.ts). */
+  updatedAt: string;
+  /** Урожай: только с уровней, тратится на постройки. */
+  harvest: number;
+  coins: number;
+  /** Следующий уровень для кнопки «Играть» (первый непройденный), с 1. */
+  level: number;
+  /** Лучший результат уровня: номер → 1–3 звезды. */
+  stars: Record<number, Stars>;
+  /** Запас бустеров: «Буксир», «Навес +2», «Разворот». */
+  boosters: { tow: number; shed: number; turn: number };
+  buildings: Building[];
+  /** Открытые участки карты по номеру (этап 5.1). */
+  plots: boolean[];
+  inventory: InventoryItem[];
+  /** Сколько порогов уюта уже выдали награду (этап 5.2). */
+  cozyClaimed: number;
+  farmerXp: number;
+  /** Модели тракторов из коллекции (этап 6.2), tractorSkin — выбранная. */
+  tractorsOwned: string[];
+  tractorSkin: string;
+  quests: Quests;
+  /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
+  flags: Record<string, boolean>;
+  settings: Settings;
+}
+
+export const DEFAULT_TRACTOR = 'classic';
+
+export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true });
+
+export const emptySave = (now = new Date()): SaveData => ({
+  version: SAVE_VERSION,
+  updatedAt: now.toISOString(),
+  harvest: 0,
+  coins: 0,
+  level: 1,
+  stars: {},
+  boosters: { tow: 0, shed: 0, turn: 0 },
+  buildings: [],
+  plots: [],
+  inventory: [],
+  cozyClaimed: 0,
+  farmerXp: 0,
+  tractorsOwned: [DEFAULT_TRACTOR],
+  tractorSkin: DEFAULT_TRACTOR,
+  quests: { day: '', list: [], chestClaimed: false },
+  flags: {},
+  settings: defaultSettings(),
+});
+
+// ---------------------------------------------------------------------------
+// Приведение сырых данных к формату
+
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Целое ≥ 0 (иначе fallback). */
+const count = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback);
+const str = (v: unknown, max = 64): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
+function normalizeStars(raw: unknown): Record<number, Stars> {
+  const out: Record<number, Stars> = {};
+  if (!isObj(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const id = Number(k);
+    if (Number.isInteger(id) && id >= 1 && (v === 1 || v === 2 || v === 3)) out[id] = v;
+  }
+  return out;
+}
+
+function normalizeBuilding(raw: unknown): Building | null {
+  if (!isObj(raw)) return null;
+  const id = str(raw.id);
+  const type = str(raw.type);
+  if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0) };
+}
+
+function normalizeQuests(raw: unknown): Quests {
+  const q: Quests = { day: '', list: [], chestClaimed: false };
+  if (!isObj(raw)) return q;
+  if (typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day)) q.day = raw.day;
+  if (Array.isArray(raw.list)) {
+    for (const it of raw.list) {
+      const id = isObj(it) ? str(it.id) : null;
+      if (id) q.list.push({ id, progress: count((it as Raw).progress), claimed: (it as Raw).claimed === true });
+    }
+  }
+  q.chestClaimed = raw.chestClaimed === true;
+  return q;
+}
+
+function normalizeSettings(raw: unknown): Settings {
+  const s = defaultSettings();
+  if (!isObj(raw)) return s;
+  if (raw.lang === 'en' || raw.lang === 'ru' || raw.lang === '') s.lang = raw.lang;
+  for (const k of ['sound', 'music', 'vibration'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
+  return s;
+}
+
+/** Данные текущей версии в правильном виде: неизвестное отбрасывается, битое — значение по умолчанию. */
+export function normalize(raw: Raw): SaveData {
+  const d = emptySave();
+  if (isDate(raw.updatedAt)) d.updatedAt = new Date(raw.updatedAt).toISOString();
+  d.harvest = count(raw.harvest);
+  d.coins = count(raw.coins);
+  d.level = Math.max(1, count(raw.level, 1));
+  d.stars = normalizeStars(raw.stars);
+  if (isObj(raw.boosters)) d.boosters = { tow: count(raw.boosters.tow), shed: count(raw.boosters.shed), turn: count(raw.boosters.turn) };
+  if (Array.isArray(raw.buildings)) {
+    const seen = new Set<string>();
+    for (const b of raw.buildings.map(normalizeBuilding)) {
+      if (!b || seen.has(b.id)) continue;
+      seen.add(b.id);
+      d.buildings.push(b);
+    }
+  }
+  if (Array.isArray(raw.plots)) d.plots = raw.plots.map((p) => p === true);
+  if (Array.isArray(raw.inventory)) {
+    for (const it of raw.inventory) {
+      const type = isObj(it) ? str(it.type) : null;
+      if (type) d.inventory.push({ type, lv: Math.min(3, Math.max(1, count((it as Raw).lv, 1))) });
+    }
+  }
+  d.cozyClaimed = count(raw.cozyClaimed);
+  d.farmerXp = count(raw.farmerXp);
+  if (Array.isArray(raw.tractorsOwned)) d.tractorsOwned = [...new Set([DEFAULT_TRACTOR, ...raw.tractorsOwned.map((x) => str(x)).filter((x): x is string => !!x)])];
+  const skin = str(raw.tractorSkin);
+  d.tractorSkin = skin && d.tractorsOwned.includes(skin) ? skin : DEFAULT_TRACTOR;
+  d.quests = normalizeQuests(raw.quests);
+  if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
+  d.settings = normalizeSettings(raw.settings);
+  return d;
+}
+
+// ---------------------------------------------------------------------------
+// Миграции
+
+/** Шаг миграции: данные версии N → данные версии N + 1. Ключ — N. */
+export type Migration = (data: Raw) => Raw;
+
+/**
+ * Миграции по version. Каждое изменение формата: SAVE_VERSION + 1, шаг сюда (`[старая]: (d) => …`) и тест в
+ * tests/save.test.ts. Шаги идут цепочкой, поэтому сохранение любой старой версии доходит до текущей.
+ * v1 — первый формат (шаг 1.2).
+ */
+export const MIGRATIONS: Record<number, Migration> = {};
+
+/**
+ * Приводит сырые данные любой версии к текущей. Мусор и сохранения без версии — новое сохранение;
+ * сохранение более новой версии (игру откатили) — читаются известные поля, остальные теряются.
+ */
+export function migrate(raw: unknown, migrations: Record<number, Migration> = MIGRATIONS, target = SAVE_VERSION): SaveData {
+  if (!isObj(raw) || typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) return emptySave();
+  let data: Raw = { ...raw };
+  for (let v = raw.version; v < target; v++) {
+    const step = migrations[v];
+    if (!step) throw new Error(`save: no migration from v${v}`);
+    data = { ...step(data), version: v + 1 };
+  }
+  return normalize(data);
+}
+
+// ---------------------------------------------------------------------------
+// Хранилище
+
+/** Хранилище «ключ → строка». */
+export interface SaveBackend {
+  read(key: string): string | null;
+  write(key: string, value: string): void;
+  remove(key: string): void;
+  /** Дописать отложенные записи на диск (Preferences в приложении); у остальных — нечего. */
+  flush?(): Promise<void>;
+}
+
+/** localStorage; если он недоступен или бросает (приватный режим, квота) — игра работает без сохранения. */
+export const localStorageBackend: SaveBackend = {
+  read(key) {
+    try {
+      return globalThis.localStorage?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  write(key, value) {
+    try {
+      globalThis.localStorage?.setItem(key, value);
+    } catch {
+      /* хранилище недоступно — продолжаем в памяти */
+    }
+  },
+  remove(key) {
+    try {
+      globalThis.localStorage?.removeItem(key);
+    } catch {
+      /* ничего */
+    }
+  },
+};
+
+/** Хранилище в памяти — для тестов. */
+export function memoryBackend(initial: Record<string, string> = {}): SaveBackend & { dump(): Record<string, string> } {
+  const mem = new Map(Object.entries(initial));
+  return {
+    read: (k) => mem.get(k) ?? null,
+    write: (k, v) => void mem.set(k, v),
+    remove: (k) => void mem.delete(k),
+    dump: () => Object.fromEntries(mem),
+  };
+}
+
+function parse(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+class SaveServiceImpl {
+  private backend: SaveBackend = localStorageBackend;
+  private cache: SaveData | null = null;
+  private listeners = new Set<(data: SaveData) => void>();
+  /** Часы (подменяются в тестах). */
+  now: () => Date = () => new Date();
+
+  /** Подписка на каждое сохранение (облачная синхронизация). Возвращает функцию отписки. */
+  subscribe(fn: (data: SaveData) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Подменить хранилище (Preferences, тесты). Сбрасывает кэш. */
+  setBackend(backend: SaveBackend) {
+    this.backend = backend;
+    this.cache = null;
+  }
+
+  /** Загружает сохранение (из кэша, если уже загружено). Старую версию сразу переписывает в новой. */
+  load(): SaveData {
+    if (this.cache) return this.cache;
+    const raw = parse(this.backend.read(SAVE_KEY));
+    let data: SaveData;
+    try {
+      data = migrate(raw);
+    } catch (e) {
+      // Нет шага миграции — не затираем данные игрока: играем с нуля в памяти, файл остаётся как был.
+      console.error('[save]', e);
+      this.cache = emptySave(this.now());
+      return this.cache;
+    }
+    if (!isObj(raw) || raw.version !== SAVE_VERSION) this.write(data);
+    this.cache = data;
+    return data;
+  }
+
+  /** Записать сохранение; updatedAt — сейчас. */
+  save(data: SaveData) {
+    this.commit({ ...data, version: SAVE_VERSION, updatedAt: this.now().toISOString() });
+  }
+
+  /** Заменить сохранение целиком, не трогая updatedAt (результат слияния с облаком, выход из аккаунта). */
+  replace(data: SaveData) {
+    this.commit(migrate(clone(data)));
+  }
+
+  /** Изменить сохранение функцией и записать. */
+  update(fn: (data: SaveData) => void): SaveData {
+    const d = clone(this.load());
+    fn(d);
+    this.save(d);
+    return this.load();
+  }
+
+  /** Дописать сохранение на диск сразу (приложение сворачивают, выход из игры). */
+  flush(): Promise<void> {
+    return this.backend.flush?.() ?? Promise.resolve();
+  }
+
+  private commit(d: SaveData) {
+    this.cache = d;
+    this.write(d);
+    for (const fn of this.listeners) fn(d);
+  }
+
+  private write(d: SaveData) {
+    this.backend.write(SAVE_KEY, JSON.stringify(d));
+  }
+}
+
+export const SaveService = new SaveServiceImpl();

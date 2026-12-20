@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { emptySave, memoryBackend, migrate, SAVE_KEY, SAVE_VERSION, SaveService, type Migration } from '../src/state/save';
+import { createPreferencesBackend, type PrefsApi } from '../src/state/preferencesBackend';
+
+describe('формат сохранения', () => {
+  it('новое сохранение — по схеме плана', () => {
+    const s = emptySave(new Date('2026-12-20T10:00:00Z'));
+    expect(s).toMatchObject({
+      version: SAVE_VERSION,
+      updatedAt: '2026-12-20T10:00:00.000Z',
+      harvest: 0,
+      coins: 0,
+      level: 1,
+      stars: {},
+      boosters: { tow: 0, shed: 0, turn: 0 },
+      buildings: [],
+      plots: [],
+      inventory: [],
+      cozyClaimed: 0,
+      farmerXp: 0,
+      tractorsOwned: ['classic'],
+      tractorSkin: 'classic',
+      flags: {},
+    });
+    expect(s.quests).toEqual({ day: '', list: [], chestClaimed: false });
+  });
+
+  it('мусор, пустое и сохранение без версии — новое сохранение', () => {
+    for (const raw of [null, undefined, 42, 'x', [], {}, { level: 9 }, { version: 0, level: 9 }, { version: '1' }]) {
+      expect(migrate(raw).level).toBe(1);
+    }
+  });
+
+  it('битые поля текущей версии — значения по умолчанию, хорошие остаются', () => {
+    const d = migrate({
+      version: 1,
+      updatedAt: 'не дата',
+      harvest: -5,
+      coins: 12.7,
+      level: 4,
+      stars: { 1: 3, 2: 5, x: 2, 3: 1, 0: 2 },
+      boosters: { tow: 2, shed: 'a' },
+      buildings: [{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 7, t0: 100 }, { id: 'b1', type: 'coop', x: 0, y: 0 }, { id: 'b2', type: 'mill', x: 1.5, y: 0 }, 'x'],
+      plots: [true, 'yes', false],
+      inventory: [{ type: 'mill', lv: 2 }, { lv: 1 }],
+      tractorsOwned: ['retro', 'retro', 5],
+      tractorSkin: 'golden',
+      quests: { day: '2026-12-20', list: [{ id: 'q1', progress: 3, claimed: true }, { progress: 1 }], chestClaimed: 'yes' },
+      flags: { tut_1: true, tut_2: 'yes' },
+      settings: { lang: 'de', sound: false },
+      junk: 1,
+    });
+    expect(d.harvest).toBe(0);
+    expect(d.coins).toBe(12);
+    expect(d.level).toBe(4);
+    expect(d.stars).toEqual({ 1: 3, 3: 1 });
+    expect(d.boosters).toEqual({ tow: 2, shed: 0, turn: 0 });
+    expect(d.buildings).toEqual([{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 3, t0: 100 }]);
+    expect(d.plots).toEqual([true, false, false]);
+    expect(d.inventory).toEqual([{ type: 'mill', lv: 2 }]);
+    expect(d.tractorsOwned).toEqual(['classic', 'retro']);
+    expect(d.tractorSkin).toBe('classic'); // golden не куплен
+    expect(d.quests).toEqual({ day: '2026-12-20', list: [{ id: 'q1', progress: 3, claimed: true }], chestClaimed: false });
+    expect(d.flags).toEqual({ tut_1: true });
+    expect(d.settings).toEqual({ lang: '', sound: false, music: true, vibration: true });
+    expect('junk' in d).toBe(false);
+    expect(Date.parse(d.updatedAt)).not.toBeNaN();
+  });
+
+  it('миграции идут цепочкой по version до текущей', () => {
+    const steps: Record<number, Migration> = {
+      1: (d) => ({ ...d, coins: (d.gold as number) ?? 0 }),
+      2: (d) => ({ ...d, harvest: ((d.coins as number) ?? 0) * 2 }),
+    };
+    const d = migrate({ version: 1, gold: 50, level: 3 }, steps, 3);
+    expect(d.version).toBe(SAVE_VERSION);
+    expect(d.coins).toBe(50);
+    expect(d.harvest).toBe(100);
+    expect(d.level).toBe(3);
+    // С середины цепочки — только оставшиеся шаги.
+    expect(migrate({ version: 2, coins: 7 }, steps, 3).harvest).toBe(14);
+  });
+
+  it('нет шага миграции — ошибка, а не тихая потеря данных', () => {
+    expect(() => migrate({ version: 1 }, {}, 2)).toThrow(/no migration from v1/);
+  });
+
+  it('сохранение более новой версии читается без потери известных полей', () => {
+    expect(migrate({ version: SAVE_VERSION + 1, level: 12, coins: 300 })).toMatchObject({ version: SAVE_VERSION, level: 12, coins: 300 });
+  });
+});
+
+describe('SaveService', () => {
+  let backend: ReturnType<typeof memoryBackend>;
+  beforeEach(() => {
+    backend = memoryBackend();
+    SaveService.setBackend(backend);
+    SaveService.now = () => new Date('2026-12-20T12:00:00Z');
+  });
+
+  it('новому игроку сразу пишет сохранение текущей версии', () => {
+    expect(SaveService.load().level).toBe(1);
+    expect(JSON.parse(backend.dump()[SAVE_KEY]).version).toBe(SAVE_VERSION);
+  });
+
+  it('update меняет и ставит updatedAt; после «перезагрузки» данные те же', () => {
+    SaveService.update((d) => {
+      d.level = 5;
+      d.coins = 120;
+      d.stars[4] = 2;
+    });
+    SaveService.setBackend(memoryBackend(backend.dump())); // как новый запуск
+    const d = SaveService.load();
+    expect(d).toMatchObject({ level: 5, coins: 120, stars: { 4: 2 }, updatedAt: '2026-12-20T12:00:00.000Z' });
+  });
+
+  it('replace не трогает updatedAt и сообщает подписчикам', () => {
+    const seen: string[] = [];
+    const off = SaveService.subscribe((d) => seen.push(d.updatedAt));
+    SaveService.replace({ ...emptySave(new Date('2025-01-01T00:00:00Z')), level: 9 });
+    off();
+    expect(SaveService.load().level).toBe(9);
+    expect(seen).toEqual(['2025-01-01T00:00:00.000Z']);
+  });
+
+  it('нецелая версия — мусор: новое сохранение', () => {
+    const raw = JSON.stringify({ version: 0.5 });
+    const b = memoryBackend({ [SAVE_KEY]: raw });
+    SaveService.setBackend(b);
+    expect(SaveService.load().level).toBe(1);
+    expect(JSON.parse(b.dump()[SAVE_KEY]).version).toBe(SAVE_VERSION);
+  });
+});
+
+describe('Preferences в приложении', () => {
+  const fakePrefs = (init: Record<string, string> = {}) => {
+    const mem = new Map(Object.entries(init));
+    const api: PrefsApi = {
+      get: async ({ key }) => ({ value: mem.get(key) ?? null }),
+      set: async ({ key, value }) => void mem.set(key, value),
+      remove: async ({ key }) => void mem.delete(key),
+    };
+    return { api, mem };
+  };
+
+  it('пишет с задержкой одной записью, flush — сразу; первый запуск переносит localStorage', async () => {
+    const { api, mem } = fakePrefs();
+    const legacy = { getItem: (k: string) => (k === SAVE_KEY ? JSON.stringify({ version: 1, level: 7 }) : null) };
+    const b = await createPreferencesBackend(api, { delayMs: 10_000, legacyLocalStorage: legacy });
+    expect(JSON.parse(mem.get(SAVE_KEY)!).level).toBe(7);
+    b.write(SAVE_KEY, '{"version":1,"level":8}');
+    b.write(SAVE_KEY, '{"version":1,"level":9}');
+    expect(JSON.parse(mem.get(SAVE_KEY)!).level).toBe(7);
+    await b.flush();
+    expect(JSON.parse(mem.get(SAVE_KEY)!).level).toBe(9);
+  });
+});
