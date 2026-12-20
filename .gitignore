@@ -1,0 +1,16 @@
+node_modules
+dist
+.DS_Store
+*.log
+
+# Локальные ключи (не коммитим)
+.env.local
+.env.*.local
+.env.app
+
+# Подписи и собранные AAB / IPA — не в git
+artifacts/
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore
