@@ -11,7 +11,9 @@ import { FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { keepFitted, type ViewRect } from '../ui/viewport';
 import { APP_BACK } from '../lifecycle';
-import { addBadge, addButton, addCloseButton, addCounter, addIcon, addPanel, addPlaque, addProgressBar, addRibbon, addRoundButton, addStar, labelStyle } from '../ui/kit';
+import { addBadge, addButton, addCloseButton, addCounter, addIcon, addPanel, addPlaque, addProgressBar, addRibbon, addRoundButton, addStar, addToast, addWindow, labelStyle } from '../ui/kit';
+import { flyTo, shake } from '../ui/juice';
+import { confetti, dust, sparkles, splash } from '../ui/particles';
 
 const COLS = 4;
 const PAD = 40;
@@ -177,10 +179,38 @@ export class ArtPreviewScene extends Phaser.Scene {
     add(this.add.text(W - PAD - 225, y + 200, 'Window', labelStyle(TYPE.title, false)).setOrigin(0.5));
     add(addRibbon(this, W - PAD - 225, y + 10, 420, 'Shop'));
     y += 440;
-    add(addCounter(this, PAD, y + 50, 'harvest', 1240, 300));
-    add(addCounter(this, PAD + 330, y + 50, 'coin', 560, 300));
+    const harvest = add(addCounter(this, PAD, y + 50, 'harvest', 1240, 300));
+    const coins = add(addCounter(this, PAD + 330, y + 50, 'coin', 560, 300));
     add(addPlaque(this, W - PAD - 150, y + 50, 300, 96));
     y += 130;
+    // Сочность: каждая кнопка показывает свой эффект (juice.ts, particles.ts).
+    const off = add(addButton(this, W - PAD - 150, y + 60, 'Disabled', () => undefined, { kind: 'green', w: 300, h: 100, size: TYPE.caption }));
+    off.setEnabled(false);
+    const demo = (x: number, label: string, fn: (b: Phaser.GameObjects.Container) => void) => {
+      const b: Phaser.GameObjects.Container = add(addButton(this, x, y + 60, label, () => fn(b), { kind: 'orange', w: 230, h: 100, size: TYPE.caption }));
+    };
+    demo(PAD + 115, 'Window', () => {
+      const win = addWindow(this, { w: 760, h: 620, title: 'Shop' });
+      win.content.add(this.add.text(0, 0, 'Window', labelStyle(TYPE.title, false)).setOrigin(0.5));
+    });
+    demo(PAD + 365, 'Coins', (b) => {
+      const p = b.getWorldTransformMatrix();
+      for (let i = 0; i < 5; i++) {
+        const ic = addIcon(this, p.tx + (i - 2) * 30, p.ty, 'coin', 70).setDepth(20000);
+        flyTo(this, ic, coins.iconPoint(), i === 4 ? () => coins.setValue(560 + 50, true) : undefined, i * 70);
+      }
+      harvest.setValue(1240 + 36, true);
+    });
+    demo(PAD + 615, 'Juice', (b) => {
+      const p = b.getWorldTransformMatrix();
+      shake(this, b);
+      dust(this, p.tx, p.ty + 40);
+      splash(this, p.tx, p.ty, 0xff8a1f);
+      sparkles(this, p.tx, p.ty - 60);
+      confetti(this, W / 2, this.cameras.main.worldView.y - 20, W);
+      addToast(this, W / 2, p.ty - 140, 'Toast!');
+    });
+    y += 140;
     add(addProgressBar(this, W / 2 - 120, y + 40, W - PAD * 2 - 240, 52, 0.65));
     [true, true, false].forEach((on, i) => add(addStar(this, W - PAD - 190 + i * 75, y + 40, 70, on)));
     y += 110;

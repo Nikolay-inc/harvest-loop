@@ -44,10 +44,10 @@ describe('слияние с облаком по updatedAt', () => {
   });
 
   it('настройки — всегда устройства, в облако не уходят', () => {
-    const local = at('2026-12-01T00:00:00Z', { settings: { lang: 'ru', sound: false, music: true, vibration: true } });
+    const local = at('2026-12-01T00:00:00Z', { settings: { lang: 'ru', sound: false, music: true, vibration: true, reduceMotion: false } });
     const payload = toCloudPayload(at('2026-12-20T00:00:00Z'));
     expect('settings' in payload).toBe(false);
-    expect(mergeSaves(local, payload).settings).toEqual({ lang: 'ru', sound: false, music: true, vibration: true });
+    expect(mergeSaves(local, payload).settings).toEqual({ lang: 'ru', sound: false, music: true, vibration: true, reduceMotion: false });
   });
 
   it('облако — мусор или старая версия: приводится тем же migrate', () => {

@@ -41,6 +41,8 @@ export interface Settings {
   sound: boolean;
   music: boolean;
   vibration: boolean;
+  /** Уменьшить движение: без тряски, отскоков и частиц (ещё учитывается prefers-reduced-motion системы). */
+  reduceMotion: boolean;
 }
 
 export interface SaveData {
@@ -74,7 +76,7 @@ export interface SaveData {
 
 export const DEFAULT_TRACTOR = 'classic';
 
-export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true });
+export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false });
 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
@@ -142,7 +144,7 @@ function normalizeSettings(raw: unknown): Settings {
   const s = defaultSettings();
   if (!isObj(raw)) return s;
   if (raw.lang === 'en' || raw.lang === 'ru' || raw.lang === '') s.lang = raw.lang;
-  for (const k of ['sound', 'music', 'vibration'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
+  for (const k of ['sound', 'music', 'vibration', 'reduceMotion'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
   return s;
 }
 

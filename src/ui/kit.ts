@@ -4,7 +4,10 @@
 // Все размеры — в координатах раскладки 1080×1920, x и y — центр элемента (кроме addCounter: левый край).
 
 import Phaser from 'phaser';
+import { sfx } from '../audio/sfx';
 import { ART, artKey, hasArt, type IconName, type UiPart } from './art';
+import { bounce, countTo, pop } from './juice';
+import { motionOn } from './motion';
 import { drawIcon, drawStar, OUTLINE } from './icons';
 import { C, FONT, hex } from './theme';
 import { TYPE } from './typo';
@@ -82,27 +85,56 @@ function drawPill(g: Phaser.GameObjects.Graphics, w: number, h: number, kind: Bu
 
 export interface Button extends Phaser.GameObjects.Container {
   setLabel(text: string): void;
+  /** Неактивная кнопка серая и не нажимается. */
+  setEnabled(on: boolean): void;
 }
 
-/** Нажатие: сжатие на pointerdown, срабатывает на отпускание над кнопкой. */
+/**
+ * Нажатие: сжатие до 0,94 на pointerdown, на отпускание над кнопкой — упругий возврат, звук и действие.
+ * Неактивная (`setData('disabled', true)`) не реагирует.
+ */
 function pressable(c: Phaser.GameObjects.Container, onClick: () => void) {
   c.setInteractive({ useHandCursor: true });
   let pressed = false;
-  const base = () => c.getData('baseScale') ?? 1;
+  const base = () => (c.getData('baseScale') as number | undefined) ?? 1;
+  const release = (bouncy: boolean) => {
+    c.scene.tweens.killTweensOf(c);
+    if (bouncy && motionOn()) c.scene.tweens.add({ targets: c, scale: base(), duration: 260, ease: 'Back.Out' });
+    else c.setScale(base());
+  };
   c.on('pointerdown', () => {
+    if (c.getData('disabled')) return;
     pressed = true;
-    c.setScale(base() * 0.95);
+    c.scene.tweens.killTweensOf(c);
+    if (motionOn()) c.scene.tweens.add({ targets: c, scale: base() * 0.94, duration: 70, ease: 'Sine.Out' });
+    else c.setScale(base() * 0.94);
   });
   c.on('pointerout', () => {
-    pressed = false;
-    c.setScale(base());
-  });
-  c.on('pointerup', () => {
-    c.setScale(base());
     if (!pressed) return;
     pressed = false;
+    release(false);
+  });
+  c.on('pointerup', () => {
+    if (!pressed) return;
+    pressed = false;
+    release(true);
+    sfx('tap');
     onClick();
   });
+}
+
+/** Серый вид неактивного элемента: картинкам — серый оттенок, графике кодом и тексту — прозрачность. */
+function greyOut(c: Phaser.GameObjects.Container, off: boolean) {
+  c.setData('disabled', off);
+  for (const ch of c.list) {
+    if (ch instanceof Phaser.GameObjects.Image || ch instanceof Phaser.GameObjects.NineSlice) {
+      if (off) ch.setTint(0x9a9a9a);
+      else ch.clearTint();
+    } else if (ch instanceof Phaser.GameObjects.Container) greyOut(ch, off);
+    else (ch as unknown as Phaser.GameObjects.Components.Alpha).setAlpha?.(off ? 0.6 : 1);
+  }
+  if (off) c.disableInteractive();
+  else c.setInteractive({ useHandCursor: true });
 }
 
 /**
@@ -139,6 +171,7 @@ export function addButton(
     draw();
   };
   pressable(c, onClick);
+  c.setEnabled = (on: boolean) => greyOut(c, !on);
   return c;
 }
 
@@ -172,10 +205,22 @@ export function addRoundButton(
   kind: RoundKind = 'wood',
 ): RoundButton {
   const c = scene.add.container(x, y) as RoundButton;
-  const key = art(scene, kind === 'green' ? 'btn_round_green' : 'btn_round');
+  // Зелёной круглой на листе ещё нет (ART-TODO): берём деревянную и кладём в середину глянцевое зелёное лицо.
+  const own = kind === 'green' ? art(scene, 'btn_round_green') : null;
+  const key = own ?? art(scene, 'btn_round');
   if (key) {
     const img = scene.add.image(0, 0, key);
     c.add(img.setScale((r * 2) / Math.max(img.width, img.height)));
+    if (kind === 'green' && !own) {
+      const g = scene.add.graphics();
+      const face = r * 0.7;
+      g.fillStyle(OUTLINE, 0.75).fillCircle(0, 0, face + 3);
+      g.fillStyle(0x3d9a26, 1).fillCircle(0, 0, face);
+      g.fillStyle(0x6fd13a, 1).fillCircle(0, -face * 0.08, face * 0.9);
+      g.fillStyle(0xc4f58a, 0.85).fillEllipse(0, -face * 0.52, face * 1.15, face * 0.4);
+      g.fillStyle(0xffffff, 0.8).fillCircle(-face * 0.55, -face * 0.35, face * 0.1);
+      c.add(g);
+    }
   } else {
     const g = scene.add.graphics();
     const lw = Math.max(4, r * 0.07);
@@ -202,7 +247,8 @@ export function addRoundButton(
   c.setSize(r * 2, r * 2);
   pressable(c, onClick);
   c.setEnabled = (on: boolean) => {
-    c.setAlpha(on ? 1 : 0.55);
+    // Без цели нажатия кнопка просто тусклая (инструменты стройки), серый — у кнопок-действий (addButton).
+    c.setData('disabled', !on).setAlpha(on ? 1 : 0.55);
     if (on) c.setInteractive({ useHandCursor: true });
     else c.disableInteractive();
   };
@@ -326,17 +372,36 @@ export function addPlaque(scene: Phaser.Scene, x: number, y: number, w: number, 
 }
 
 export interface Counter extends Phaser.GameObjects.Container {
-  setValue(n: number): void;
+  /** Новое число: animate — накрутить и подпрыгнуть значком (пополнение). */
+  setValue(n: number, animate?: boolean): void;
+  /** Где значок на экране — цель для flyTo. */
+  iconPoint(): { x: number; y: number };
 }
 
 /** Счётчик в шапке: плашка, значок у левого края, число. x — левый край, y — середина. */
 export function addCounter(scene: Phaser.Scene, x: number, y: number, icon: IconName, value: number, w = 300, h = 96): Counter {
   const c = scene.add.container(x + w / 2, y) as Counter;
   c.add(addPlaque(scene, 0, 0, w, h));
-  c.add(addIcon(scene, -w / 2 + h * 0.42, -2, icon, h * 1.05));
+  const ico = addIcon(scene, -w / 2 + h * 0.42, -2, icon, h * 1.05);
+  c.add(ico);
   const text = scene.add.text(-w / 2 + h * 0.98, -h * 0.05, '', labelStyle(TYPE.number)).setOrigin(0, 0.5);
   c.add(text);
-  c.setValue = (n: number) => void text.setText(new Intl.NumberFormat().format(n));
+  const fmt = new Intl.NumberFormat();
+  let shown = value;
+  c.setValue = (n: number, animate = false) => {
+    if (!animate) {
+      shown = n;
+      text.setText(fmt.format(n));
+      return;
+    }
+    bounce(scene, ico, 0.25);
+    countTo(scene, shown, n, (v) => void text.setText(fmt.format(v)));
+    shown = n;
+  };
+  c.iconPoint = () => {
+    const m = c.getWorldTransformMatrix();
+    return { x: m.tx + (-w / 2 + h * 0.42) * m.scaleX, y: m.ty };
+  };
   c.setValue(value);
   c.setSize(w, h);
   return c;
@@ -430,6 +495,54 @@ export function addStar(scene: Phaser.Scene, x: number, y: number, size: number,
   const g = scene.add.graphics({ x, y });
   drawStar(g, 0, 0, size, on);
   return g;
+}
+
+export interface Window extends Phaser.GameObjects.Container {
+  /** Содержимое окна: координаты от центра окна. */
+  content: Phaser.GameObjects.Container;
+  close(): void;
+}
+
+/**
+ * Окно поверх экрана: затемнение (тап по нему — закрыть), кремовое окно 9-slice, лента-заголовок, крестик,
+ * появление с отскоком. Глубина — над всем (20000). onClose — после того, как окно исчезло.
+ */
+export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; title?: string; onClose?: () => void; closable?: boolean }): Window {
+  const cam = scene.cameras.main;
+  const cx = cam.midPoint.x;
+  const cy = cam.midPoint.y;
+  const root = scene.add.container(0, 0).setDepth(20000) as Window;
+  const dim = scene.add.rectangle(cx, cy, cam.width / cam.zoom + 4, cam.height / cam.zoom + 4, 0x2a1a0e, 0.55).setInteractive();
+  const win = scene.add.container(cx, cy);
+  win.add(addPanel(scene, 0, 0, opts.w, opts.h, 'cream'));
+  const body = scene.add.container(0, opts.title ? 30 : 0);
+  win.add(body);
+  if (opts.title) win.add(addRibbon(scene, 0, -opts.h / 2 + 10, Math.min(opts.w + 60, Math.max(420, opts.title.length * 44 + 220)), opts.title));
+  let closing = false;
+  root.close = () => {
+    if (closing) return;
+    closing = true;
+    const done = () => {
+      root.destroy();
+      opts.onClose?.();
+    };
+    if (!motionOn()) return done();
+    scene.tweens.add({ targets: dim, alpha: 0, duration: 160 });
+    scene.tweens.add({ targets: win, scale: 0.85, alpha: 0, duration: 160, ease: 'Sine.In', onComplete: done });
+  };
+  if (opts.closable !== false) {
+    win.add(addCloseButton(scene, opts.w / 2 - 18, -opts.h / 2 + 18, () => root.close(), 46));
+    dim.on('pointerup', () => root.close());
+  }
+  root.add([dim, win]);
+  root.content = body;
+  if (motionOn()) {
+    dim.setAlpha(0);
+    scene.tweens.add({ targets: dim, alpha: 1, duration: 180 });
+    pop(scene, win);
+  }
+  sfx('pop');
+  return root;
 }
 
 /** Детерминированный генератор случайных чисел (одна и та же поляна при каждом запуске). */
