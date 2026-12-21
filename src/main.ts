@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
+import '@fontsource/nunito/900.css';
 import { Preferences } from '@capacitor/preferences';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { Account } from './cloud/account';
@@ -31,7 +32,7 @@ const FONT_SAMPLE = 'Harvest \u0424\u0435\u0440\u043c\u0430';
 /** Холст рисует текст только загруженным шрифтом — ждём Nunito (не дольше 1,5 с, иначе запасной шрифт). */
 function fontsReady(): Promise<unknown> {
   if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
-  const load = Promise.all([document.fonts.load('800 48px Nunito', FONT_SAMPLE), document.fonts.load('700 48px Nunito', FONT_SAMPLE)]);
+  const load = Promise.all([document.fonts.load('900 48px Nunito', FONT_SAMPLE), document.fonts.load('800 48px Nunito', FONT_SAMPLE), document.fonts.load('700 48px Nunito', FONT_SAMPLE)]);
   return Promise.race([load, new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
 }
 

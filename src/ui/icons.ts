@@ -1,0 +1,219 @@
+// Значки кодом (этап 1Б.2) — запасная графика для листа icons.png (docs/ART.md, лист 14): тот же набор и порядок.
+// Рисуются в Graphics вокруг центра (x, y) в квадрате s × s: простые формы, тёмно-коричневый контур как в брифе стиля.
+
+import Phaser from 'phaser';
+import type { IconName } from './art';
+import { C } from './theme';
+
+/** Контур рисованной графики (бриф стиля, docs/ART.md). */
+export const OUTLINE = 0x4a2e1b;
+
+const star = (x: number, y: number, r: number, inner = 0.48) =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * inner : r;
+    return new Phaser.Math.Vector2(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  });
+
+/** Звезда: золотая (on) или серая. */
+export function drawStar(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, on = true) {
+  const r = s * 0.5;
+  const lw = Math.max(2, s * 0.06);
+  g.fillStyle(on ? 0xffc928 : 0xb9b2a4, 1).fillPoints(star(x, y + r * 0.04, r), true);
+  g.fillStyle(on ? 0xffe57a : 0xd6d0c4, 1).fillPoints(star(x - r * 0.06, y - r * 0.06, r * 0.55), true);
+  g.lineStyle(lw, OUTLINE, 1).strokePoints(star(x, y + r * 0.04, r), true);
+}
+
+/** Монета: золотой круг с ободком и бликом. */
+export function drawCoin(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number) {
+  const r = s * 0.46;
+  g.fillStyle(0xd99a00, 1).fillCircle(x, y, r);
+  g.fillStyle(C.coin, 1).fillCircle(x, y - r * 0.05, r * 0.78);
+  g.fillStyle(0xfff3a8, 1).fillCircle(x - r * 0.28, y - r * 0.3, r * 0.2);
+  g.lineStyle(Math.max(2, s * 0.06), OUTLINE, 1).strokeCircle(x, y, r);
+}
+
+/** Урожай: сноп из трёх колосьев с зёрнами, перевязанный лентой. */
+export function drawHarvest(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number) {
+  const r = s * 0.5;
+  const lw = Math.max(1.5, s * 0.035);
+  const base = { x, y: y + r * 0.9 };
+  const ears = [
+    { a: -0.42, len: 1.45 },
+    { a: 0.42, len: 1.45 },
+    { a: 0, len: 1.7 },
+  ];
+  for (const e of ears) {
+    const tx = base.x + Math.sin(e.a) * r * e.len;
+    const ty = base.y - Math.cos(e.a) * r * e.len;
+    g.lineStyle(r * 0.16, OUTLINE, 1).lineBetween(base.x, base.y, tx, ty);
+    g.lineStyle(r * 0.08, 0xc9962a, 1).lineBetween(base.x, base.y, tx, ty);
+    // Зёрна — парами вдоль верхней половины колоса.
+    const nx = Math.cos(e.a);
+    const ny = Math.sin(e.a);
+    for (let i = 0; i < 4; i++) {
+      const t = 0.55 + i * 0.13;
+      const cx = base.x + (tx - base.x) * t;
+      const cy = base.y + (ty - base.y) * t;
+      for (const side of [-1, 1]) {
+        const gx = cx + side * nx * r * 0.13;
+        const gy = cy + side * ny * r * 0.13;
+        g.fillStyle(OUTLINE, 1).fillCircle(gx, gy, r * 0.15 + lw);
+        g.fillStyle(C.harvest, 1).fillCircle(gx, gy, r * 0.15);
+      }
+    }
+    g.fillStyle(OUTLINE, 1).fillCircle(tx, ty, r * 0.12 + lw);
+    g.fillStyle(0xffe57a, 1).fillCircle(tx, ty, r * 0.12);
+  }
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(x - r * 0.3 - lw, y + r * 0.42 - lw, r * 0.6 + lw * 2, r * 0.22 + lw * 2, r * 0.06);
+  g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.3, y + r * 0.42, r * 0.6, r * 0.22, r * 0.05);
+}
+
+/** Значок по имени листа icons.png. */
+export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: number, y: number, s: number) {
+  const r = s * 0.5;
+  const lw = Math.max(2, s * 0.06);
+  const line = () => g.lineStyle(lw, OUTLINE, 1);
+  switch (name) {
+    case 'coin':
+      return drawCoin(g, x, y, s);
+    case 'harvest':
+      return drawHarvest(g, x, y, s);
+    case 'star':
+      return drawStar(g, x, y, s * 0.96);
+    case 'heart': {
+      const pts = Array.from({ length: 40 }, (_, i) => {
+        const t = (i / 40) * Math.PI * 2;
+        const hx = 16 * Math.sin(t) ** 3;
+        const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        return new Phaser.Math.Vector2(x + (hx / 17) * r * 0.9, y + (hy / 17) * r * 0.9 + r * 0.05);
+      });
+      g.fillStyle(0xff5f8f, 1).fillPoints(pts, true);
+      g.fillStyle(0xffb3c8, 1).fillCircle(x - r * 0.38, y - r * 0.3, r * 0.14);
+      line();
+      return void g.strokePoints(pts, true);
+    }
+    case 'chest':
+    case 'chest_open': {
+      const open = name === 'chest_open';
+      if (open) {
+        g.fillStyle(0xfff0a0, 0.55).fillCircle(x, y - r * 0.15, r * 0.95);
+        g.fillStyle(0xffd84a, 1).fillEllipse(x, y - r * 0.05, r * 1.2, r * 0.4);
+      }
+      g.fillStyle(0xa8642c, 1).fillRoundedRect(x - r * 0.85, y - r * 0.1, r * 1.7, r * 0.95, r * 0.12);
+      line().strokeRoundedRect(x - r * 0.85, y - r * 0.1, r * 1.7, r * 0.95, r * 0.12);
+      const lidY = open ? y - r * 0.85 : y - r * 0.6;
+      g.fillStyle(0xc27a38, 1).fillRoundedRect(x - r * 0.85, lidY, r * 1.7, r * 0.5, { tl: r * 0.35, tr: r * 0.35, bl: 0, br: 0 });
+      line().strokeRoundedRect(x - r * 0.85, lidY, r * 1.7, r * 0.5, { tl: r * 0.35, tr: r * 0.35, bl: 0, br: 0 });
+      g.fillStyle(0xffc928, 1).fillRect(x - r * 0.85, y + r * 0.2, r * 1.7, r * 0.14);
+      g.fillStyle(0xffc928, 1).fillRoundedRect(x - r * 0.16, y - r * 0.2, r * 0.32, r * 0.4, r * 0.06);
+      return void line().strokeRoundedRect(x - r * 0.16, y - r * 0.2, r * 0.32, r * 0.4, r * 0.06);
+    }
+    case 'tow': {
+      for (let i = 0; i < 3; i++) {
+        g.lineStyle(r * 0.16, 0x8a8f96, 1).strokeEllipse(x, y - r * 0.8 + i * r * 0.34, r * 0.28, r * 0.42);
+      }
+      g.lineStyle(r * 0.26, OUTLINE, 1).beginPath().arc(x, y + r * 0.3, r * 0.48, Math.PI * 0.05, Math.PI * 1.05, false).strokePath();
+      g.lineStyle(r * 0.16, 0xc9ced4, 1).beginPath().arc(x, y + r * 0.3, r * 0.48, Math.PI * 0.05, Math.PI * 1.05, false).strokePath();
+      return void g.fillStyle(0xc9ced4, 1).fillCircle(x + r * 0.48, y + r * 0.32, r * 0.1);
+    }
+    case 'shed_plus': {
+      g.fillStyle(0xb5502c, 1).fillTriangle(x - r * 0.9, y + r * 0.1, x + r * 0.5, y + r * 0.1, x - r * 0.2, y - r * 0.6);
+      line().strokeTriangle(x - r * 0.9, y + r * 0.1, x + r * 0.5, y + r * 0.1, x - r * 0.2, y - r * 0.6);
+      g.fillStyle(0xc9a46b, 1).fillRect(x - r * 0.75, y + r * 0.1, r * 0.12, r * 0.7).fillRect(x + r * 0.23, y + r * 0.1, r * 0.12, r * 0.7);
+      g.fillStyle(0x45b844, 1).fillCircle(x + r * 0.5, y + r * 0.45, r * 0.42);
+      line().strokeCircle(x + r * 0.5, y + r * 0.45, r * 0.42);
+      return void g.fillStyle(0xffffff, 1).fillRect(x + r * 0.28, y + r * 0.39, r * 0.44, r * 0.12).fillRect(x + r * 0.44, y + r * 0.23, r * 0.12, r * 0.44);
+    }
+    case 'turn': {
+      g.lineStyle(r * 0.34, OUTLINE, 1).beginPath().arc(x, y, r * 0.55, Math.PI * 0.9, Math.PI * 2.15, false).strokePath();
+      g.lineStyle(r * 0.22, 0x3b78e0, 1).beginPath().arc(x, y, r * 0.55, Math.PI * 0.9, Math.PI * 2.15, false).strokePath();
+      const ax = x + Math.cos(Math.PI * 2.15) * r * 0.55;
+      const ay = y + Math.sin(Math.PI * 2.15) * r * 0.55;
+      g.fillStyle(0x3b78e0, 1).fillTriangle(ax - r * 0.34, ay - r * 0.05, ax + r * 0.3, ay - r * 0.12, ax + r * 0.02, ay + r * 0.42);
+      return void line().strokeTriangle(ax - r * 0.34, ay - r * 0.05, ax + r * 0.3, ay - r * 0.12, ax + r * 0.02, ay + r * 0.42);
+    }
+    case 'moves': {
+      g.lineStyle(r * 0.3, OUTLINE, 1).strokeCircle(x, y, r * 0.72);
+      g.lineStyle(r * 0.18, 0x5a5f66, 1).strokeCircle(x, y, r * 0.72);
+      g.lineStyle(r * 0.16, 0x5a5f66, 1);
+      for (const a of [-Math.PI / 2 + Math.PI, Math.PI / 6, (5 * Math.PI) / 6]) g.lineBetween(x, y, x + Math.cos(a) * r * 0.7, y - Math.sin(a) * r * 0.7);
+      g.fillStyle(0xff8a1f, 1).fillCircle(x, y, r * 0.22);
+      return void line().strokeCircle(x, y, r * 0.22);
+    }
+    case 'lock': {
+      g.lineStyle(r * 0.3, OUTLINE, 1).beginPath().arc(x, y - r * 0.15, r * 0.38, Math.PI, 0, false).strokePath();
+      g.lineStyle(r * 0.18, 0xa0a6ad, 1).beginPath().arc(x, y - r * 0.15, r * 0.38, Math.PI, 0, false).strokePath();
+      g.fillStyle(0xffc928, 1).fillRoundedRect(x - r * 0.62, y - r * 0.15, r * 1.24, r * 0.95, r * 0.16);
+      line().strokeRoundedRect(x - r * 0.62, y - r * 0.15, r * 1.24, r * 0.95, r * 0.16);
+      return void g.fillStyle(OUTLINE, 1).fillCircle(x, y + r * 0.22, r * 0.12).fillRect(x - r * 0.05, y + r * 0.22, r * 0.1, r * 0.3);
+    }
+    case 'gear': {
+      const teeth = 8;
+      g.fillStyle(0x9aa1a8, 1);
+      for (let i = 0; i < teeth; i++) {
+        const a = (i / teeth) * Math.PI * 2;
+        const pts = [-0.16, 0.16].flatMap((d) => [
+          new Phaser.Math.Vector2(x + Math.cos(a + d) * r * 0.62, y + Math.sin(a + d) * r * 0.62),
+          new Phaser.Math.Vector2(x + Math.cos(a + d * 0.7) * r * 0.92, y + Math.sin(a + d * 0.7) * r * 0.92),
+        ]);
+        g.fillPoints([pts[0], pts[1], pts[3], pts[2]], true);
+      }
+      g.fillCircle(x, y, r * 0.68);
+      line().strokeCircle(x, y, r * 0.68);
+      g.fillStyle(0xe8e2d4, 1).fillCircle(x, y, r * 0.26);
+      return void line().strokeCircle(x, y, r * 0.26);
+    }
+    case 'shop': {
+      g.lineStyle(r * 0.26, OUTLINE, 1).beginPath().arc(x, y - r * 0.05, r * 0.55, Math.PI, 0, false).strokePath();
+      g.lineStyle(r * 0.14, 0xc98a4a, 1).beginPath().arc(x, y - r * 0.05, r * 0.55, Math.PI, 0, false).strokePath();
+      const pts = [
+        new Phaser.Math.Vector2(x - r * 0.9, y - r * 0.05),
+        new Phaser.Math.Vector2(x + r * 0.9, y - r * 0.05),
+        new Phaser.Math.Vector2(x + r * 0.65, y + r * 0.8),
+        new Phaser.Math.Vector2(x - r * 0.65, y + r * 0.8),
+      ];
+      g.fillStyle(0xd9a05a, 1).fillPoints(pts, true);
+      g.lineStyle(Math.max(1, lw * 0.6), 0xa8642c, 1);
+      for (let i = 1; i < 3; i++) g.lineBetween(x - r * (0.9 - i * 0.08), y - r * 0.05 + i * r * 0.28, x + r * (0.9 - i * 0.08), y - r * 0.05 + i * r * 0.28);
+      return void line().strokePoints(pts, true);
+    }
+    case 'garage': {
+      // Трактор спереди: кабина, капот, два больших колеса.
+      g.fillStyle(0x2b2f33, 1).fillRoundedRect(x - r * 0.95, y + r * 0.05, r * 0.45, r * 0.8, r * 0.12).fillRoundedRect(x + r * 0.5, y + r * 0.05, r * 0.45, r * 0.8, r * 0.12);
+      g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.55, y - r * 0.75, r * 1.1, r * 1.35, r * 0.18);
+      line().strokeRoundedRect(x - r * 0.55, y - r * 0.75, r * 1.1, r * 1.35, r * 0.18);
+      g.fillStyle(0xd8f0fb, 1).fillRoundedRect(x - r * 0.38, y - r * 0.6, r * 0.76, r * 0.5, r * 0.08);
+      return void g.fillStyle(0xffe57a, 1).fillCircle(x - r * 0.3, y + r * 0.3, r * 0.11).fillCircle(x + r * 0.3, y + r * 0.3, r * 0.11);
+    }
+    case 'quests': {
+      g.fillStyle(0xfff3d6, 1).fillRect(x - r * 0.55, y - r * 0.7, r * 1.1, r * 1.4);
+      line().strokeRect(x - r * 0.55, y - r * 0.7, r * 1.1, r * 1.4);
+      for (const yy of [-0.7, 0.7]) {
+        g.fillStyle(0xe8d4a8, 1).fillRoundedRect(x - r * 0.72, y + yy * r - r * 0.14, r * 1.44, r * 0.28, r * 0.14);
+        line().strokeRoundedRect(x - r * 0.72, y + yy * r - r * 0.14, r * 1.44, r * 0.28, r * 0.14);
+      }
+      g.lineStyle(Math.max(1, lw * 0.7), 0xb59a6a, 1);
+      for (let i = 0; i < 3; i++) g.lineBetween(x - r * 0.35, y - r * 0.3 + i * r * 0.28, x + r * 0.35, y - r * 0.3 + i * r * 0.28);
+      return void g.fillStyle(0xe8423f, 1).fillRect(x + r * 0.15, y + r * 0.5, r * 0.18, r * 0.42);
+    }
+    case 'back': {
+      const pts = [
+        new Phaser.Math.Vector2(x - r * 0.8, y),
+        new Phaser.Math.Vector2(x - r * 0.05, y - r * 0.7),
+        new Phaser.Math.Vector2(x - r * 0.05, y - r * 0.3),
+        new Phaser.Math.Vector2(x + r * 0.75, y - r * 0.3),
+        new Phaser.Math.Vector2(x + r * 0.75, y + r * 0.3),
+        new Phaser.Math.Vector2(x - r * 0.05, y + r * 0.3),
+        new Phaser.Math.Vector2(x - r * 0.05, y + r * 0.7),
+      ];
+      g.fillStyle(0xfff8ec, 1).fillPoints(pts, true);
+      return void line().strokePoints(pts, true);
+    }
+    default: {
+      // Новый значок в ICONS (art.ts) — нужна и его графика кодом.
+      const missing: never = name;
+      throw new Error(`no code icon: ${String(missing)}`);
+    }
+  }
+}

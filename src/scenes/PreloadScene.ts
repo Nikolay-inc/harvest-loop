@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { t } from '../i18n';
 import { C, FONT, H, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
-import { drawGrass } from '../ui/draw';
+import { addGrass, addProgressBar } from '../ui/kit';
 import { keepFitted } from '../ui/viewport';
 import { checkLoaded, queueArt, wantsPreview } from '../ui/art';
 
@@ -17,18 +17,13 @@ export class PreloadScene extends Phaser.Scene {
 
   create() {
     const view = keepFitted(this);
-    drawGrass(this, view);
+    addGrass(this, view);
     this.add.text(W / 2, H / 2 - 120, t('app_title'), { fontFamily: FONT, fontSize: '120px', fontStyle: '800', color: C.ink }).setOrigin(0.5);
     this.add.text(W / 2, H / 2 - 20, t('app_subtitle'), { fontFamily: FONT, fontSize: `${TYPE.title}px`, fontStyle: '800', color: C.inkDim }).setOrigin(0.5);
     this.add.text(W / 2, H / 2 + 150, t('loading'), { fontFamily: FONT, fontSize: `${TYPE.body}px`, fontStyle: '800', color: C.inkDim }).setOrigin(0.5);
-    const barW = 600;
-    const bar = this.add.graphics();
-    const drawBar = (p: number) => {
-      bar.clear();
-      bar.fillStyle(C.cream, 0.9).fillRoundedRect(W / 2 - barW / 2, H / 2 + 60, barW, 36, 18);
-      bar.fillStyle(C.primary, 1).fillRoundedRect(W / 2 - barW / 2 + 6, H / 2 + 66, Math.max(24, (barW - 12) * p), 24, 12);
-    };
-    drawBar(0);
+    // Картинки ещё грузятся — полоса всегда кодом.
+    const bar = addProgressBar(this, W / 2, H / 2 + 78, 600, 48);
+    const drawBar = (p: number) => bar.setProgress(p);
     const preview = wantsPreview(location.search);
     const queued = queueArt(this, undefined, preview);
     this.load.on('progress', drawBar);

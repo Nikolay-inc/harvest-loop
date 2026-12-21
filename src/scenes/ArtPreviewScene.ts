@@ -1,27 +1,22 @@
-// Экран проверки картинок (?art=preview, этап 1Б.1): все листы из art-src/manifest.json по порядку — нарезанное на
-// шахматке (видно прозрачность), недостающее — красной рамкой; файлы, которых нет в таблице, — отдельным блоком.
+// Экран проверки картинок (?art=preview, этап 1Б.1): сверху UI-кит (1Б.2) с переключателем «картинки / код», ниже
+// все листы из art-src/manifest.json по порядку — нарезанное на шахматке (видно прозрачность), недостающее — красной
+// рамкой; файлы, которых нет в таблице, — отдельным блоком.
 // Инструмент разработки: подписи — имена файлов, не тексты игрока (поэтому без i18n). Прокрутка — пальцем или
 // колесом; «Назад» и Escape — на ферму.
 
 import Phaser from 'phaser';
-import { ART_FILES, artKey, artMode, artName, totalBytes } from '../ui/art';
+import { ART_FILES, ICONS, artKey, artMode, artName, artOn, setCodeArt, totalBytes } from '../ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames, type ArtSheet } from '../ui/artSheets';
 import { FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { keepFitted, type ViewRect } from '../ui/viewport';
 import { APP_BACK } from '../lifecycle';
+import { addButton, addCloseButton, addCounter, addIcon, addPanel, addPlaque, addProgressBar, addRibbon, addRoundButton, addStar, labelStyle } from '../ui/kit';
 
 const COLS = 4;
 const PAD = 40;
 const CELL = (W - PAD * 2) / COLS;
 const HEAD = 230;
-
-/** Секция экрана: строит себя в контейнере с y и возвращает высоту. */
-export type PreviewSection = (scene: Phaser.Scene, root: Phaser.GameObjects.Container, y: number) => number;
-
-/** Доп. секции сверху (UI-кит, этап 1Б.2). */
-const extraSections: PreviewSection[] = [];
-export const addPreviewSection = (s: PreviewSection) => void extraSections.push(s);
 
 export class ArtPreviewScene extends Phaser.Scene {
   private content!: Phaser.GameObjects.Container;
@@ -43,7 +38,7 @@ export class ArtPreviewScene extends Phaser.Scene {
 
     this.content = this.add.container(0, v.y + HEAD);
     let y = 0;
-    for (const s of extraSections) y = s(this, this.content, y) + 40;
+    y = this.kitBlock(y) + 40;
     for (const sheet of ART_SHEETS) if (sheet.kind !== 'reference') y = this.sheetBlock(sheet, y) + 30;
     y = this.extraFiles(y);
     this.contentH = y + 80;
@@ -154,6 +149,46 @@ export class ArtPreviewScene extends Phaser.Scene {
         .text(x + w / 2, y + box + 14, short, { fontFamily: FONT, fontSize: `${TYPE.caption - 6}px`, fontStyle: '700', color: has ? '#fff8ec' : '#ff8a7a' })
         .setOrigin(0.5, 0),
     );
+  }
+
+  /** UI-кит (1Б.2): каждый элемент в текущем режиме; кнопка переключает картинки и код. */
+  private kitBlock(y0: number): number {
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.content.add(o), o);
+    const code = !artOn();
+    let y = this.title(y0, `UI kit · ${code ? 'code' : 'art'}`, 'src/ui/kit.ts');
+    add(
+      addButton(this, W - PAD - 150, y0 + 50, code ? 'Show art' : 'Show code', () => {
+        setCodeArt(!code);
+        this.scene.restart();
+      }, { w: 300, h: 96, kind: 'cream', size: TYPE.caption }),
+    );
+    add(addButton(this, W / 2, y + 70, 'Green', () => undefined, { kind: 'green', w: W - PAD * 2, h: 140, size: TYPE.title }));
+    y += 180;
+    add(addButton(this, PAD + 230, y + 60, 'Orange', () => undefined, { kind: 'orange', w: 460 }));
+    add(addButton(this, W - PAD - 230, y + 60, 'Cream', () => undefined, { kind: 'cream', w: 460 }));
+    y += 160;
+    (['back', 'shop', 'garage', 'quests', 'gear'] as const).forEach((n, i) => add(addRoundButton(this, PAD + 75 + i * 165, y + 70, n, () => undefined, 64)));
+    add(addCloseButton(this, W - PAD - 50, y + 70, () => undefined));
+    y += 170;
+    add(addPanel(this, PAD + 225, y + 200, 450, 400, 'wood'));
+    add(addPanel(this, W - PAD - 225, y + 200, 450, 400, 'cream'));
+    add(this.add.text(W - PAD - 225, y + 200, 'Window', labelStyle(TYPE.title, false)).setOrigin(0.5));
+    add(addRibbon(this, W - PAD - 225, y + 10, 420, 'Shop'));
+    y += 440;
+    add(addCounter(this, PAD, y + 50, 'harvest', 1240, 300));
+    add(addCounter(this, PAD + 330, y + 50, 'coin', 560, 300));
+    add(addPlaque(this, W - PAD - 150, y + 50, 300, 96));
+    y += 130;
+    add(addProgressBar(this, W / 2 - 120, y + 40, W - PAD * 2 - 240, 52, 0.65));
+    [true, true, false].forEach((on, i) => add(addStar(this, W - PAD - 190 + i * 75, y + 40, 70, on)));
+    y += 110;
+    ICONS.forEach((n, i) => {
+      const cx = PAD + (i % 8) * ((W - PAD * 2) / 8) + (W - PAD * 2) / 16;
+      const cy = y + Math.floor(i / 8) * 150 + 50;
+      add(addIcon(this, cx, cy, n, 84));
+      add(this.add.text(cx, cy + 56, n, { fontFamily: FONT, fontSize: `${TYPE.caption - 12}px`, fontStyle: '700', color: '#cfe3b8' }).setOrigin(0.5, 0));
+    });
+    return y + 300;
   }
 
   /** Файлы в public/art/, которых нет в таблице: опечатка или старьё. */

@@ -6,7 +6,7 @@ import { Account } from '../cloud/account';
 import { t } from '../i18n';
 import { SaveService } from '../state/save';
 import { openAuthDialog } from '../ui/AuthDialog';
-import { addButton, addPill, drawGrass } from '../ui/draw';
+import { addButton, addCounter, addGrass } from '../ui/kit';
 import { C, FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout } from '../ui/viewport';
@@ -26,7 +26,7 @@ export class FarmScene extends Phaser.Scene {
   create() {
     const bounds = stretchLayout(this);
     const { topY, rowY } = edgeRows(bounds);
-    drawGrass(this, currentView(this));
+    addGrass(this, currentView(this));
     this.drawMap((topY + 90 + rowY - 120) / 2);
 
     const save = SaveService.load();
@@ -41,12 +41,12 @@ export class FarmScene extends Phaser.Scene {
       account.setX(40 + account.width / 2);
     };
     relabel();
-    const coins = addPill(this, W - 40 - 300, topY, 'coin', save.coins);
-    const harvest = addPill(this, W - 40 - 300 - 24 - 300, topY, 'harvest', save.harvest);
+    const coins = addCounter(this, W - 40 - 300, topY, 'coin', save.coins);
+    const harvest = addCounter(this, W - 40 - 300 - 24 - 300, topY, 'harvest', save.harvest);
 
     // Кнопка «Играть» — следующий уровень.
     const play = addButton(this, W / 2, rowY - 40, t('play_level', { n: save.level }), () => this.scene.start('Level', { level: SaveService.load().level }), {
-      kind: 'primary',
+      kind: 'green',
       w: 640,
       h: 170,
       size: TYPE.title + 8,
