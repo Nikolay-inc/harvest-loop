@@ -2,7 +2,7 @@
 // соринки, фон без прозрачности и «шахматка», один масштаб на лист.
 
 import { describe, expect, it } from 'vitest';
-import { cropObject, ensureAlpha, findObjects, groupRows, readingOrder, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
+import { cropObject, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
 
 type RGBA = [number, number, number, number];
 
@@ -76,6 +76,18 @@ describe('нарезка листа', () => {
     expect(findObjects(img).objects).toHaveLength(1);
   });
 
+  it('близкие соседи при известном числе — расходятся, отколотые куски прилипают к своему', () => {
+    const img = sheet(600, 300);
+    rect(img, 60, 100, 200, 100, tag(0));
+    rect(img, 266, 100, 200, 100, tag(1)); // щель 6 px — меньше обычной
+    disc(img, 160, 78, 16, tag(0)); // дым над первым, отдельным куском
+    expect(findObjects(img).objects).toHaveLength(1);
+    const { objects, labels } = findObjects(img, { expected: 2 });
+    expect(objects).toHaveLength(2);
+    expect(objects.map((o) => idOf(img, labels, o.id))).toEqual([0, 1]);
+    expect(objects[0].y).toBeLessThanOrEqual(62);
+  });
+
   it('вырезка не захватывает соседа', () => {
     const img = sheet(400, 200);
     rect(img, 40, 40, 140, 120, tag(0));
@@ -138,5 +150,21 @@ describe('масштаб', () => {
       { x: 10, y: 20, w: 50, h: 50 },
     ];
     expect(readingOrder(objs)).toEqual([objs[2], objs[0], objs[1]]);
+  });
+});
+
+describe('плитка', () => {
+  const grad = (w: number, h: number): Img => {
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([x * 2, y * 2, 100, 255], (y * w + x) * 4);
+    return { data, width: w, height: h };
+  };
+
+  it('плавный перелив от края к краю — шов заметен; зеркальная укладка его убирает', () => {
+    const img = grad(100, 100);
+    expect(seamScore(img)).toBeGreaterThan(10);
+    const m = mirrorTile(img);
+    expect([m.width, m.height]).toEqual([200, 200]);
+    expect(seamScore(m)).toBeLessThan(1.6);
   });
 });

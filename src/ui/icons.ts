@@ -261,7 +261,7 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       return void line().strokePoints(pts, true);
     }
     default: {
-      // Новый значок в ICONS (art.ts) — нужна и его графика кодом.
+      // Новый значок в ALL_ICONS (art.ts) — нужна и его графика кодом.
       const missing: never = name;
       throw new Error(`no code icon: ${String(missing)}`);
     }

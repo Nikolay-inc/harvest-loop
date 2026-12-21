@@ -12,9 +12,11 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { ART_SHEETS, type ArtSheet } from '../src/ui/artSheets';
-import { cropObject, ensureAlpha, findObjects, groupRows, sheetScale, type Found, type Img } from './art/slice';
+import { cropObject, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, type Found, type Img } from './art/slice';
 
 const WEBP = { quality: 86, alphaQuality: 100, effort: 5 } as const;
+/** Шов плитки, после которого она укладывается зеркально (seamScore). */
+const SEAM_MAX = 1.6;
 
 function args() {
   const a = process.argv.slice(2);
@@ -94,9 +96,15 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   if (sheet.kind === 'single') {
     mkdirSync(dir, { recursive: true });
     clearOld(dir, names);
-    const meta = await sharp(file).metadata();
-    const scale = Math.min(1, size / Math.max(meta.width ?? 1, meta.height ?? 1));
-    const img = await readRgba(file);
+    let img = await readRgba(file);
+    // Плитка (tex_*): заметный шов на стыке — укладываем зеркально 2×2, тогда стык невидим.
+    const tile = names[0].startsWith('tex_');
+    const seam = tile ? seamScore(img) : 0;
+    if (seam > SEAM_MAX) {
+      img = mirrorTile(img);
+      console.warn(`  ! ${sheet.file}: шов на стыке (${seam.toFixed(1)}) — плитка уложена зеркально`);
+    }
+    const scale = Math.min(1, size / Math.max(img.width, img.height));
     const bytes = await writeWebp(join(dir, `${names[0]}.webp`), img, scale);
     console.log(`  ✓ ${sheet.file}: ${sheet.folder}/${names[0]}.webp ${Math.round(img.width * scale)}×${Math.round(img.height * scale)}, ${kb(bytes)}`);
     return { ok: true, bytes };
@@ -111,7 +119,7 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
         : `  ! ${sheet.file}: фон не прозрачный. Убрал по цвету краёв; светлые детали у края могли пострадать — лучше перегенерировать с прозрачным фоном.`,
     );
   }
-  const { objects, labels, specks } = findObjects(img);
+  const { objects, labels, specks } = findObjects(img, { expected: names.length });
   if (objects.length !== names.length) {
     const dbg = await writeDebug(debugDir, sheet, file, objects, specks);
     console.error(`  ✗ ${sheet.file}: найдено объектов ${objects.length}, а в таблице ${names.length} — лист не нарезан. Разметка: ${dbg}`);

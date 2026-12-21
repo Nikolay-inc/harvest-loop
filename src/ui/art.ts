@@ -33,12 +33,18 @@ export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueb
 export type Crop = (typeof CROPS)[number];
 
 /** Элементы интерфейса с листа ui.png. */
-export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_round_green', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
-export type UiPart = (typeof UI_PARTS)[number];
+export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
+/** Элементы, которых на листе ещё нет (docs/ART-TODO.md): рисуются кодом или из соседних картинок. */
+export const UI_TODO = ['btn_round_green'] as const;
+export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 
 /** Значки с листа icons.png. */
-export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'build', 'store', 'undo', 'check'] as const;
-export type IconName = (typeof ICONS)[number];
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
+/** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
+export const ICONS_TODO = ['build', 'store', 'undo', 'check'] as const;
+/** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
+export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
+export type IconName = (typeof ALL_ICONS)[number];
 
 export const ART = {
   ui: (part: UiPart) => `ui/${part}`,

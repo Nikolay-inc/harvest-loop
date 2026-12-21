@@ -13,116 +13,267 @@
       "file": "bg_level.png",
       "kind": "single",
       "folder": "ui",
-      "names": ["bg_level"],
+      "names": [
+        "bg_level"
+      ],
       "size": 1536
     },
     {
       "file": "crops.png",
       "kind": "sprites",
-      "grid": [3, 3],
+      "grid": [
+        3,
+        3
+      ],
       "folder": "crops",
-      "names": ["carrot", "cabbage", "wheat", "tomato", "eggplant", "blueberry", "weed", "pumpkin", "haystack"],
+      "names": [
+        "carrot",
+        "cabbage",
+        "wheat",
+        "tomato",
+        "eggplant",
+        "blueberry",
+        "weed",
+        "pumpkin",
+        "haystack"
+      ],
       "size": 160
     },
     {
       "file": "beds.png",
       "kind": "sprites",
-      "grid": [2, 2],
+      "grid": [
+        2,
+        2
+      ],
       "folder": "tiles",
-      "names": ["bed_a", "bed_b", "bed_dark_a", "bed_dark_b"],
+      "names": [
+        "bed_a",
+        "bed_b",
+        "bed_dark_a",
+        "bed_dark_b"
+      ],
       "size": 160
     },
     {
       "file": "tex_grass.png",
       "kind": "single",
       "folder": "tiles",
-      "names": ["tex_grass"],
+      "names": [
+        "tex_grass"
+      ],
       "size": 512
     },
     {
       "file": "tex_road.png",
       "kind": "single",
       "folder": "tiles",
-      "names": ["tex_road"],
+      "names": [
+        "tex_road"
+      ],
       "size": 512
     },
     {
       "file": "tex_gravel.png",
       "kind": "single",
       "folder": "tiles",
-      "names": ["tex_gravel"],
+      "names": [
+        "tex_gravel"
+      ],
       "size": 512
     },
     {
       "file": "tractors.png",
       "kind": "sprites",
-      "grid": [3, 2],
+      "grid": [
+        3,
+        2
+      ],
       "folder": "trains",
-      "names": ["tractor_carrot", "tractor_cabbage", "tractor_wheat", "tractor_tomato", "tractor_eggplant", "tractor_blueberry"],
+      "names": [
+        "tractor_carrot",
+        "tractor_cabbage",
+        "tractor_wheat",
+        "tractor_tomato",
+        "tractor_eggplant",
+        "tractor_blueberry"
+      ],
       "size": 220
     },
     {
       "file": "trailers.png",
       "kind": "sprites",
-      "grid": [3, 2],
+      "grid": [
+        3,
+        2
+      ],
       "folder": "trains",
-      "names": ["trailer_carrot", "trailer_cabbage", "trailer_wheat", "trailer_tomato", "trailer_eggplant", "trailer_blueberry"],
+      "names": [
+        "trailer_carrot",
+        "trailer_cabbage",
+        "trailer_wheat",
+        "trailer_tomato",
+        "trailer_eggplant",
+        "trailer_blueberry"
+      ],
       "size": 200
     },
     {
       "file": "piles.png",
       "kind": "sprites",
-      "grid": [6, 3],
+      "grid": [
+        6,
+        3
+      ],
       "folder": "trains",
-      "names": ["pile_carrot_1", "pile_cabbage_1", "pile_wheat_1", "pile_tomato_1", "pile_eggplant_1", "pile_blueberry_1", "pile_carrot_2", "pile_cabbage_2", "pile_wheat_2", "pile_tomato_2", "pile_eggplant_2", "pile_blueberry_2", "pile_carrot_3", "pile_cabbage_3", "pile_wheat_3", "pile_tomato_3", "pile_eggplant_3", "pile_blueberry_3"],
+      "names": [
+        "pile_carrot_1",
+        "pile_cabbage_1",
+        "pile_wheat_1",
+        "pile_tomato_1",
+        "pile_eggplant_1",
+        "pile_blueberry_1",
+        "pile_carrot_2",
+        "pile_cabbage_2",
+        "pile_wheat_2",
+        "pile_tomato_2",
+        "pile_eggplant_2",
+        "pile_blueberry_2",
+        "pile_carrot_3",
+        "pile_cabbage_3",
+        "pile_wheat_3",
+        "pile_tomato_3",
+        "pile_eggplant_3",
+        "pile_blueberry_3"
+      ],
       "size": 160
     },
     {
       "file": "yard.png",
       "kind": "sprites",
-      "grid": [3, 3],
+      "grid": [
+        3,
+        3
+      ],
       "folder": "yard",
-      "names": ["shed_roof", "shed_post", "fence", "barrier", "key", "tarp", "combine", "turn_arrow", "entry_arrow"],
+      "names": [
+        "shed_roof",
+        "shed_post",
+        "fence",
+        "barrier",
+        "key",
+        "tarp",
+        "combine",
+        "turn_arrow",
+        "entry_arrow"
+      ],
       "size": 320
     },
     {
       "file": "ui.png",
       "kind": "sprites",
-      "grid": [4, 4],
+      "grid": [
+        4,
+        4
+      ],
       "folder": "ui",
-      "names": ["btn_green", "btn_orange", "btn_cream", "btn_round", "btn_round_green", "btn_close", "panel_wood", "window_cream", "ribbon", "plaque", "bar_empty", "bar_fill", "star_on", "star_off"],
+      "names": [
+        "btn_green",
+        "btn_orange",
+        "btn_cream",
+        "btn_round",
+        "btn_close",
+        "panel_wood",
+        "window_cream",
+        "ribbon",
+        "plaque",
+        "bar_empty",
+        "bar_fill",
+        "star_on",
+        "star_off"
+      ],
       "size": 400
     },
     {
       "file": "icons.png",
       "kind": "sprites",
-      "grid": [5, 4],
+      "grid": [
+        4,
+        4
+      ],
       "folder": "icons",
-      "names": ["coin", "harvest", "heart", "star", "chest", "chest_open", "tow", "shed_plus", "turn", "moves", "lock", "gear", "shop", "garage", "quests", "back", "build", "store", "undo", "check"],
+      "names": [
+        "coin",
+        "harvest",
+        "heart",
+        "star",
+        "chest",
+        "chest_open",
+        "tow",
+        "shed_plus",
+        "turn",
+        "moves",
+        "lock",
+        "gear",
+        "shop",
+        "garage",
+        "quests",
+        "back"
+      ],
       "size": 128
     },
     {
       "file": "dog.png",
       "kind": "sprites",
-      "grid": [3, 2],
+      "grid": [
+        3,
+        2
+      ],
       "folder": "dog",
-      "names": ["wave", "point", "happy", "sad", "think", "sleep"],
+      "names": [
+        "wave",
+        "point",
+        "happy",
+        "sad",
+        "think",
+        "sleep"
+      ],
       "size": 360
     },
     {
       "file": "farm_start.png",
       "kind": "sprites",
-      "grid": [3, 2],
+      "grid": [
+        3,
+        2
+      ],
       "folder": "buildings",
-      "names": ["house_1", "barn_1", "coop_1", "mill_1", "tree_apple", "flowerbed"],
+      "names": [
+        "house_1",
+        "barn_1",
+        "coop_1",
+        "mill_1",
+        "tree_apple",
+        "flowerbed"
+      ],
       "size": 384
     },
     {
       "file": "farm_land.png",
       "kind": "sprites",
-      "grid": [3, 2],
+      "grid": [
+        3,
+        2
+      ],
       "folder": "map",
-      "names": ["forest_plot", "sign_wood", "bush", "rock", "fence_h", "fence_v"],
+      "names": [
+        "forest_plot",
+        "sign_wood",
+        "bush",
+        "rock",
+        "fence_h",
+        "fence_v"
+      ],
       "size": 400
     }
   ]

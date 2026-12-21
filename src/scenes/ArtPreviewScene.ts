@@ -5,7 +5,7 @@
 // колесом; «Назад» и Escape — на ферму.
 
 import Phaser from 'phaser';
-import { ART_FILES, ICONS, artKey, artMode, artName, artOn, setCodeArt, totalBytes } from '../ui/art';
+import { ALL_ICONS, ART_FILES, artKey, artMode, artName, artOn, setCodeArt, totalBytes } from '../ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames, type ArtSheet } from '../ui/artSheets';
 import { FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
@@ -184,13 +184,13 @@ export class ArtPreviewScene extends Phaser.Scene {
     add(addProgressBar(this, W / 2 - 120, y + 40, W - PAD * 2 - 240, 52, 0.65));
     [true, true, false].forEach((on, i) => add(addStar(this, W - PAD - 190 + i * 75, y + 40, 70, on)));
     y += 110;
-    ICONS.forEach((n, i) => {
+    ALL_ICONS.forEach((n, i) => {
       const cx = PAD + (i % 8) * ((W - PAD * 2) / 8) + (W - PAD * 2) / 16;
       const cy = y + Math.floor(i / 8) * 150 + 50;
       add(addIcon(this, cx, cy, n, 84));
       add(this.add.text(cx, cy + 56, n, { fontFamily: FONT, fontSize: `${TYPE.caption - 12}px`, fontStyle: '700', color: '#cfe3b8' }).setOrigin(0.5, 0));
     });
-    return y + Math.ceil(ICONS.length / 8) * 150 + 20;
+    return y + Math.ceil(ALL_ICONS.length / 8) * 150 + 20;
   }
 
   /** Файлы в public/art/, которых нет в таблице: опечатка или старьё. */

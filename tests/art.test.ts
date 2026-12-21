@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ART, CROPS, ICONS, UI_PARTS, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ART, CROPS, ICONS, ICONS_TODO, UI_PARTS, UI_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
 
 const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
@@ -74,6 +74,14 @@ describe('art-src/manifest.json = docs/ART.md', () => {
       ...(['wave', 'point', 'happy', 'sad', 'think', 'sleep'] as const).map(ART.dog),
     ];
     for (const n of used) expect(EXPECTED_ART).toContain(n);
+  });
+
+  it('недостающие картинки — в docs/ART-TODO.md и не в таблице', () => {
+    const todo = readFileSync(new URL('../docs/ART-TODO.md', import.meta.url), 'utf8');
+    for (const n of [...UI_TODO.map(ART.ui), ...ICONS_TODO.map(ART.icon)]) {
+      expect(todo).toContain(`\`${n}\``);
+      expect(EXPECTED_ART).not.toContain(n);
+    }
   });
 });
 

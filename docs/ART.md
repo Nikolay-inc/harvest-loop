@@ -21,6 +21,7 @@ You are the lead artist for a mobile puzzle game "Harvest Loop: Farm Puzzle" (po
 Crop colors are fixed and also used for the vehicles that collect them: carrot orange #FF8A1F, cabbage green #45B844, wheat yellow #F0BF25, tomato red #E8423F, eggplant purple #8A4FD0, blueberry blue #3B78E0.
 Never draw text, letters, numbers, logos, watermarks or UI labels.
 When I ask for a sprite sheet: a real transparent background (PNG with alpha), every object fully separate with generous empty space around it, all objects at the same scale and viewing angle, arranged in a clean grid in exactly the order I list.
+The game must look like a polished top-grossing mobile hit, never like an app or a website: glossy candy-like buttons with bevels, highlights and drop shadows; wooden and cream plaques with real material texture (wood grain, stitching, nails); icons instead of words; chunky toy-like shapes with volume. The world is always one continuous painted scene with depth, soft shadows, little details and atmosphere — never flat tiles, cards, boxes or plain colored squares.
 Reply only with the image.
 ```
 
@@ -40,8 +41,8 @@ Reply only with the image.
 | 10 | trailers.png | 1536×1024 | sprites 3×2 | trains | trailer\_carrot, trailer\_cabbage, trailer\_wheat, trailer\_tomato, trailer\_eggplant, trailer\_blueberry | 200 |
 | 11 | piles.png | 1536×1024 | sprites 6×3 | trains | pile\_carrot\_1 … pile\_blueberry\_1 (ряд 1), то же \_2 (ряд 2), то же \_3 (ряд 3) | 160 |
 | 12 | yard.png | 1536×1024 | sprites 3×3 | yard | shed\_roof, shed\_post, fence, barrier, key, tarp, combine, turn\_arrow, entry\_arrow | 320 |
-| 13 | ui.png | 1536×1024 | sprites 4×4 | ui | btn\_green, btn\_orange, btn\_cream, btn\_round, btn\_round\_green, btn\_close, panel\_wood, window\_cream, ribbon, plaque, bar\_empty, bar\_fill, star\_on, star\_off | 400 |
-| 14 | icons.png | 1536×1024 | sprites 5×4 | icons | coin, harvest, heart, star, chest, chest\_open, tow, shed\_plus, turn, moves, lock, gear, shop, garage, quests, back, build, store, undo, check | 128 |
+| 13 | ui.png | 1536×1024 | sprites 4×4 | ui | btn\_green, btn\_orange, btn\_cream, btn\_round, btn\_close, panel\_wood, window\_cream, ribbon, plaque, bar\_empty, bar\_fill, star\_on, star\_off | 400 |
+| 14 | icons.png | 1024×1024 | sprites 4×4 | icons | coin, harvest, heart, star, chest, chest\_open, tow, shed\_plus, turn, moves, lock, gear, shop, garage, quests, back | 128 |
 | 15 | dog.png | 1536×1024 | sprites 3×2 | dog | wave, point, happy, sad, think, sleep | 360 |
 | 16 | farm\_start.png | 1536×1024 | sprites 3×2 | buildings | house\_1, barn\_1, coop\_1, mill\_1, tree\_apple, flowerbed | 384 |
 | 17 | farm\_land.png | 1536×1024 | sprites 3×2 | map | forest\_plot, sign\_wood, bush, rock, fence\_h, fence\_v | 400 |
@@ -63,7 +64,13 @@ Key art: a portrait (2:3) screenshot mockup of the game's level screen, seen str
 **2 · key\_farm.png** (портрет 2:3)
 
 ```text
-Key art: a portrait (2:3) screenshot mockup of the game's home screen — a small cozy farmstead seen from above at a 3/4 angle on a grass field divided into a soft grid. In the center: a farmer's house with a red roof and chimney smoke, a red barn, a chicken coop, two apple trees, a flower bed, dirt paths. Around the farmstead the land is covered by dense forest (locked plots) with one small wooden sign. Top bar: three resource plaques with icons (a wheat bundle, a gold coin, a pink heart) and no numbers. Bottom: a big glossy green rounded play button (no text) and, next to it, a friendly cartoon dog in blue farmer overalls and a straw hat, waving. Small round wooden buttons on the sides (a basket, a tractor, a paper scroll). Warm evening light, soft cloud shadows over the grass. No text anywhere.
+Key art: a portrait (2:3) screenshot mockup of the game's home screen — a small cozy farmstead seen from above at a 3/4 angle on one continuous lush grass meadow. There is NO visible grid, no tiles, no plot borders and no cards: buildings, garden beds, paths and decor stand freely on the grass like in a real farm game. Four small garden beds with growing carrots and cabbages next to the house. In the center: a farmer's house with a red roof and chimney smoke, a red barn, a chicken coop, two apple trees, a flower bed, dirt paths. Around the farmstead the land is covered by dense forest (locked plots) with one small wooden sign. Top bar: three resource plaques with icons (a wheat bundle, a gold coin, a pink heart) and no numbers. Bottom: a big glossy green rounded play button (no text) and, next to it, a friendly cartoon dog in blue farmer overalls and a straw hat, waving. Small round wooden buttons on the sides (a shop basket, a tractor garage, a paper scroll of quests, a hammer for build mode). Warm evening light, soft cloud shadows over the grass. No text anywhere.
+```
+
+**2б · key\_farm\_edit.png** (портрет 2:3, отправлять сразу после удачного кадра фермы)
+
+```text
+Same farm scene, same style and camera, now in build mode: a thin semi-transparent grid of square tiles is visible over all unlocked land (not over the forest). The player is dragging one building with a finger — it floats slightly above the ground with a soft shadow, and the tiles under it glow green; one neighbouring occupied tile glows red. A bottom bar with glossy round buttons: rotate, store to inventory, undo, and a big green checkmark "done" button. Everything else stays exactly as in the previous image. No text.
 ```
 
 **3 · bg\_level.png** (портрет 2:3)
@@ -111,7 +118,7 @@ Same style as the chosen key art. Sprite sheet, transparent background, 3×2 gri
 **10 · trailers.png** (альбом 3:2)
 
 ```text
-Same style as the tractors you just drew. Sprite sheet, transparent background, 3×2 grid of 6 empty open farm trailers seen strictly from above, all vertical with the tow bar at the top (it must connect to the tractor's rear hitch), identical model, exactly as wide as the tractors' body and slightly shorter than a tractor: a glossy painted open box with thick rounded rims, a light wooden plank floor divided into 3 compartments (top, middle, bottom), two chunky dark tires sticking out on the left and right sides. Colors: 1) orange #FF8A1F, 2) green #45B844, 3) yellow #F0BF25, 4) red #E8423F, 5) purple #8A4FD0, 6) blue #3B78E0. The boxes are completely empty. Each trailer fits inside a square.
+Same style as the chosen key art. Sprite sheet, transparent background, 3×2 grid of 6 empty open farm trailers seen strictly from above, all vertical with the tow bar at the top, identical model: an open box with 3 visible compartments and a wooden floor, painted sides: 1) orange #FF8A1F, 2) green #45B844, 3) yellow #F0BF25, 4) red #E8423F, 5) purple #8A4FD0, 6) blue #3B78E0. Two wheels on the sides. Each trailer fits inside a square and matches the size of the tractors.
 ```
 
 **11 · piles.png** (альбом 3:2)
@@ -129,13 +136,13 @@ Same style as the chosen key art. Sprite sheet, transparent background, 3×3 gri
 **13 · ui.png** (альбом 3:2)
 
 ```text
-Same style as the chosen key art. Sprite sheet, transparent background, 4 columns, 14 separate mobile-game UI elements, no text on any of them: 1) wide glossy green rounded button (about 3:1); 2) the same button in orange; 3) the same button in cream; 4) round wooden icon button with an empty center; 5) the same round button, glossy green with a wooden rim and an empty center; 6) small round red close button with a white cross; 7) square wooden panel with a thick carved frame and a plain flat center (for 9-slice); 8) square cream paper window with a soft brown border and a plain flat center (for 9-slice); 9) an empty red ribbon banner for a window title; 10) an empty horizontal wooden plaque for counters (about 3:1); 11) an empty progress bar track (long, rounded, dark); 12) a progress bar fill (long, rounded, glossy green); 13) a shiny gold star; 14) the same star, empty and grey.
+Same style as the chosen key art. Sprite sheet, transparent background, 4 columns, 13 separate mobile-game UI elements, no text on any of them: 1) wide glossy green rounded button (about 3:1); 2) the same button in orange; 3) the same button in cream; 4) round wooden icon button with an empty center; 5) small round red close button with a white cross; 6) square wooden panel with a thick carved frame and a plain flat center (for 9-slice); 7) square cream paper window with a soft brown border and a plain flat center (for 9-slice); 8) an empty red ribbon banner for a window title; 9) an empty horizontal wooden plaque for counters (about 3:1); 10) an empty progress bar track (long, rounded, dark); 11) a progress bar fill (long, rounded, glossy green); 12) a shiny gold star; 13) the same star, empty and grey.
 ```
 
-**14 · icons.png** (альбом 3:2)
+**14 · icons.png** (квадрат)
 
 ```text
-Same style as the chosen key art. Sprite sheet, transparent background, 5×4 grid of 20 game icons, each a bold simple object readable at 48 px: 1) gold coin; 2) bundle of wheat; 3) pink heart; 4) gold star; 5) closed wooden treasure chest; 6) open chest with a glow; 7) tow hook with a chain; 8) small wooden roof with a green plus sign; 9) curved rotating arrow; 10) steering wheel; 11) padlock; 12) gear; 13) wicker shopping basket; 14) small red tractor, front view; 15) paper scroll with a ribbon; 16) arrow pointing left; 17) wooden hammer; 18) small closed wooden storage crate; 19) curved arrow turning back to the left (undo); 20) bold white check mark.
+Same style as the chosen key art. Sprite sheet, transparent background, 4×4 grid of 16 game icons, each a bold simple object readable at 48 px: 1) gold coin; 2) bundle of wheat; 3) pink heart; 4) gold star; 5) closed wooden treasure chest; 6) open chest with a glow; 7) tow hook with a chain; 8) small wooden roof with a green plus sign; 9) curved rotating arrow; 10) steering wheel; 11) padlock; 12) gear; 13) wicker shopping basket; 14) small red tractor, front view; 15) paper scroll with a ribbon; 16) arrow pointing left.
 ```
 
 **15 · dog.png** (альбом 3:2)

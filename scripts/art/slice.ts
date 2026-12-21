@@ -31,6 +31,11 @@ export interface SheetOpts {
   mergeFrac?: number;
   /** Соринка: площадь меньше этой доли медианной площади объектов. */
   speckFrac?: number;
+  /**
+   * Сколько объектов должно быть (по таблице). Если при обычной щели объекты слиплись (их меньше), щель уменьшается;
+   * если кусков больше — самый мелкий присоединяется к ближайшему соседу, пока не станет столько, сколько нужно.
+   */
+  expected?: number;
 }
 
 export type BgKind = 'alpha' | 'flat' | 'checker';
@@ -198,10 +203,66 @@ export function label(mask: Uint8Array, w: number, h: number): { labels: Int32Ar
  * площадь — по настоящим непрозрачным пикселям; `labels` — номер объекта у каждого пикселя (0 — не объект).
  */
 export function findObjects(img: Img, opts: SheetOpts = {}): { objects: Found[]; labels: Int32Array; specks: Found[] } {
+  const base = opts.mergeFrac ?? 0.012;
+  const n = opts.expected;
+  let res = findAt(img, base, opts.speckFrac);
+  if (!n) return res;
+  // Слиплись соседи — щель меньше (до 1 px); лишние куски потом прилипают к ближайшему объекту.
+  for (const f of [base / 2, base / 4, base / 8, 0]) {
+    if (res.objects.length >= n) break;
+    res = findAt(img, f, opts.speckFrac);
+  }
+  if (res.objects.length > n) res = { ...res, objects: mergeDown(res.objects, res.labels, n) };
+  return res;
+}
+
+/** Зазор между рамками (0, если пересекаются). */
+function gap(a: Box, b: Box): number {
+  const dx = Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w));
+  const dy = Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h));
+  return Math.hypot(dx, dy);
+}
+
+/** Самый мелкий объект присоединяется к ближайшему по рамке, пока объектов больше n. `labels` переписываются. */
+export function mergeDown(objs: readonly Found[], labels: Int32Array, n: number): Found[] {
+  const list = objs.map((o) => ({ ...o }));
+  const remap = new Map<number, number>();
+  while (list.length > n) {
+    let si = 0;
+    for (let i = 1; i < list.length; i++) if (list[i].area < list[si].area) si = i;
+    const small = list[si];
+    let ti = -1;
+    let best = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      if (i === si) continue;
+      const d = gap(small, list[i]);
+      if (d < best) {
+        best = d;
+        ti = i;
+      }
+    }
+    const t = list[ti];
+    const x0 = Math.min(t.x, small.x);
+    const y0 = Math.min(t.y, small.y);
+    const x1 = Math.max(t.x + t.w, small.x + small.w);
+    const y1 = Math.max(t.y + t.h, small.y + small.h);
+    Object.assign(t, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, area: t.area + small.area });
+    remap.set(small.id, t.id);
+    for (const [k, v] of remap) if (v === small.id) remap.set(k, t.id);
+    list.splice(si, 1);
+  }
+  if (remap.size) for (let p = 0; p < labels.length; p++) {
+    const to = remap.get(labels[p]);
+    if (to !== undefined) labels[p] = to;
+  }
+  return readingOrder(list);
+}
+
+function findAt(img: Img, mergeFrac: number, speckFrac?: number): { objects: Found[]; labels: Int32Array; specks: Found[] } {
   const { width: w, height: h, data } = img;
   const solid = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) solid[p] = data[p * 4 + 3] >= A_SOLID ? 1 : 0;
-  const r = Math.max(1, Math.round(Math.min(w, h) * (opts.mergeFrac ?? 0.012)));
+  const r = Math.max(1, Math.round(Math.min(w, h) * mergeFrac));
   const { labels: grown, count } = label(dilate(solid, w, h, r), w, h);
   const boxes = Array.from({ length: count + 1 }, (_, id) => ({ id, x0: Infinity, y0: Infinity, x1: -1, y1: -1, area: 0 }));
   const labels = new Int32Array(w * h);
@@ -223,7 +284,7 @@ export function findObjects(img: Img, opts: SheetOpts = {}): { objects: Found[];
     .map((b) => ({ id: b.id, x: b.x0, y: b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1, area: b.area }));
   const areas = all.map((o) => o.area).sort((a, b) => a - b);
   const median = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
-  const minArea = median * (opts.speckFrac ?? 0.03);
+  const minArea = median * (speckFrac ?? 0.03);
   const objects = all.filter((o) => o.area >= minArea);
   const specks = all.filter((o) => o.area < minArea);
   if (specks.length) {
@@ -300,4 +361,49 @@ function nearOwn(labels: Int32Array, w: number, h: number, p: number, id: number
 export function sheetScale(objs: readonly Box[], size: number): number {
   const max = Math.max(...objs.map((o) => Math.max(o.w, o.h)));
   return max > 0 ? Math.min(1, size / max) : 1;
+}
+
+// ── Текстуры-плитки ────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Шов плитки: насколько противоположные края отличаются друг от друга по сравнению с соседними рядами внутри.
+ * Около 1 — плитка стыкуется незаметно; больше ~1,6 — на стыке будет видна полоса.
+ */
+export function seamScore(img: Img): number {
+  const { width: w, height: h, data } = img;
+  const px = (x: number, y: number, c: number) => data[(y * w + x) * 4 + c];
+  const rowDiff = (y0: number, y1: number) => {
+    let s = 0;
+    for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) s += Math.abs(px(x, y0, c) - px(x, y1, c));
+    return s / (w * 3);
+  };
+  const colDiff = (x0: number, x1: number) => {
+    let s = 0;
+    for (let y = 0; y < h; y++) for (let c = 0; c < 3; c++) s += Math.abs(px(x0, y, c) - px(x1, y, c));
+    return s / (h * 3);
+  };
+  let inner = 0;
+  const probes = [0.25, 0.5, 0.75];
+  for (const f of probes) {
+    const y = Math.floor(h * f);
+    const x = Math.floor(w * f);
+    inner += rowDiff(y, y + 1) + colDiff(x, x + 1);
+  }
+  inner = Math.max(1, inner / (probes.length * 2));
+  const edge = (rowDiff(0, h - 1) + colDiff(0, w - 1)) / 2;
+  return edge / inner;
+}
+
+/** Зеркальная укладка: плитка 2×2 из исходной и её отражений — стыкуется сама с собой без шва. */
+export function mirrorTile(img: Img): Img {
+  const { width: w, height: h, data } = img;
+  const out = new Uint8Array(w * 2 * h * 2 * 4);
+  for (let y = 0; y < h * 2; y++) {
+    const sy = y < h ? y : h * 2 - 1 - y;
+    for (let x = 0; x < w * 2; x++) {
+      const sx = x < w ? x : w * 2 - 1 - x;
+      out.set(data.subarray((sy * w + sx) * 4, (sy * w + sx) * 4 + 4), (y * w * 2 + x) * 4);
+    }
+  }
+  return { data: out, width: w * 2, height: h * 2 };
 }
