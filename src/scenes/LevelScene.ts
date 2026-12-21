@@ -9,12 +9,14 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 import { sfx } from '../audio/sfx';
 import { genLevel } from '../core/gen';
+import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
+import { Ads } from '../monetization/ads';
 import { DIRS, GEO, LevelGame, TR, type LevelData, type Train } from '../core/level';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
 import { SaveService, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
-import { flyTo, pop, shake } from '../ui/juice';
+import { flyTo, pop, pulse, shake } from '../ui/juice';
 import {
   addBadge,
   addButton,
@@ -30,6 +32,7 @@ import {
   addWindow,
   labelStyle,
   type Counter,
+  type RoundButton,
 } from '../ui/kit';
 import { addField, addRoad, addShed, addTrain, addUnit, addYard, CROP_COLOR, DIR_ROT, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
@@ -41,6 +44,8 @@ import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 
 const DIR_NAME = ['up', 'right', 'down', 'left'] as const;
+
+const BOOSTER_ICON: Record<BoosterKind, IconName> = { tow: 'tow', shed: 'shed_plus', turn: 'turn' };
 
 /** Глубины слоёв. */
 const Z = { road: 0, field: 1, shed: 2, yard: 3, parked: 4, moving: 6, flying: 8, hud: 10, hint: 15 } as const;
@@ -86,6 +91,9 @@ export class LevelScene extends Phaser.Scene {
   private pointer: Phaser.GameObjects.Container | null = null;
   private hintStep = '';
   private shedHinted = false;
+  /** Бустер ждёт выбора поезда («Буксир», «Разворот»). */
+  private picking: BoosterKind | null = null;
+  private boosterUi = new Map<BoosterKind, { btn: RoundButton; badge: Phaser.GameObjects.Container | null; x: number; y: number; pulse: Phaser.Tweens.Tween | null }>();
 
   constructor() {
     super('Level');
@@ -108,6 +116,8 @@ export class LevelScene extends Phaser.Scene {
     this.pointer = null;
     this.hintStep = '';
     this.shedHinted = false;
+    this.picking = null;
+    this.boosterUi = new Map();
   }
 
   create() {
@@ -147,16 +157,17 @@ export class LevelScene extends Phaser.Scene {
     const yardZone = this.add.zone(L.yard.x, L.yard.y, L.yard.cols * L.yard.cell, L.yard.rows * L.yard.cell).setOrigin(0).setInteractive();
     yardZone.on('pointerup', (p: Phaser.Input.Pointer) => this.tapYard(p.worldX, p.worldY));
 
-    // Бустеры: круглые деревянные кнопки с запасом на кружке (работают с этапа 2.3).
-    const boosters = SaveService.load().boosters;
-    const booster = (x: number, icon: IconName, n: number) => {
-      addRoundButton(this, x, rowY + 5, icon, () => addToast(this, W / 2, rowY - 150, t('soon')), 74).setDepth(Z.hud);
-      addBadge(this, x + 54, rowY - 45, n > 0 ? String(n) : '+').setDepth(Z.hud + 1);
-    };
-    booster(W / 2 - 110, 'tow', boosters.tow);
-    booster(W / 2 + 110, 'shed_plus', boosters.shed);
+    // Бустеры: круглые деревянные кнопки с запасом на кружке («+» — купить за монеты).
+    const kinds = boostersFor(this.level);
+    kinds.forEach((k, i) => {
+      const x = W / 2 + (i - (kinds.length - 1) / 2) * 220;
+      const btn = addRoundButton(this, x, rowY + 5, BOOSTER_ICON[k], () => this.tapBooster(k), 74);
+      btn.setDepth(Z.hud);
+      this.boosterUi.set(k, { btn, badge: null, x, y: rowY + 5, pulse: null });
+      this.syncBadge(k);
+    });
 
-    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY + 5, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
+    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY - 120, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
 
     this.G.on((e) => {
       if (e.type === 'launch') this.onLaunch(e.train, e.from);
@@ -205,6 +216,8 @@ export class LevelScene extends Phaser.Scene {
     const tr = this.G.occ[Math.floor((wy - y) / cell)]?.[Math.floor((wx - x) / cell)];
     if (!tr || this.over) return;
     const view = this.yardViews.get(tr.id);
+    if (this.picking === 'turn') return this.turnTrain(tr);
+    if (this.picking === 'tow') return this.towTrain(tr);
     if (this.G.movesLeft() <= 0) return this.refuse(t('no_moves'), view);
     if (!this.G.pathFree(tr)) return this.refuse(null, view);
     if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
@@ -447,6 +460,117 @@ export class LevelScene extends Phaser.Scene {
     this.G.launchShed(i);
   }
 
+  // ---------- бустеры ----------
+
+  private syncBadge(k: BoosterKind) {
+    const ui = this.boosterUi.get(k);
+    if (!ui) return;
+    const n = SaveService.load().boosters[k];
+    ui.badge?.destroy();
+    ui.badge = addBadge(this, ui.x + 54, ui.y - 50, n > 0 ? String(n) : '+').setDepth(Z.hud + 1);
+  }
+
+  private tapBooster(k: BoosterKind) {
+    if (this.over) return;
+    if (this.hintStep === 'tow_intro') this.setHint('');
+    if (this.picking) {
+      const same = this.picking === k;
+      this.endPicking();
+      if (same) return;
+    }
+    // Сначала — применим ли бустер сейчас, чтобы не продать то, чем нельзя воспользоваться.
+    if (k === 'shed' && this.G.shedBoosted) return this.refuse(t('shed_already'));
+    if (k !== 'shed' && !this.G.yard.size) return this.refuse(t('yard_empty'));
+    if (SaveService.load().boosters[k] <= 0) return this.buyWindow(k);
+    if (k === 'shed') {
+      this.G.boostShed();
+      this.spend('shed');
+      this.shedDirty = true;
+      const { shed } = this.L;
+      sparkles(this, shed.x + shed.w / 2, shed.y + shed.h / 2, Z.flying);
+      return;
+    }
+    // «Буксир» и «Разворот» — сначала выбрать поезд на дворе.
+    this.picking = k;
+    const ui = this.boosterUi.get(k)!;
+    ui.pulse = pulse(this, ui.btn, 0.12);
+    this.setHint(k === 'tow' ? 'tow' : 'turn');
+  }
+
+  private endPicking() {
+    const ui = this.picking && this.boosterUi.get(this.picking);
+    if (ui) {
+      ui.pulse?.stop();
+      ui.pulse = null;
+      ui.btn.setScale(1);
+    }
+    this.picking = null;
+    if (this.hintStep === 'tow' || this.hintStep === 'turn') this.setHint('');
+  }
+
+  private spend(k: BoosterKind) {
+    SaveService.update((d) => void useBooster(d, k));
+    this.syncBadge(k);
+    track('booster_use', { level: this.level, booster: k });
+  }
+
+  /** «Буксир»: кран вытаскивает поезд поверх остальных — это выезд, тратит ход. */
+  private towTrain(tr: Train) {
+    const view = this.yardViews.get(tr.id);
+    if (this.G.movesLeft() <= 0) return this.refuse(t('no_moves'), view);
+    if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
+    this.endPicking();
+    this.G.launchTrain(tr, true);
+    this.spend('tow');
+  }
+
+  /** «Разворот»: поезд поворачивается на 90° по часовой вокруг трактора, если хватает места. */
+  private turnTrain(tr: Train) {
+    const view = this.yardViews.get(tr.id);
+    if (!this.G.canTurn(tr)) return this.refuse(t('turn_blocked'), view);
+    this.endPicking();
+    this.G.turn(tr);
+    view?.destroy();
+    this.addYardTrain(tr);
+    const v = this.yardViews.get(tr.id)!;
+    pop(this, v);
+    this.spend('turn');
+  }
+
+  /** Бустера нет — окно покупки за монеты. */
+  private buyWindow(k: BoosterKind) {
+    const price = BOOSTER_PRICE[k];
+    const coins = SaveService.load().coins;
+    const win = addWindow(this, { w: 820, h: 700, title: t(`booster_${k}`) });
+    const c = win.content;
+    c.add(addIcon(this, 0, -170, BOOSTER_ICON[k], 170));
+    const note = this.add.text(0, -20, t(`booster_${k}_note`), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(700);
+    c.add(note);
+    c.add(this.coinLine(0, 90, t('have_coins', { n: coins })));
+    const buy = addButton(this, 0, 210, t('buy_for', { n: price }), () => {
+      let ok = false;
+      SaveService.update((d) => void (ok = buyBooster(d, k)));
+      if (!ok) return;
+      sfx('coin');
+      this.syncBadge(k);
+      track('booster_buy', { level: this.level, booster: k, price });
+      win.close();
+    }, { kind: 'green', w: 360 });
+    buy.setEnabled(coins >= price);
+    c.add(buy);
+  }
+
+  /** Строка «значок монеты + текст» по центру. */
+  private coinLine(x: number, y: number, text: string): Phaser.GameObjects.Container {
+    const label = this.add.text(0, -4, text, labelStyle(TYPE.body, false)).setOrigin(0, 0.5);
+    const w = 70 + 14 + label.width;
+    const c = this.add.container(x, y);
+    c.add(addIcon(this, -w / 2 + 35, 0, 'coin', 70));
+    label.setX(-w / 2 + 84);
+    c.add(label);
+    return c;
+  }
+
   // ---------- шапка, подсказки ----------
 
   /** Плашка строки состояния: значок (или нет) и текст, который сжимается под ширину. */
@@ -480,11 +604,15 @@ export class LevelScene extends Phaser.Scene {
   /** Обучение уровней 1–4 (как в прототипе): подсказка и рука до верного действия. */
   private startHints() {
     if (this.level === 1) this.setHint('tap');
-    else if (this.level === 3) this.setHint('moves', 7000);
+    else if (this.level === 3) {
+      // Ходы и буксир появляются на 3-м уровне: сначала про ходы, потом рука на буксир (один раз за игру).
+      this.setHint('moves', 6000);
+      if (!SaveService.load().flags.tow_intro) this.time.delayedCall(6200, () => !this.over && !this.hintStep && this.setHint('tow_intro', 8000));
+    }
     else if (this.level === 4) this.setHint('long', 6000);
   }
 
-  private setHint(step: '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long', hold = 0) {
+  private setHint(step: '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long' | 'tow' | 'turn' | 'tow_intro', hold = 0) {
     this.hint?.destroy();
     this.pointer?.destroy();
     this.hint = this.pointer = null;
@@ -501,6 +629,11 @@ export class LevelScene extends Phaser.Scene {
       const tr = this.G.freeList()[0];
       const v = tr && this.yardViews.get(tr.id);
       if (v) this.pointer = addPointer(this, v.x + 10, v.y + 10);
+    }
+    if (step === 'tow_intro') {
+      const ui = this.boosterUi.get('tow');
+      if (ui) this.pointer = addPointer(this, ui.x + 20, ui.y + 10);
+      SaveService.update((d) => void (d.flags.tow_intro = true));
     }
     if (step === 'shed') {
       const zone = this.shedZones[0];
@@ -565,16 +698,43 @@ export class LevelScene extends Phaser.Scene {
   private showFail(why: 'shed' | 'moves') {
     if (this.over) return;
     this.over = true;
+    this.endPicking();
     this.setHint('');
     track('level_fail', { level: this.level, reason: why });
     sfx('error');
-    const c = addWindow(this, { w: 860, h: 640, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false }).content;
-    c.add(addIcon(this, 0, -150, why === 'moves' ? 'moves' : 'shed_plus', 150));
-    const note = this.add.text(0, -10, t(why === 'moves' ? 'fail_moves_note' : 'fail_shed_note'), labelStyle(TYPE.body, false)).setOrigin(0.5);
-    if (note.width > 740) note.setScale(740 / note.width);
+    const coins = SaveService.load().coins;
+    const win = addWindow(this, { w: 880, h: 980, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false });
+    const c = win.content;
+    c.add(addIcon(this, 0, -300, why === 'moves' ? 'moves' : 'shed_plus', 150));
+    const note = this.add.text(0, -175, t(why === 'moves' ? 'fail_moves_note' : 'fail_shed_note'), labelStyle(TYPE.body, false)).setOrigin(0.5);
+    if (note.width > 760) note.setScale(760 / note.width);
     c.add(note);
-    c.add(addButton(this, -200, 170, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, 170, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'orange', w: 340 }));
+    // Продолжить: «+5 ходов» или «Расширить навес» — за монеты или за ролик.
+    const offer = this.add.text(0, -80, t(why === 'moves' ? 'continue_moves' : 'continue_shed', { n: CONTINUE_MOVES }), labelStyle(TYPE.title)).setOrigin(0.5);
+    c.add(offer);
+    const resume = (via: 'coins' | 'ad') => {
+      track('continue_used', { level: this.level, reason: why, via });
+      win.close();
+      this.G.cont();
+      this.shedDirty = true;
+      this.over = false;
+    };
+    const ad = Ads.rewardedReady();
+    const pay = addButton(this, ad ? -200 : 0, 40, t('buy_for', { n: CONTINUE_PRICE }), () => {
+      let paid = false;
+      SaveService.update((d) => void (paid = payContinue(d)));
+      if (paid) resume('coins');
+    }, { kind: 'orange', w: 340 });
+    pay.setEnabled(coins >= CONTINUE_PRICE);
+    c.add(pay);
+    if (ad) {
+      c.add(addButton(this, 200, 40, t('watch_ad'), () => {
+        void Ads.showRewarded('continue').then((ok) => ok && resume('ad'));
+      }, { kind: 'green', w: 340 }));
+    }
+    c.add(this.coinLine(0, 150, t('have_coins', { n: coins })));
+    c.add(addButton(this, -200, 320, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, 320, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'cream', w: 340 }));
   }
 
   // ---------- общее ----------

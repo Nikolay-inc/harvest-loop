@@ -147,6 +147,20 @@ describe('навес', () => {
     expect(G.status).toBe('play');
   });
 
+  it('поезд, снова выпущенный из-под навеса, едет по кругу и собирает (не исчезает)', () => {
+    const G = new LevelGame(level({ g: [[1, 1, 1], [1, 0, 1], [1, 1, 1]], N: 3, trains: [train(1, 0, 1, 0, 1, 0), train(2, 1, 3, 2, 2, 0)], rows: 6 }));
+    G.launchTrain(G.headOf(1)!);
+    run(G, 10);
+    expect(G.shed.map((t) => t.id)).toEqual([1]);
+    // Синий поезд снимает кольцо — центр открывается.
+    G.launchTrain(G.headOf(2)!);
+    run(G, 12);
+    expect(G.launchShed(0)).toBe(true);
+    const log = run(G, 12);
+    expect(log.some((e) => e.type === 'collect' && e.train.id === 1)).toBe(true);
+    expect(G.status).toBe('win');
+  });
+
   it('не помещается под навес — пауза «навес»; продолжение расширяет навес на его длину', () => {
     const G = new LevelGame(level({ SL: 1, g: [[1, 1, 1], [1, 0, 1], [1, 1, 1]], N: 3, trains: [train(1, 0, 1, 0, 1, 0)] }));
     G.launchTrain(G.headOf(1)!);
@@ -192,6 +206,19 @@ describe('конец уровня', () => {
     expect(starsFor(12, 10, 14)).toBe(2);
     expect(starsFor(13, 10, 14)).toBe(1);
     expect(starsFor(40, 10, Infinity)).toBe(3);
+  });
+});
+
+describe('буксир', () => {
+  it('вытаскивает поезд с занятым путём поверх остальных и тратит ход', () => {
+    const G = new LevelGame(level({ trains: [train(1, 0, 1, 0, 2, 0), train(2, 1, 1, 1, 0, 1)], rows: 4 }));
+    const a = G.headOf(1)!;
+    expect(G.pathFree(a)).toBe(false);
+    expect(G.launchTrain(a, true)).toBe(true);
+    expect(G.used).toBe(1);
+    expect(G.leaving[0].fly).toBe(true);
+    run(G, 1);
+    expect(G.ring.some((v) => v.id === 1)).toBe(true);
   });
 });
 

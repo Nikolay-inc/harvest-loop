@@ -354,6 +354,9 @@ export class LevelGame {
       const t = this.entering.shift()!;
       t.s = 0;
       t.ln = 0;
+      // Поезд из-под навеса был помечен «ушёл с кольца»: снимаем метку, иначе он молча исчезнет с дороги
+      // (ошибка прототипа — повторный выезд тратил ход впустую).
+      t.dead = false;
       this.ring.push(t);
       this.emit({ type: 'enter', train: t });
     }

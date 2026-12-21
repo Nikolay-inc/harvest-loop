@@ -223,11 +223,13 @@ export interface GenReport extends LevelData {
 }
 
 /** Лучший из попыток уровень L: решаемый, со сложностью ближе к цели. Детерминирован по номеру. */
-export function genLevel(L: number): GenReport | null {
+export function genLevel(L: number, opts: { tries?: number } = {}): GenReport | null {
   const C = lvCfg(L);
+  // Попыток: по умолчанию как в прототипе (70, без решаемого — до 140); заранее (этап 3) можно больше.
+  const tries = opts.tries ?? 70;
   let best: GenReport | null = null;
-  for (let a = 0; a < 140; a++) {
-    if (best && a >= 70) break;
+  for (let a = 0; a < tries * 2; a++) {
+    if (best && a >= tries) break;
     const lay = genLayout(L, L * 7919 + a * 131);
     if (!lay) continue;
     let bm = Infinity;
