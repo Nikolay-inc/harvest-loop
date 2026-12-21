@@ -1,0 +1,93 @@
+// Картинки (этап 1Б.1): art-src/manifest.json совпадает с таблицей docs/ART.md, правила режима art.ts.
+
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { ART, CROPS, ICONS, UI_PARTS, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
+
+const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
+const unescape = (s: string) => s.replace(/\\_/g, '_').trim();
+
+/** Строки таблицы «Листы»: № | Файл | Формат | Тип | Папка | Объекты | Размер. */
+const rows = md
+  .split('\n')
+  .filter((l) => /^\| \d+ \|/.test(l))
+  .map((l) => l.split('|').slice(1, -1).map(unescape))
+  .map(([n, file, , type, folder, objects, size]) => ({ n: Number(n), file, type, folder, objects, size }));
+
+describe('art-src/manifest.json = docs/ART.md', () => {
+  it('те же листы в том же порядке', () => {
+    expect(rows.map((r) => r.file)).toEqual(ART_SHEETS.map((s) => s.file));
+  });
+
+  for (const r of rows) {
+    it(`лист ${r.n}: ${r.file}`, () => {
+      const s = ART_SHEETS.find((x) => x.file === r.file)!;
+      if (r.type === 'reference') {
+        expect(s.kind).toBe('reference');
+        return;
+      }
+      expect(s.folder).toBe(r.folder);
+      expect(s.size).toBe(Number(r.size));
+      const grid = /sprites (\d+)×(\d+)/.exec(r.type);
+      if (grid) {
+        expect(s.kind).toBe('sprites');
+        expect(s.grid).toEqual([Number(grid[1]), Number(grid[2])]);
+        expect(s.names!.length).toBeLessThanOrEqual(s.grid![0] * s.grid![1]);
+      } else {
+        expect(s.kind).toBe('single');
+      }
+      // Лист 11 (горки урожая) в таблице сокращён — полный порядок в абзаце под ней.
+      if (r.file === 'piles.png') {
+        const full = unescape(/Порядок для листа 11 полностью: ряд 1 — ([^;]+);/.exec(md)![1]).split(', ');
+        expect(s.names!.slice(0, 6)).toEqual(full);
+        expect(s.names!.slice(6, 12)).toEqual(full.map((n) => n.replace(/_1$/, '_2')));
+        expect(s.names!.slice(12)).toEqual(full.map((n) => n.replace(/_1$/, '_3')));
+      } else {
+        expect(s.names).toEqual(r.objects.split(', ').map((x) => x.trim()));
+      }
+    });
+  }
+
+  it('имена картинок не повторяются', () => {
+    expect(new Set(EXPECTED_ART).size).toBe(EXPECTED_ART.length);
+  });
+
+  it('ключевые кадры не режутся', () => {
+    const refs = ART_SHEETS.filter((s) => s.kind === 'reference');
+    expect(refs.map((s) => s.file)).toEqual(['key_level.png', 'key_farm.png']);
+    expect(refs.flatMap(sheetArtNames)).toEqual([]);
+  });
+
+  it('все имена из кода — в таблице', () => {
+    const used = [...UI_PARTS.map(ART.ui), ...ICONS.map(ART.icon), ...CROPS.map(ART.crop), ART.bgLevel, ART.tex('grass'), ART.tex('road'), ART.tex('gravel')];
+    for (const n of used) expect(EXPECTED_ART).toContain(n);
+  });
+});
+
+describe('режим графики', () => {
+  const files = [{ p: 'ui/btn_green.webp', b: 1000 }];
+
+  it('картинки, если они есть', () => {
+    expect(pickMode('', files)).toEqual({ mode: 'art' });
+    expect(pickMode('?art=preview', files)).toEqual({ mode: 'art' });
+  });
+
+  it('?art=code — графика кодом', () => {
+    expect(pickMode('?art=code', files)).toEqual({ mode: 'code', reason: 'flag' });
+  });
+
+  it('картинок нет — графика кодом', () => {
+    expect(pickMode('', [])).toEqual({ mode: 'code', reason: 'empty' });
+  });
+
+  it('?art=preview открывает экран проверки', () => {
+    expect(wantsPreview('?art=preview')).toBe(true);
+    expect(wantsPreview('?art=code')).toBe(false);
+    expect(wantsPreview('')).toBe(false);
+  });
+
+  it('вес набора', () => {
+    expect(totalBytes([{ p: 'a', b: 10 }, { p: 'b', b: 32 }])).toBe(42);
+  });
+});

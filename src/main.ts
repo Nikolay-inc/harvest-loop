@@ -7,6 +7,7 @@ import { Account } from './cloud/account';
 import { LANGS, setLocale, systemLang, type Locale } from './i18n';
 import { initLifecycle } from './lifecycle';
 import { isNative } from './platform';
+import { ArtPreviewScene } from './scenes/ArtPreviewScene';
 import { FarmScene } from './scenes/FarmScene';
 import { LevelScene } from './scenes/LevelScene';
 import { PreloadScene } from './scenes/PreloadScene';
@@ -73,7 +74,7 @@ async function boot() {
     audio: { noAudio: true },
     render: { antialias: true },
     banner: false,
-    scene: [PreloadScene, FarmScene, LevelScene],
+    scene: [PreloadScene, FarmScene, LevelScene, ArtPreviewScene],
   });
   refreshScaleOnRotate(game);
   // Свернули — сохранение на диск и в облако, цикл спит; «Назад» на Android.

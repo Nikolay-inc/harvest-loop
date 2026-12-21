@@ -1,0 +1,29 @@
+// Листы картинок (этап 1Б.1): art-src/manifest.json — таблица из docs/ART.md. Её читают и нарезка (scripts/art.ts),
+// и игра (какие картинки ждать, экран ?art=preview), и тест сверяет её с docs/ART.md.
+
+import manifest from '../../art-src/manifest.json';
+
+export type SheetKind = 'reference' | 'single' | 'sprites';
+
+export interface ArtSheet {
+  /** Имя файла в art-src/. */
+  file: string;
+  /** reference — ключевой кадр (не режется), single — картинка целиком, sprites — лист объектов. */
+  kind: SheetKind;
+  /** Папка в public/art/. */
+  folder?: string;
+  /** Имена объектов по порядку на листе. */
+  names?: string[];
+  /** Сетка листа: колонки × ряды. */
+  grid?: [number, number];
+  /** Наибольшая сторона в игре, px. */
+  size?: number;
+}
+
+export const ART_SHEETS: readonly ArtSheet[] = manifest.sheets as ArtSheet[];
+
+/** Имена картинок листа: «папка/имя» (как путь в public/art/ без расширения). */
+export const sheetArtNames = (s: ArtSheet): string[] => (s.kind === 'reference' ? [] : (s.names ?? []).map((n) => `${s.folder}/${n}`));
+
+/** Все картинки, которых ждёт игра, по порядку листов. */
+export const EXPECTED_ART: readonly string[] = ART_SHEETS.flatMap(sheetArtNames);

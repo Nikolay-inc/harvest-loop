@@ -1,0 +1,119 @@
+// Рисованная графика (этап 1Б.1): картинки из public/art/ поверх графики в коде, по образцу Tinker Stack.
+//
+// Список файлов — `virtual:art-manifest` (scripts/artPlugin.ts): игра знает только то, что реально лежит в папке.
+// Ключ текстуры — `art:` + путь без расширения («art:crops/carrot»); имена — папка/имя из art-src/manifest.json
+// (таблица docs/ART.md). Нет картинки — этот элемент рисуется кодом (UI-кит src/ui/kit.ts).
+// Режимы: `?art=code` — вся графика кодом (для сравнения); `?art=preview` — экран со всем нарезанным. Если хоть одна
+// картинка не загрузилась — дальше вся игра кодом, в аналитику уходит `art_fallback` (смешанного вида нет).
+
+import type Phaser from 'phaser';
+import files from 'virtual:art-manifest';
+import { track } from '../analytics';
+
+export interface ArtFile {
+  /** Путь от public/art/ с расширением. */
+  p: string;
+  /** Размер, байт. */
+  b: number;
+}
+
+export type ArtMode = 'art' | 'code';
+/** Почему графика кодом: флаг в адресе, картинок нет, картинка не загрузилась. */
+export type ArtReason = 'flag' | 'empty' | 'load_error';
+
+const EXT = /\.(png|webp|jpe?g)$/i;
+
+/** Имя картинки (папка/имя без расширения) по пути файла. */
+export const artName = (path: string) => path.replace(EXT, '');
+/** Ключ текстуры картинки. */
+export const artKey = (name: string) => `art:${name}`;
+
+/** Культуры: шесть цветов поездов (docs/ART.md, бриф стиля). */
+export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry'] as const;
+export type Crop = (typeof CROPS)[number];
+
+/** Элементы интерфейса с листа ui.png. */
+export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
+export type UiPart = (typeof UI_PARTS)[number];
+
+/** Значки с листа icons.png. */
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
+export type IconName = (typeof ICONS)[number];
+
+export const ART = {
+  ui: (part: UiPart) => `ui/${part}`,
+  icon: (name: IconName) => `icons/${name}`,
+  bgLevel: 'ui/bg_level',
+  tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
+  crop: (c: Crop) => `crops/${c}`,
+};
+
+// ── Чистые правила (тест tests/art.test.ts) ────────────────────────────────────────────────────────────────────
+
+/** Режим при запуске: `?art=code` — графика кодом; картинок нет — тоже. */
+export function pickMode(search: string, list: readonly ArtFile[]): { mode: ArtMode; reason?: ArtReason } {
+  if (new URLSearchParams(search).get('art') === 'code') return { mode: 'code', reason: 'flag' };
+  if (list.length === 0) return { mode: 'code', reason: 'empty' };
+  return { mode: 'art' };
+}
+
+/** Открыть экран проверки картинок вместо игры. */
+export const wantsPreview = (search: string) => new URLSearchParams(search).get('art') === 'preview';
+
+/** Сколько байт. */
+export const totalBytes = (list: readonly ArtFile[]) => list.reduce((s, f) => s + f.b, 0);
+
+// ── Состояние ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const byName = new Map(files.map((f) => [artName(f.p), f]));
+let state = pickMode(typeof location === 'undefined' ? '' : location.search, files);
+
+/** Картинки включены (не `?art=code`, есть файлы, ничего не упало при загрузке). */
+export const artOn = () => state.mode === 'art';
+export const artMode = () => state;
+/** Есть ли такая картинка в наборе (без учёта режима). */
+export const artExists = (name: string) => byName.has(name);
+/** Рисовать ли этот элемент картинкой: режим `art`, файл есть и уже загружен. */
+export const hasArt = (scene: Phaser.Scene, name: string) => artOn() && byName.has(name) && scene.textures.exists(artKey(name));
+
+/** Экран ?art=preview переключает картинки и код на лету — сравнить элементы кита. */
+export function setCodeArt(code: boolean) {
+  if (code) state = { mode: 'code', reason: 'flag' };
+  else if (state.reason !== 'load_error') state = pickMode('', files);
+}
+
+/** Адрес файла (с base сборки: /harvest-loop/ на Pages, ./ в приложении). */
+export const artUrl = (path: string) => `${import.meta.env.BASE_URL}art/${path}`;
+
+/** Картинка не загрузилась — дальше вся игра кодом, в аналитику — какая. */
+export function fallBack(file: string) {
+  if (state.mode === 'code') return;
+  state = { mode: 'code', reason: 'load_error' };
+  console.warn(`[art] failed to load ${file}, falling back to code graphics`);
+  track('art_fallback', { file });
+}
+
+/**
+ * Поставить в очередь загрузчика сцены картинки (по умолчанию — все из набора). Нет в наборе или уже загружено —
+ * пропускает. На экране ?art=preview грузится всё и при `?art=code`, чтобы переключать на лету.
+ */
+export function queueArt(scene: Phaser.Scene, names: readonly string[] = [...byName.keys()], force = false): ArtFile[] {
+  if (!artOn() && !force) return [];
+  const queued: ArtFile[] = [];
+  for (const name of names) {
+    const f = byName.get(name);
+    if (!f || scene.textures.exists(artKey(name))) continue;
+    scene.load.image(artKey(name), artUrl(f.p));
+    queued.push(f);
+  }
+  return queued;
+}
+
+/** После загрузки: все ли картинки стали текстурами. Нет — откат на графику кодом. */
+export function checkLoaded(scene: Phaser.Scene, queued: readonly ArtFile[]): boolean {
+  const lost = queued.find((f) => !scene.textures.exists(artKey(artName(f.p))));
+  if (lost) fallBack(artName(lost.p));
+  return !lost;
+}
+
+export const ART_FILES: readonly ArtFile[] = files;

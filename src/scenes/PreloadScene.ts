@@ -1,5 +1,6 @@
-// Экран загрузки: название и полоса прогресса. Пока картинок нет (графика кодом) — очередь пустая и экран сразу
-// уходит дальше; модуль art.ts и загрузка картинок придут на шаге 8.1. ?level=N открывает уровень N сразу.
+// Экран загрузки: название и полоса прогресса, грузит картинки из public/art/ (src/ui/art.ts). Картинок нет или
+// ?art=code — очередь пустая и экран сразу уходит дальше. ?level=N открывает уровень N сразу, ?art=preview — экран
+// проверки картинок.
 
 import Phaser from 'phaser';
 import { t } from '../i18n';
@@ -7,6 +8,7 @@ import { C, FONT, H, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { drawGrass } from '../ui/draw';
 import { keepFitted } from '../ui/viewport';
+import { checkLoaded, queueArt, wantsPreview } from '../ui/art';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -27,15 +29,19 @@ export class PreloadScene extends Phaser.Scene {
       bar.fillStyle(C.primary, 1).fillRoundedRect(W / 2 - barW / 2 + 6, H / 2 + 66, Math.max(24, (barW - 12) * p), 24, 12);
     };
     drawBar(0);
+    const preview = wantsPreview(location.search);
+    const queued = queueArt(this, undefined, preview);
     this.load.on('progress', drawBar);
     this.load.once('complete', () => {
       drawBar(1);
-      this.goNext();
+      checkLoaded(this, queued);
+      this.goNext(preview);
     });
     this.load.start();
   }
 
-  private goNext() {
+  private goNext(preview: boolean) {
+    if (preview) return void this.scene.start('ArtPreview');
     const fromUrl = Math.floor(Number(new URLSearchParams(location.search).get('level')));
     if (fromUrl >= 1) this.scene.start('Level', { level: fromUrl });
     else this.scene.start('Farm');

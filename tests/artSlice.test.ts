@@ -1,0 +1,142 @@
+// Нарезка листов (этап 1Б.1, scripts/art/slice.ts) на синтетических листах: порядок объектов, склейка частей,
+// соринки, фон без прозрачности и «шахматка», один масштаб на лист.
+
+import { describe, expect, it } from 'vitest';
+import { cropObject, ensureAlpha, findObjects, groupRows, readingOrder, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
+
+type RGBA = [number, number, number, number];
+
+function sheet(w: number, h: number, bg: RGBA | 'checker' = [0, 0, 0, 0]): Img {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c: RGBA = bg === 'checker' ? (((x >> 4) + (y >> 4)) % 2 ? [255, 255, 255, 255] : [204, 204, 204, 255]) : bg;
+      data.set(c, (y * w + x) * 4);
+    }
+  }
+  return { data, width: w, height: h };
+}
+
+function rect(img: Img, x: number, y: number, w: number, h: number, c: RGBA) {
+  for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) img.data.set(c, (yy * img.width + xx) * 4);
+}
+
+function disc(img: Img, cx: number, cy: number, r: number, c: RGBA) {
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) img.data.set(c, (y * img.width + x) * 4);
+}
+
+/** Цвет объекта — его номер в красном канале: по нему проверяем порядок. */
+const tag = (i: number): RGBA => [10 + i * 20, 120, 60, 255];
+const idOf = (img: Img, labels: Int32Array, id: number) => {
+  const p = labels.indexOf(id);
+  return (img.data[p * 4] - 10) / 20;
+};
+
+describe('нарезка листа', () => {
+  it('3×3 с разными размерами и сдвигами — порядок чтения', () => {
+    const img = sheet(600, 600);
+    const jitter = [0, 12, -10, 8, -14, 0, 10, -6, 4];
+    for (let i = 0; i < 9; i++) {
+      const r = 30 + (i % 3) * 15;
+      disc(img, 100 + (i % 3) * 200 + jitter[i], 100 + Math.floor(i / 3) * 200 - jitter[i], r, tag(i));
+    }
+    const { objects, labels } = findObjects(img);
+    expect(objects.map((o) => idOf(img, labels, o.id))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('13 элементов в 4 колонки: ряды 4+4+4+1, широкие кнопки и мелкие звёзды', () => {
+    const img = sheet(1200, 900);
+    for (let i = 0; i < 13; i++) {
+      const cx = 150 + (i % 4) * 300;
+      const cy = 110 + Math.floor(i / 4) * 220;
+      if (i < 3) rect(img, cx - 120, cy - 40, 240, 80, tag(i));
+      else disc(img, cx, cy, 25 + (i % 5) * 10, tag(i));
+    }
+    const { objects, labels } = findObjects(img);
+    expect(objects.map((o) => idOf(img, labels, o.id))).toEqual([...Array(13).keys()]);
+    expect(groupRows(objects).map((r) => r.length)).toEqual([4, 4, 4, 1]);
+  });
+
+  it('отдельные части объекта склеиваются, соринки отбрасываются', () => {
+    const img = sheet(600, 300);
+    disc(img, 150, 150, 60, tag(0));
+    disc(img, 150, 78, 4, tag(0)); // искра в 8 px над объектом
+    disc(img, 450, 150, 60, tag(1));
+    rect(img, 300, 280, 2, 2, tag(5)); // соринка
+    const { objects, specks } = findObjects(img);
+    expect(objects).toHaveLength(2);
+    expect(objects[0].y).toBeLessThanOrEqual(74);
+    expect(specks).toHaveLength(1);
+  });
+
+  it('объекты, слипшиеся вплотную, — один объект (лист надо переделать)', () => {
+    const img = sheet(600, 300);
+    rect(img, 100, 100, 200, 100, tag(0));
+    rect(img, 300, 100, 200, 100, tag(1));
+    expect(findObjects(img).objects).toHaveLength(1);
+  });
+
+  it('вырезка не захватывает соседа', () => {
+    const img = sheet(400, 200);
+    rect(img, 40, 40, 140, 120, tag(0));
+    disc(img, 300, 100, 60, tag(1));
+    const { objects, labels } = findObjects(img);
+    const cut = cropObject(img, labels, objects[0], 80);
+    for (let p = 0; p < cut.width * cut.height; p++) {
+      if (cut.data[p * 4 + 3]) expect(cut.data[p * 4]).toBe(tag(0)[0]);
+    }
+    expect(cut.width).toBe(140 + 40 + 80); // слева упёрлись в край листа
+  });
+});
+
+describe('фон', () => {
+  it('настоящая прозрачность — как есть', () => {
+    const img = sheet(200, 200);
+    disc(img, 100, 100, 50, tag(0));
+    expect(transparentShare(img)).toBeGreaterThan(0.5);
+    expect(ensureAlpha(img).kind).toBe('alpha');
+  });
+
+  it('залитый белым — фон убирается по краям, белое внутри объекта остаётся', () => {
+    const img = sheet(400, 200, [255, 255, 255, 255]);
+    // Белая стрелка в коричневом контуре: белое внутри не связано с краем листа.
+    rect(img, 40, 40, 120, 120, [74, 46, 27, 255]);
+    rect(img, 50, 50, 100, 100, [255, 255, 255, 255]);
+    disc(img, 300, 100, 50, tag(1));
+    const { img: out, kind } = ensureAlpha(img);
+    expect(kind).toBe('flat');
+    const a = (x: number, y: number) => out.data[(y * 400 + x) * 4 + 3];
+    expect(a(5, 5)).toBe(0);
+    expect(a(100, 100)).toBe(255);
+    expect(findObjects(out).objects).toHaveLength(2);
+  });
+
+  it('нарисованная «шахматка» — распознаётся и убирается', () => {
+    const img = sheet(480, 240, 'checker');
+    disc(img, 120, 120, 60, tag(0));
+    disc(img, 360, 120, 60, tag(1));
+    const { img: out, kind } = ensureAlpha(img);
+    expect(kind).toBe('checker');
+    expect(findObjects(out).objects).toHaveLength(2);
+  });
+});
+
+describe('масштаб', () => {
+  it('один на лист: крупнейший объект — в размер, остальные пропорционально, без увеличения', () => {
+    const objs = [
+      { x: 0, y: 0, w: 320, h: 160 },
+      { x: 0, y: 0, w: 160, h: 160 },
+    ];
+    expect(sheetScale(objs, 160)).toBe(0.5);
+    expect(sheetScale(objs, 1000)).toBe(1);
+  });
+
+  it('порядок чтения не зависит от исходного порядка', () => {
+    const objs = [
+      { x: 300, y: 10, w: 50, h: 50 },
+      { x: 10, y: 200, w: 50, h: 50 },
+      { x: 10, y: 20, w: 50, h: 50 },
+    ];
+    expect(readingOrder(objs)).toEqual([objs[2], objs[0], objs[1]]);
+  });
+});
