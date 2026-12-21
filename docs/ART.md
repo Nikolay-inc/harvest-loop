@@ -111,7 +111,7 @@ Same style as the chosen key art. Sprite sheet, transparent background, 3×2 gri
 **10 · trailers.png** (альбом 3:2)
 
 ```text
-Same style as the chosen key art. Sprite sheet, transparent background, 3×2 grid of 6 empty open farm trailers seen strictly from above, all vertical with the tow bar at the top, identical model: an open box with 3 visible compartments and a wooden floor, painted sides: 1) orange #FF8A1F, 2) green #45B844, 3) yellow #F0BF25, 4) red #E8423F, 5) purple #8A4FD0, 6) blue #3B78E0. Two wheels on the sides. Each trailer fits inside a square and matches the size of the tractors.
+Same style as the tractors you just drew. Sprite sheet, transparent background, 3×2 grid of 6 empty open farm trailers seen strictly from above, all vertical with the tow bar at the top (it must connect to the tractor's rear hitch), identical model, exactly as wide as the tractors' body and slightly shorter than a tractor: a glossy painted open box with thick rounded rims, a light wooden plank floor divided into 3 compartments (top, middle, bottom), two chunky dark tires sticking out on the left and right sides. Colors: 1) orange #FF8A1F, 2) green #45B844, 3) yellow #F0BF25, 4) red #E8423F, 5) purple #8A4FD0, 6) blue #3B78E0. The boxes are completely empty. Each trailer fits inside a square.
 ```
 
 **11 · piles.png** (альбом 3:2)
