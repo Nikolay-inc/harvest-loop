@@ -8,7 +8,7 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
 import { sfx } from '../audio/sfx';
-import { genLevel } from '../core/gen';
+import { levelData } from '../data/levels';
 import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { DIRS, GEO, LevelGame, TR, type LevelData, type Train } from '../core/level';
@@ -121,7 +121,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create() {
-    this.lv = genLevel(this.level) ?? genLevel(((this.level - 1) % 30) + 1)!;
+    this.lv = levelData(this.level);
     this.G = new LevelGame(this.lv);
     const bounds = stretchLayout(this, 320, { restartData: () => ({ level: this.level }) });
     const { topY, rowY } = edgeRows(bounds);
