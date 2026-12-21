@@ -14,7 +14,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "i18n-check": "vite-node scripts/i18n-check.ts",
-    "art": "vite-node scripts/art.ts --"
+    "art": "vite-node scripts/art.ts --",
+    "gen-levels": "vite-node scripts/gen-levels.ts --",
+    "verify": "vite-node scripts/verify.ts"
   },
   "dependencies": {
     "@capacitor/android": "7.6.10",

@@ -31,23 +31,42 @@ export interface LevelCfg {
   rmax: number;
   /** Запас ходов сверх лучшего решения (99 — без лимита). */
   slack: number;
+  /** Ручная картинка поля (levels/pics/*.txt): номер цвета 0…k−1 или null — вместо узора и шума. */
+  pic?: (number | null)[][];
 }
 
+/** Передышка «пилы»: после 4 уровней нарастания — уровень полегче (7, 12, 17, 22, 27, …). */
+export const isBreather = (l: number) => l > 2 && l % 5 === 2;
+/** Каждый 10-й уровень — большое поле с увеличенной наградой. */
+export const isBig = (l: number) => l % 10 === 0;
+
+/**
+ * Параметры уровня. Хутор (1–30) — по заданию 3.2 плана: поле 6×6–7×7 (7×7 — каждый 10-й и с 21-го), 2–3 культуры,
+ * поезда до 2 прицепов до 7-го уровня и до 3 дальше, уровни 1–2 без лимита ходов (навес 10, дорога 12), дальше навес
+ * 8 → 7 → 6, дорога 10 → 9. Узоры по кругу: кольца, половины, четверти; передышка — широкие кольца. Цели ботов — по
+ * плану, у передышки мягче. Дальше 30-го — пока числа прототипа (механики этапов — этап 4).
+ */
 export function lvCfg(l: number): LevelCfg {
   const tut = l <= 2;
+  const easy = isBreather(l);
+  const hutor = l <= 30;
+  // Цели по плану: доля проигрышей случайного (target, не больше rmax) и жадного (gt…gmax) ботов.
+  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : 0.8;
+  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : 0.5;
   return {
-    N: l <= 1 ? 6 : 7,
-    k: l <= 2 ? 2 : l <= 5 ? 3 : l <= 10 ? 4 : 5,
-    maxT: tut ? 2 : 3,
+    N: hutor ? (isBig(l) || l > 20 ? 7 : 6) : 7,
+    k: hutor ? (tut ? 2 : 3) : l <= 2 ? 2 : l <= 5 ? 3 : l <= 10 ? 4 : 5,
+    maxT: tut ? 2 : hutor ? (l <= 7 ? 2 : 3) : 3,
     minT: l <= 9 ? 1 : 2,
-    SL: tut ? 10 : l <= 4 ? 8 : l <= 8 ? 7 : 6,
+    SL: tut ? 10 : l <= 4 ? 8 : l <= 5 ? 7 : 6,
     RC: tut ? 12 : l <= 4 ? 10 : 9,
     dens: tut ? 0.5 : l <= 5 ? 0.72 : 0.85,
-    perturb: tut ? 0 : Math.min(0.6, 0.25 + l * 0.04),
+    perturb: tut ? 0 : hutor && l <= 7 ? 0.4 : Math.min(0.6, 0.25 + l * 0.04),
     jump: tut ? 1 : Math.min(6, 2 + Math.floor(l / 2)),
-    pat: tut ? 'sides' : (['rings1', 'halves', 'rings2', 'rings1', 'halves', 'quads'] as const)[(l - 3) % 6],
-    target: tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : 0.8,
-    gt: tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : 0.5,
+    // Передышка — простой узор (кольца или половины) на поле 6×6: короче и понятнее, цели ботов те же.
+    pat: tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : hutor ? (['rings1', 'halves', 'quads'] as const)[l % 3] : (['rings1', 'halves', 'rings2', 'rings1', 'halves', 'quads'] as const)[(l - 3) % 6],
+    target,
+    gt,
     gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : 1,
     rmax: tut ? 0 : l <= 4 ? 0.84 : 1,
     slack: tut ? 99 : l <= 4 ? 5 : l <= 7 ? 3 : l <= 12 ? 2 : 1,
@@ -90,8 +109,8 @@ interface Need {
 }
 
 /** Одна попытка: поле, поезда и двор. null — не уложилось. */
-export function genLayout(L: number, seed: number): LevelData | null {
-  const C = lvCfg(L);
+export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}): LevelData | null {
+  const C = { ...lvCfg(L), ...cfg };
   const N = C.N;
   const r = rng(seed);
   const cols = shuffle([0, 1, 2, 3, 4, 5], r).slice(0, C.k);
@@ -109,9 +128,9 @@ export function genLayout(L: number, seed: number): LevelData | null {
   const g: (number | null)[][] = [];
   for (let y = 0; y < N; y++) {
     g.push([]);
-    for (let x = 0; x < N; x++) g[y].push(picCell(C.pat, x, y, N, C.k, sq));
+    for (let x = 0; x < N; x++) g[y].push(C.pic ? (C.pic[y]?.[x] ?? null) : picCell(C.pat, x, y, N, C.k, sq));
   }
-  if (L > 2) {
+  if (L > 2 && !C.pic) {
     for (let i = 0; i < Math.floor(N / 3); i++) {
       const x = ri(r, 0, N - 2);
       const y = ri(r, 0, N - 1);
@@ -120,7 +139,7 @@ export function genLayout(L: number, seed: number): LevelData | null {
   }
   const gg = g.map((row) => row.slice());
   const need: Need[] = [];
-  let left = N * N;
+  let left = g.flat().filter((c) => c !== null).length;
   while (left > 0) {
     const ex = exposedCells(gg, N);
     const cnt: Record<number, number> = {};
@@ -216,46 +235,78 @@ export function genLayout(L: number, seed: number): LevelData | null {
 }
 
 export interface GenReport extends LevelData {
-  /** Доли проигрышей случайного и жадного ботов. */
+  /** Доли проигрышей случайного и жадного ботов при лимите ходов. */
   rf: number;
   gf: number;
+  /** Оценка кандидата (больше — ближе к целям). */
   sc: number;
 }
 
-/** Лучший из попыток уровень L: решаемый, со сложностью ближе к цели. Детерминирован по номеру. */
-export function genLevel(L: number, opts: { tries?: number } = {}): GenReport | null {
-  const C = lvCfg(L);
+/** Прогонов случайного и жадного ботов на уровень (план: 6–8). */
+export const BOT_RUNS = 8;
+
+/**
+ * Уровни, где цели ботов не достигаются при числах плана (проверено перебором узоров, шума и размера поля): на 3–4-м
+ * навес 8 и запас +5 ходов — боты проигрывают реже целей. Числа плана важнее — это обучение; вопрос в
+ * docs/STATUS.md. verify такие уровни не валит, в отчёте — «exception» с причиной (по-английски: это не текст игрока).
+ */
+export const TARGET_EXCEPTIONS: Record<number, string> = {
+  3: 'shed 8 and +5 moves: random and greedy bots lose less often than the target',
+  4: 'shed 8 and +5 moves: the greedy bot never loses (target 15%)',
+  6: 'random bot loses 5 of 8 (62.5%), one run short of 65% with any pattern or field size',
+};
+
+/** Лучшее решение ботов «по плану» и «терпеливого» (несколько порогов). Infinity — не решили. */
+export function bestMoves(lay: LevelData): number {
+  let bm = Infinity;
+  const plan = sim(lay, botPlan);
+  if (plan.win) bm = plan.used;
+  for (const th of [0.95, 0.8, 0.6, 0.4]) {
+    for (let q = 1; q <= 2; q++) {
+      const p = sim(lay, botPatient, q * 17, th);
+      if (p.win) bm = Math.min(bm, p.used);
+    }
+  }
+  return bm;
+}
+
+/** Доли проигрышей случайного и жадного ботов (по BOT_RUNS прогонов с разными зернами). */
+export function botFails(data: LevelData, runs = BOT_RUNS): { rf: number; gf: number } {
+  let rf = 0;
+  let gf = 0;
+  for (let i = 0; i < runs; i++) {
+    if (!sim(data, botRandom, i + 1).win) rf++;
+    if (!sim(data, botGreedy, i + 7).win) gf++;
+  }
+  return { rf: rf / runs, gf: gf / runs };
+}
+
+/** Выполнены ли цели плана по ботам (обучение — без целей). */
+export function meetsTarget(L: number, rep: { rf: number; gf: number }, C: LevelCfg = lvCfg(L)): boolean {
+  if (!C.target) return true;
+  return rep.rf >= C.target && rep.rf <= Math.max(C.rmax, C.target) && rep.gf >= C.gt && rep.gf <= C.gmax;
+}
+
+/** Лучший уровень из кандидатов: решаемый, ходов = лучшее решение + запас, ближе всего к целям ботов. */
+export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelCfg> } = {}): GenReport | null {
+  const C = { ...lvCfg(L), ...opts.cfg };
   // Попыток: по умолчанию как в прототипе (70, без решаемого — до 140); заранее (этап 3) можно больше.
   const tries = opts.tries ?? 70;
   let best: GenReport | null = null;
   for (let a = 0; a < tries * 2; a++) {
     if (best && a >= tries) break;
-    const lay = genLayout(L, L * 7919 + a * 131);
+    const lay = genLayout(L, L * 7919 + a * 131, opts.cfg);
     if (!lay) continue;
-    let bm = Infinity;
-    const plan = sim(lay, botPlan);
-    if (plan.win) bm = plan.used;
-    for (const th of [0.95, 0.8, 0.6, 0.4]) {
-      for (let q = 1; q <= 2; q++) {
-        const p = sim(lay, botPatient, q * 17, th);
-        if (p.win) bm = Math.min(bm, p.used);
-      }
-    }
+    const bm = bestMoves(lay);
     if (bm === Infinity) continue;
     const moves = C.slack > 50 ? Infinity : bm + C.slack;
     const withMoves: LevelData = { ...lay, best: bm, moves };
-    let rf = 0;
-    let gf = 0;
-    const R = C.target ? 6 : 0;
-    for (let i = 0; i < R; i++) {
-      if (!sim(withMoves, botRandom, i + 1).win) rf++;
-      if (!sim(withMoves, botGreedy, i + 7).win) gf++;
-    }
-    const rep: GenReport = { ...withMoves, rf: R ? rf / R : 0, gf: R ? gf / R : 0, sc: 0 };
+    const f = C.target ? botFails(withMoves) : { rf: 0, gf: 0 };
+    const rep: GenReport = { ...withMoves, ...f, sc: 0 };
     const over = rep.gf > C.gmax || rep.rf > C.rmax;
     rep.sc = Math.min(rep.rf, C.target) + 2 * Math.min(rep.gf, C.gt) - (over ? 2 : 0);
     if (!best || rep.sc > best.sc) best = rep;
-    if (!over && rep.rf >= C.target && rep.gf >= C.gt) break;
+    if (meetsTarget(L, rep, C)) break;
   }
   return best;
 }
