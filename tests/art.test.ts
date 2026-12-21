@@ -63,7 +63,9 @@ describe('art-src/manifest.json = docs/ART.md', () => {
     const used = [
       ...UI_PARTS.map(ART.ui),
       ...ICONS.map(ART.icon),
-      ...CROPS.flatMap((c) => [ART.crop(c), ART.tractor(c), ART.trailer(c)]),
+      ...CROPS.flatMap((c) => [ART.crop(c), ART.tractor(c), ART.trailer(c), ART.pile(c, 1), ART.pile(c, 2), ART.pile(c, 3)]),
+      ...(['weed', 'pumpkin', 'haystack'] as const).map(ART.crop),
+      ...(['shed_roof', 'shed_post', 'fence', 'barrier', 'key', 'tarp', 'combine', 'turn_arrow', 'entry_arrow'] as const).map(ART.yard),
       ...[false, true].flatMap((d) => [ART.bed(d, false), ART.bed(d, true)]),
       ART.bgLevel,
       ART.tex('grass'),

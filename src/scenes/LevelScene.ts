@@ -80,8 +80,20 @@ export class LevelScene extends Phaser.Scene {
       addGrass(this, view, { seed: 3 });
       return;
     }
+    // Картинка — по ширине экрана; если экран выше её (1080×1920 и длиннее), сверху и снизу продолжается луг —
+    // плитка травы, а стык прикрыт мягким переходом.
     const img = this.add.image(view.x + view.w / 2, view.y + view.h / 2, artKey(ART.bgLevel)).setDepth(-10);
-    img.setScale(Math.max(view.w / img.width, view.h / img.height));
+    img.setScale(view.w / img.width);
+    if (img.displayHeight >= view.h) return;
+    (addGrass(this, view, { seed: 3 }) as Phaser.GameObjects.Components.Depth & Phaser.GameObjects.GameObject).setDepth(-11);
+    const fade = this.add.graphics().setDepth(-9);
+    const top = img.y - img.displayHeight / 2;
+    const bottom = img.y + img.displayHeight / 2;
+    const band = 90;
+    for (let i = 0; i < band; i += 6) {
+      const a = 0.5 * (1 - i / band);
+      fade.fillStyle(0x86c04a, a).fillRect(view.x, top + i, view.w, 6).fillRect(view.x, bottom - i - 6, view.w, 6);
+    }
   }
 
   /** Два поезда на дороге, как на кадре: оранжевый сверху едет вправо, зелёный снизу — влево. */

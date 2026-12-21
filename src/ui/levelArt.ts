@@ -225,7 +225,8 @@ export function addRoad(scene: Phaser.Scene, l: LevelLayout): Phaser.GameObjects
 }
 
 /** Навес: черепичная крыша, столбы и отсеки под ней (slots — длина навеса в клетках поездов). */
-export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.Graphics {
+export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.GameObject {
+  if (hasArt(scene, ART.yard('shed_roof')) && hasArt(scene, ART.yard('shed_post'))) return addShedArt(scene, l, slots);
   const { x, y, w, h } = l.shed;
   const g = scene.add.graphics();
   const roof = h * 0.4;
@@ -258,6 +259,38 @@ export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number): Pha
   }
   g.fillStyle(0xffffff, 0.2).fillRect(x + 4, y + 2, w - 8, 5);
   return g;
+}
+
+/**
+ * Навес из картинок: отсеки — утоптанная земля кодом, над ними столбы yard/shed_post на каждой границе отсеков и
+ * крыша yard/shed_roof, уложенная внахлёст на всю ширину.
+ */
+function addShedArt(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.Container {
+  const { x, y, w, h } = l.shed;
+  const c = scene.add.container(0, 0);
+  const g = scene.add.graphics();
+  const roofH = h * 0.5;
+  const bay = (w - 16) / slots;
+  g.fillStyle(0x000000, 0.2).fillRoundedRect(x, y + roofH * 0.55, w, h - roofH * 0.55 + 8, 10);
+  g.fillStyle(0x8a6540, 1).fillRoundedRect(x + 6, y + roofH * 0.6, w - 12, h - roofH * 0.6 - 4, 8);
+  for (let i = 0; i < slots; i++) {
+    g.fillStyle(i % 2 ? 0xb08655 : 0xa67d4e, 1).fillRoundedRect(x + 8 + i * bay + 5, y + roofH * 0.7, bay - 10, h - roofH * 0.7 - 12, 6);
+    g.fillStyle(0x000000, 0.22).fillRect(x + 8 + i * bay + 5, y + roofH * 0.7, bay - 10, (h - roofH) * 0.35);
+  }
+  c.add(g);
+  for (let i = 0; i <= slots; i++) {
+    const post = scene.add.image(x + 8 + i * bay, y + h - 4, artKey(ART.yard('shed_post'))).setOrigin(0.5, 1);
+    post.setScale((h * 0.75) / post.height);
+    c.add(post);
+  }
+  // Крыша: куски по ширине внахлёст (20 %), крайние — по краям навеса.
+  const probe = scene.textures.getFrame(artKey(ART.yard('shed_roof')));
+  const s = roofH / probe.height;
+  const piece = probe.width * s;
+  const n = Math.max(1, Math.ceil((w + 12 - piece) / (piece * 0.8)) + 1);
+  const step = n > 1 ? (w + 12 - piece) / (n - 1) : 0;
+  for (let i = 0; i < n; i++) c.add(scene.add.image(x - 6 + piece / 2 + i * step, y + roofH / 2, artKey(ART.yard('shed_roof'))).setScale(s));
+  return c;
 }
 
 /** Машинный двор: гравий в каменном бортике, едва заметные клетки. */
@@ -366,6 +399,19 @@ export function drawTrailer(g: Phaser.GameObjects.Graphics, crop: Crop, c: numbe
 }
 
 /**
+ * Кучка урожая в кузове (trains/pile_<культура>_<n>, n — сколько отсеков из трёх заполнено), прижата к началу кузова —
+ * к сцепке. x, top — середина и верх картинки прицепа, tw и th — её размер на экране (нос прицепа вверх).
+ */
+export function addPile(scene: Phaser.Scene, crop: Crop, n: number, x: number, top: number, tw: number, th: number): Phaser.GameObjects.Image {
+  const img = scene.add.image(x, top + th * PILE_TOP, artKey(ART.pile(crop, n as 1 | 2 | 3))).setOrigin(0.5, 0);
+  return img.setScale((tw * PILE_W) / img.width);
+}
+
+/** Кузов на картинке прицепа: начало (доля высоты от верха, после сцепки) и ширина кучки (доля ширины). */
+const PILE_TOP = 0.17;
+const PILE_W = 0.58;
+
+/**
  * Поезд: контейнер в центре клетки головы (x0, y0 — левый верх сетки, c — сторона клетки), повёрнут по dir.
  * Прицепы — в локальных координатах ниже головы, поворот уводит их назад от направления.
  */
@@ -373,7 +419,12 @@ export function addTrain(scene: Phaser.Scene, x0: number, y0: number, c: number,
   const box = scene.add.container(x0 + (t.x + 0.5) * c, y0 + (t.y + 0.5) * c).setRotation(ROT[t.dir]);
   const art = hasArt(scene, ART.tractor(t.crop)) && hasArt(scene, ART.trailer(t.crop));
   if (art) {
-    for (let k = t.trailers; k >= 1; k--) box.add(fitImage(scene, 0, k * c, ART.trailer(t.crop), c * 0.95));
+    for (let k = t.trailers; k >= 1; k--) {
+      const tr = fitImage(scene, 0, k * c, ART.trailer(t.crop), c * 0.95);
+      box.add(tr);
+      const n = Math.min(3, t.fill?.[k - 1] ?? 0);
+      if (n > 0) box.add(addPile(scene, t.crop, n, 0, tr.y - tr.displayHeight / 2, tr.displayWidth, tr.displayHeight));
+    }
     box.add(fitImage(scene, 0, 0, ART.tractor(t.crop), c * 0.95));
     return box;
   }

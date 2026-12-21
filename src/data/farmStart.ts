@@ -1,6 +1,9 @@
 // Стартовая ферма (план, шаг 5.1; расстановка — из прототипа docs/prototype/index.html, `fresh`): район 3×4 участка
-// по 3×3 клетки, открыты 4 средних участка слева, на них дом, амбар, 2 яблони и клумба. Пока в сохранении нет
-// построек (до этапа 5), ферма рисуется по этой расстановке; этап 5.1 положит её в новое сохранение.
+// по 3×3 клетки на одной сетке клеток, открыты 4 средних участка слева, на них дом, амбар, 2 яблони, клумба, четыре
+// грядки с морковью и капустой (план: «стартовая ферма уже с четырьмя грядками»), кусты, камень и табличка. Пока в
+// сохранении нет построек (до этапа 5), ферма рисуется по этой расстановке; этап 5.1 положит её в новое сохранение.
+
+import type { Crop } from '../ui/art';
 
 /** Район: 3 участка в ширину, 4 в высоту, участок — 3×3 клетки (портрет, как в прототипе). */
 export const PLOT_COLS = 3;
@@ -12,10 +15,12 @@ export const MAP_ROWS = PLOT_ROWS * PLOT_CELLS;
 /** Открытые на старте участки (номер = ряд × 3 + столбец). */
 export const START_PLOTS = [3, 4, 6, 7];
 
-export type FarmItem = 'house' | 'barn' | 'tree' | 'flowers';
+export type FarmItem = 'house' | 'barn' | 'tree' | 'flowers' | 'bed' | 'bush' | 'rock' | 'sign';
 
 export interface Placed {
   type: FarmItem;
+  /** Что растёт на грядке. */
+  crop?: Crop;
   /** Левая верхняя клетка. */
   x: number;
   y: number;
@@ -30,6 +35,14 @@ export const START_FARM: Placed[] = [
   { type: 'tree', x: 0, y: 3, size: 1, lv: 1 },
   { type: 'tree', x: 5, y: 3, size: 1, lv: 1 },
   { type: 'flowers', x: 5, y: 7, size: 1, lv: 1 },
+  { type: 'bed', x: 0, y: 6, size: 1, lv: 1, crop: 'carrot' },
+  { type: 'bed', x: 1, y: 6, size: 1, lv: 1, crop: 'cabbage' },
+  { type: 'bed', x: 0, y: 7, size: 1, lv: 1, crop: 'cabbage' },
+  { type: 'bed', x: 1, y: 7, size: 1, lv: 1, crop: 'carrot' },
+  { type: 'bush', x: 5, y: 5, size: 1, lv: 1 },
+  { type: 'bush', x: 0, y: 8, size: 1, lv: 1 },
+  { type: 'rock', x: 4, y: 8, size: 1, lv: 1 },
+  { type: 'sign', x: 5, y: 8, size: 1, lv: 1 },
 ];
 
 /** Участок клетки. */

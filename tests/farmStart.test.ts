@@ -27,6 +27,12 @@ describe('стартовая ферма', () => {
     }
   });
 
+  it('четыре грядки с культурами, как в плане', () => {
+    const beds = START_FARM.filter((b) => b.type === 'bed');
+    expect(beds).toHaveLength(4);
+    expect(beds.every((b) => b.crop && b.size === 1)).toBe(true);
+  });
+
   it('уют дома и центр открытой земли', () => {
     expect(cozyOf(START_FARM)).toBe(5);
     expect(openCenter(plots)).toEqual({ x: 3, y: 6 });
