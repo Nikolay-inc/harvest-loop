@@ -11,7 +11,7 @@ export const BASE = {
   frame: 14,
   road: 92,
   gap: 14,
-  shed: 120,
+  shed: 150,
   yardCell: 112,
   yardPad: 16,
   /** Наибольший масштаб: на высоком экране блоки растут, но не раздуваются. */

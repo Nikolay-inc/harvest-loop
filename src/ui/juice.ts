@@ -6,7 +6,16 @@ import { motionOn } from './motion';
 
 type Target = Phaser.GameObjects.Components.Transform & Phaser.GameObjects.GameObject;
 
-const base = (t: Target) => (t.getData?.('baseScale') as number | undefined) ?? t.scaleX;
+/**
+ * Исходный масштаб объекта: запоминается при первой анимации, чтобы повторная (прерванная на середине) не принимала
+ * растянутый масштаб за исходный — иначе значок растёт с каждым пополнением счётчика.
+ */
+const base = (t: Target) => {
+  const s = t.getData?.('baseScale') as number | undefined;
+  if (s !== undefined) return s;
+  t.setData?.('baseScale', t.scaleX);
+  return t.scaleX;
+};
 
 /** Появиться с отскоком (из 0 в свой масштаб). */
 export function pop(scene: Phaser.Scene, t: Target, delay = 0, duration = 320): void {
@@ -28,7 +37,9 @@ export function bounce(scene: Phaser.Scene, t: Target, amount = 0.18): void {
 /** Тряска по горизонтали (ошибка: путь занят, не хватает урожая). */
 export function shake(scene: Phaser.Scene, t: Target, px = 16): void {
   if (!motionOn()) return;
-  const x0 = t.x;
+  // Исходная x — тоже с первой тряски: повторная, начатая посреди прошлой, не сдвигает объект.
+  const x0 = (t.getData?.('baseX') as number | undefined) ?? t.x;
+  t.setData?.('baseX', x0);
   scene.tweens.add({
     targets: t,
     x: { from: x0 - px, to: x0 + px },

@@ -605,3 +605,38 @@ export function addGrass(scene: Phaser.Scene, view: ViewRect, opts: { seed?: num
   }
   return g;
 }
+
+/**
+ * Рука-указатель обучения: кончик пальца — в (x, y), сама рука ниже и правее; покачивается к цели.
+ * Картинка ui/hand (палец вверх-влево), иначе — перчатка кодом. Глубина — над миром (15000).
+ */
+export function addPointer(scene: Phaser.Scene, x: number, y: number, size = 150): Phaser.GameObjects.Container {
+  const c = scene.add.container(x, y).setDepth(15000);
+  const key = art(scene, 'hand');
+  if (key) {
+    const img = scene.add.image(0, 0, key).setOrigin(0.05, 0.05);
+    img.setScale(size / Math.max(img.width, img.height));
+    c.add(img);
+  } else {
+    const g = scene.add.graphics();
+    const u = size / 100;
+    g.setRotation(-Math.PI / 4);
+    // Палец и ладонь — от кончика (0, 0) вниз; поворот уводит руку вниз-вправо.
+    const part = (px: number, py: number, w: number, h: number, r: number) => {
+      g.fillStyle(OUTLINE, 1).fillRoundedRect((px - w / 2 - 4) * u, (py - 4) * u, (w + 8) * u, (h + 8) * u, (r + 4) * u);
+    };
+    const face = (px: number, py: number, w: number, h: number, r: number, col: number) => {
+      g.fillStyle(col, 1).fillRoundedRect((px - w / 2) * u, py * u, w * u, h * u, r * u);
+    };
+    part(0, 0, 22, 56, 11);
+    part(4, 40, 56, 50, 18);
+    face(0, 0, 22, 56, 11, 0xffffff);
+    face(4, 40, 56, 50, 18, 0xffffff);
+    g.fillStyle(0xd9d2c8, 1).fillRoundedRect(-24 * u, 74 * u, 56 * u, 16 * u, 8 * u);
+    g.lineStyle(3 * u, 0xc9bfb2, 1).lineBetween(-10 * u, 46 * u, -10 * u, 62 * u).lineBetween(8 * u, 46 * u, 8 * u, 62 * u);
+    c.add(g);
+  }
+  if (motionOn()) scene.tweens.add({ targets: c, x: x + size * 0.12, y: y + size * 0.12, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  return c;
+}
+

@@ -139,7 +139,13 @@ export function drawBed(g: Phaser.GameObjects.Graphics, x: number, y: number, s:
 }
 
 /** Поле: тёмная земля в деревянной рамке со столбиками по углам, грядки, культуры. null — пустая клетка. */
-export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null)[][]): Phaser.GameObjects.Container {
+export interface FieldView {
+  box: Phaser.GameObjects.Container;
+  /** Культура в клетке [ряд][столбец] — отдельный объект (центр клетки), чтобы сцена могла его забрать. */
+  crops: (Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | null)[][];
+}
+
+export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null)[][]): FieldView {
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
   const { frame: f, field } = l;
@@ -155,8 +161,10 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
   c.add(g);
   const useArt = hasArt(scene, ART.bed(false, false));
   const cropArt = CROP_ART(scene);
-  const crops = scene.add.graphics();
+  const crops: FieldView['crops'] = [];
+  const cropLayer: Phaser.GameObjects.GameObject[] = [];
   for (let r = 0; r < field.n; r++) {
+    crops.push([]);
     for (let k = 0; k < field.n; k++) {
       const x = field.x + k * field.cell;
       const y = field.y + r * field.cell;
@@ -164,12 +172,21 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
       if (useArt) c.add(scene.add.image(x + field.cell / 2, y + field.cell / 2, artKey(ART.bed(false, alt))).setDisplaySize(field.cell, field.cell));
       else drawBed(g, x, y, field.cell, alt, r * 31 + k * 7 + 1);
       const crop = grid[r]?.[k];
-      if (!crop) continue;
-      if (cropArt) c.add(fitImage(scene, x + field.cell / 2, y + field.cell / 2, ART.crop(crop), field.cell * 0.82));
-      else drawCrop(crops, crop, x + field.cell / 2, y + field.cell / 2, field.cell * 0.84);
+      if (!crop) {
+        crops[r].push(null);
+        continue;
+      }
+      let obj: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+      if (cropArt) obj = fitImage(scene, x + field.cell / 2, y + field.cell / 2, ART.crop(crop), field.cell * 0.82);
+      else {
+        obj = scene.add.graphics({ x: x + field.cell / 2, y: y + field.cell / 2 });
+        drawCrop(obj, crop, 0, 0, field.cell * 0.84);
+      }
+      crops[r].push(obj);
+      cropLayer.push(obj);
     }
   }
-  c.add(crops);
+  c.add(cropLayer);
   // Столбики по углам с болтом.
   const post = scene.add.graphics();
   for (const [px, py] of [
@@ -185,7 +202,7 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
     post.fillStyle(0x8a929b, 1).fillCircle(px, py - t * 0.1, t * 0.28);
   }
   c.add(post);
-  return c;
+  return { box: c, crops };
 }
 
 const CROP_ART = (scene: Phaser.Scene) => hasArt(scene, ART.crop('carrot'));
@@ -411,30 +428,61 @@ export function addPile(scene: Phaser.Scene, crop: Crop, n: number, x: number, t
 const PILE_TOP = 0.17;
 const PILE_W = 0.58;
 
+export interface TrainUnit extends Phaser.GameObjects.Container {
+  /** Сколько отсеков прицепа заполнено (0–3); у трактора ничего не делает. */
+  setFill(n: number): void;
+}
+
+/** Одно звено поезда носом вверх, центр — (0, 0): трактор или прицеп (с кучкой урожая по заполненности). c — клетка. */
+export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'trailer', c: number, fill = 0): TrainUnit {
+  const box = scene.add.container(0, 0) as TrainUnit;
+  const art = hasArt(scene, ART.tractor(crop)) && hasArt(scene, ART.trailer(crop));
+  if (kind === 'tractor') {
+    if (art) box.add(fitImage(scene, 0, 0, ART.tractor(crop), c * 0.95));
+    else {
+      const g = scene.add.graphics();
+      drawTractor(g, crop, c);
+      box.add(g);
+    }
+    box.setFill = () => undefined;
+    return box;
+  }
+  if (art) {
+    const tr = fitImage(scene, 0, 0, ART.trailer(crop), c * 0.95);
+    box.add(tr);
+    let pile: Phaser.GameObjects.Image | null = null;
+    let shown = 0;
+    box.setFill = (n: number) => {
+      n = Math.max(0, Math.min(3, n));
+      if (n === shown) return;
+      shown = n;
+      pile?.destroy();
+      pile = n > 0 ? addPile(scene, crop, n, 0, -tr.displayHeight / 2, tr.displayWidth, tr.displayHeight) : null;
+      if (pile) box.add(pile);
+    };
+  } else {
+    const g = scene.add.graphics();
+    box.add(g);
+    box.setFill = (n: number) => {
+      g.clear();
+      drawTrailer(g, crop, c, Math.max(0, Math.min(3, n)));
+    };
+    box.setFill(0);
+  }
+  box.setFill(fill);
+  return box;
+}
+
+/** Угол поворота звена (нос вверх) по направлению 0–3: вверх, вправо, вниз, влево. */
+export const DIR_ROT = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
+
 /**
  * Поезд: контейнер в центре клетки головы (x0, y0 — левый верх сетки, c — сторона клетки), повёрнут по dir.
  * Прицепы — в локальных координатах ниже головы, поворот уводит их назад от направления.
  */
 export function addTrain(scene: Phaser.Scene, x0: number, y0: number, c: number, t: TrainView): Phaser.GameObjects.Container {
   const box = scene.add.container(x0 + (t.x + 0.5) * c, y0 + (t.y + 0.5) * c).setRotation(ROT[t.dir]);
-  const art = hasArt(scene, ART.tractor(t.crop)) && hasArt(scene, ART.trailer(t.crop));
-  if (art) {
-    for (let k = t.trailers; k >= 1; k--) {
-      const tr = fitImage(scene, 0, k * c, ART.trailer(t.crop), c * 0.95);
-      box.add(tr);
-      const n = Math.min(3, t.fill?.[k - 1] ?? 0);
-      if (n > 0) box.add(addPile(scene, t.crop, n, 0, tr.y - tr.displayHeight / 2, tr.displayWidth, tr.displayHeight));
-    }
-    box.add(fitImage(scene, 0, 0, ART.tractor(t.crop), c * 0.95));
-    return box;
-  }
-  const g = scene.add.graphics();
-  for (let k = t.trailers; k >= 1; k--) {
-    const tg = scene.add.graphics({ x: 0, y: k * c });
-    drawTrailer(tg, t.crop, c, t.fill?.[k - 1] ?? 0);
-    box.add(tg);
-  }
-  drawTractor(g, t.crop, c);
-  box.add(g);
+  for (let k = t.trailers; k >= 1; k--) box.add(addUnit(scene, t.crop, 'trailer', c, t.fill?.[k - 1] ?? 0).setY(k * c));
+  box.add(addUnit(scene, t.crop, 'tractor', c));
   return box;
 }

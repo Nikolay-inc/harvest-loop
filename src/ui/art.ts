@@ -35,7 +35,7 @@ export type Crop = (typeof CROPS)[number];
 /** Элементы интерфейса с листа ui.png. */
 export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
 /** Элементы, которых на листе ещё нет (docs/ART-TODO.md): рисуются кодом или из соседних картинок. */
-export const UI_TODO = ['btn_round_green'] as const;
+export const UI_TODO = ['btn_round_green', 'hand'] as const;
 export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 
 /** Значки с листа icons.png. */

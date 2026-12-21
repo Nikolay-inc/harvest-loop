@@ -1,26 +1,91 @@
-// Уровень. Этап 1Б.3: экран по ключевому кадру docs/art-ref/key_level.png — шапка (круглая «назад», плашка с номером,
-// собранный урожай), поле в рамке, кольцевая дорога, навес, двор, бустеры внизу. Пока механики нет, на экране —
-// пример уровня (src/data/levelDemo.ts); поезда, ходы и бустеры работают с этапа 2.
-// В разработке (npm run dev) внизу справа кнопка «DEV: win» — засчитать уровень, чтобы проверять сохранение и ферму
-// до появления механики; в сборку она не попадает.
+// Уровень (этап 2.2): экран по ключевому кадру docs/art-ref/key_level.png на настоящей механике src/core/level.ts.
+// Шапка (круглая «назад», плашка с номером, собранный урожай), строка «ходы · навес n/SL · дорога n/RC», поле в рамке,
+// кольцевая дорога, навес, двор с поездами, бустеры внизу. Логика считает в единицах прототипа, экран переводит их
+// через src/ui/levelTrack.ts; сцена только слушает события логики и двигает картинки.
+// Уровень пока генерируется при запуске по номеру (src/core/gen.ts), этап 3 подставит готовые JSON.
+// В разработке (npm run dev) внизу справа кнопка «DEV: win» — сразу победа; в сборку она не попадает.
 
 import Phaser from 'phaser';
 import { track } from '../analytics';
-import { DEMO_FIELD, DEMO_SHED, DEMO_TRAINS, DEMO_YARD } from '../data/levelDemo';
+import { sfx } from '../audio/sfx';
+import { genLevel } from '../core/gen';
+import { DIRS, GEO, LevelGame, TR, type LevelData, type Train } from '../core/level';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
-import type { TrainView } from '../level/trains';
 import { SaveService, type Stars } from '../state/save';
-import { ART, artKey, hasArt, type IconName } from '../ui/art';
-import { addBadge, addButton, addCounter, addGrass, addPlaque, addRoundButton, addToast, labelStyle } from '../ui/kit';
-import { addField, addRoad, addShed, addTrain, addYard } from '../ui/levelArt';
+import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
+import { flyTo, pop, shake } from '../ui/juice';
+import {
+  addBadge,
+  addButton,
+  addCounter,
+  addGrass,
+  addIcon,
+  addNote,
+  addPlaque,
+  addPointer,
+  addRoundButton,
+  addStar,
+  addToast,
+  addWindow,
+  labelStyle,
+  type Counter,
+} from '../ui/kit';
+import { addField, addRoad, addShed, addTrain, addUnit, addYard, CROP_COLOR, DIR_ROT, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
+import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
+import { motionOn } from '../ui/motion';
+import { confetti, dust, splash, sparkles } from '../ui/particles';
 import { W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 
+const DIR_NAME = ['up', 'right', 'down', 'left'] as const;
+
+/** Глубины слоёв. */
+const Z = { road: 0, field: 1, shed: 2, yard: 3, parked: 4, moving: 6, flying: 8, hud: 10, hint: 15 } as const;
+
+interface Moving {
+  units: TrainUnit[];
+  mode: 'yard' | 'ring';
+}
+
+/** Уехавший поезд: ещё полсекунды катится по дороге и тает. */
+interface Ghost {
+  id: number;
+  units: TrainUnit[];
+  s: number;
+  t: number;
+}
+
+type Pos = { x: number; y: number };
+
 export class LevelScene extends Phaser.Scene {
   private level = 1;
+  private G!: LevelGame;
+  private lv!: LevelData;
+  private L!: LevelLayout;
+  private track!: Track;
+  private field!: FieldView;
+  private yardViews = new Map<number, Phaser.GameObjects.Container>();
+  private moving = new Map<number, Moving>();
+  private ghosts: Ghost[] = [];
+  /** Сколько грядок уже долетело в прицепы поезда (кучки рисуются по нему, а не по логике). */
+  private shownFill = new Map<number, number>();
+  private shedArt: Phaser.GameObjects.GameObject | null = null;
+  private shedLayer: Phaser.GameObjects.GameObject[] = [];
+  private shedZones: Phaser.GameObjects.Zone[] = [];
+  /** Звенья поездов под навесом (0 — трактор): сюда долетают грядки, если поезд встал под навес на лету. */
+  private shedUnits = new Map<number, TrainUnit[]>();
+  private shedDirty = true;
+  private harvest!: Counter;
+  private delivered = 0;
+  private hud!: { moves: Phaser.GameObjects.Text; shed: Phaser.GameObjects.Text; road: Phaser.GameObjects.Text; last: string };
+  private over = false;
+  private hint: Phaser.GameObjects.Container | null = null;
+  private pointer: Phaser.GameObjects.Container | null = null;
+  private hintStep = '';
+  private shedHinted = false;
 
   constructor() {
     super('Level');
@@ -28,43 +93,83 @@ export class LevelScene extends Phaser.Scene {
 
   init(data: { level?: number }) {
     this.level = Math.max(1, Math.floor(data.level ?? SaveService.load().level));
+    this.yardViews = new Map();
+    this.moving = new Map();
+    this.ghosts = [];
+    this.shownFill = new Map();
+    this.shedArt = null;
+    this.shedLayer = [];
+    this.shedZones = [];
+    this.shedUnits = new Map();
+    this.shedDirty = true;
+    this.delivered = 0;
+    this.over = false;
+    this.hint = null;
+    this.pointer = null;
+    this.hintStep = '';
+    this.shedHinted = false;
   }
 
   create() {
+    this.lv = genLevel(this.level) ?? genLevel(((this.level - 1) % 30) + 1)!;
+    this.G = new LevelGame(this.lv);
     const bounds = stretchLayout(this, 320, { restartData: () => ({ level: this.level }) });
     const { topY, rowY } = edgeRows(bounds);
     this.background(currentView(this));
 
     // Шапка: «назад» значком, номер уровня на плашке, собранный урожай.
-    addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62);
-    // Плашка растёт под подпись (длинные языки), но не шире места между кнопкой и счётчиком.
-    const title = this.add.text(W / 2, topY - 5, t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(1);
+    addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62).setDepth(Z.hud);
+    const title = this.add.text(W / 2, topY - 5, t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(Z.hud + 1);
     const room = W - 2 * 300;
     if (title.width > room - 60) title.setScale((room - 60) / title.width);
-    addPlaque(this, W / 2, topY, Math.min(room, Math.max(400, title.displayWidth + 80)), 104);
-    addCounter(this, W - 40 - 250, topY, 'harvest', 0, 250, 96);
+    addPlaque(this, W / 2, topY, Math.min(room, Math.max(400, title.displayWidth + 80)), 104).setDepth(Z.hud);
+    this.harvest = addCounter(this, W - 40 - 250, topY, 'harvest', 0, 250, 96);
+    this.harvest.setDepth(Z.hud);
 
-    // Поле, дорога, навес и двор — одним масштабом между шапкой и бустерами.
-    const L = levelLayout(topY + 80, rowY - 100, DEMO_FIELD.length, DEMO_YARD.cols, DEMO_YARD.rows);
-    addRoad(this, L);
-    addField(this, L, DEMO_FIELD);
-    this.roadTrains(L);
-    addShed(this, L, DEMO_SHED);
-    addYard(this, L);
-    for (const tr of DEMO_TRAINS) addTrain(this, L.yard.x, L.yard.y, L.yard.cell, tr);
-    // Пока механики нет — подсказка, что поезда появятся (исчезает сама).
-    addToast(this, W / 2, L.shed.y + L.shed.h * 0.6, t('level_soon'), 2600);
+    // Строка состояния: ходы, навес и дорога.
+    const hudY = topY + 118;
+    this.hud = {
+      moves: this.pill(W / 2 - 330, hudY, 260, 'moves'),
+      shed: this.pill(W / 2, hudY, 320, null),
+      road: this.pill(W / 2 + 330, hudY, 260, null),
+      last: '',
+    };
 
-    // Бустеры: круглые деревянные кнопки с запасом на кружке («+» — купить, этап 2.3).
+    // Поле, дорога, навес и двор — одним масштабом между строкой состояния и бустерами.
+    const L = (this.L = levelLayout(hudY + 64, rowY - 100, this.lv.N, this.G.yc, this.lv.rows));
+    this.track = makeTrack(L);
+    setDepth(addRoad(this, L), Z.road);
+    const grid = this.lv.g.map((row) => row.map((c): Crop | null => (c === null ? null : CROPS[this.lv.cols[c]])));
+    this.field = addField(this, L, grid);
+    this.field.box.setDepth(Z.field);
+    setDepth(addYard(this, L), Z.yard);
+    for (const tr of this.G.yard.values()) this.addYardTrain(tr);
+    const yardZone = this.add.zone(L.yard.x, L.yard.y, L.yard.cols * L.yard.cell, L.yard.rows * L.yard.cell).setOrigin(0).setInteractive();
+    yardZone.on('pointerup', (p: Phaser.Input.Pointer) => this.tapYard(p.worldX, p.worldY));
+
+    // Бустеры: круглые деревянные кнопки с запасом на кружке (работают с этапа 2.3).
     const boosters = SaveService.load().boosters;
     const booster = (x: number, icon: IconName, n: number) => {
-      addRoundButton(this, x, rowY + 5, icon, () => addToast(this, W / 2, rowY - 150, t('soon')), 74);
-      addBadge(this, x + 54, rowY - 45, n > 0 ? String(n) : '+');
+      addRoundButton(this, x, rowY + 5, icon, () => addToast(this, W / 2, rowY - 150, t('soon')), 74).setDepth(Z.hud);
+      addBadge(this, x + 54, rowY - 45, n > 0 ? String(n) : '+').setDepth(Z.hud + 1);
     };
     booster(W / 2 - 110, 'tow', boosters.tow);
     booster(W / 2 + 110, 'shed_plus', boosters.shed);
 
-    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY + 5, 'DEV: win', () => this.devWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption });
+    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY + 5, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
+
+    this.G.on((e) => {
+      if (e.type === 'launch') this.onLaunch(e.train, e.from);
+      else if (e.type === 'collect') this.onCollect(e.train, e.x, e.y);
+      else if (e.type === 'leave') this.onLeave(e.train);
+      else if (e.type === 'park') this.shedDirty = true;
+      else if (e.type === 'shedLeave') this.onShedLeave(e.train);
+      else if (e.type === 'pause') this.time.delayedCall(500, () => this.showFail(e.why));
+      else if (e.type === 'win') this.time.delayedCall(900, () => this.showWin());
+    });
+    this.syncShed();
+    this.syncHud();
+    this.startHints();
 
     // «Назад» на Android и Escape — на ферму.
     const back = () => this.toFarm();
@@ -72,6 +177,416 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', back);
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
     track('level_start', { level: this.level });
+  }
+
+  update(_time: number, delta: number) {
+    const dt = Math.min(delta / 1000, 0.1);
+    if (!this.over) {
+      for (let left = dt; left > 0; left -= 1 / 30) this.G.update(Math.min(left, 1 / 30));
+    }
+    this.syncMoving();
+    this.syncGhosts(dt);
+    if (this.shedDirty) this.syncShed();
+    this.syncHud();
+    this.syncHints();
+  }
+
+  // ---------- двор ----------
+
+  private addYardTrain(tr: Train) {
+    const { x, y, cell } = this.L.yard;
+    const view = addTrain(this, x, y, cell, { crop: this.crop(tr), trailers: tr.len - 1, dir: DIR_NAME[tr.d], x: tr.x, y: tr.y, fill: this.fills(tr) });
+    view.setDepth(Z.parked);
+    this.yardViews.set(tr.id, view);
+  }
+
+  private tapYard(wx: number, wy: number) {
+    const { x, y, cell } = this.L.yard;
+    const tr = this.G.occ[Math.floor((wy - y) / cell)]?.[Math.floor((wx - x) / cell)];
+    if (!tr || this.over) return;
+    const view = this.yardViews.get(tr.id);
+    if (this.G.movesLeft() <= 0) return this.refuse(t('no_moves'), view);
+    if (!this.G.pathFree(tr)) return this.refuse(null, view);
+    if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
+    this.G.launchTrain(tr);
+  }
+
+  /** Нельзя: поезд трясётся, при необходимости — подсказка. */
+  private refuse(msg: string | null, view?: Phaser.GameObjects.Container) {
+    sfx('error');
+    if (view) shake(this, view, 12);
+    if (msg) addToast(this, W / 2, this.L.shed.y + this.L.shed.h / 2, msg);
+  }
+
+  private onLaunch(tr: Train, from: 'yard' | 'shed') {
+    sfx('whoosh');
+    if (from === 'shed') {
+      this.shedDirty = true;
+      return;
+    }
+    const view = this.yardViews.get(tr.id);
+    if (!view) return;
+    dust(this, view.x, view.y);
+    view.destroy();
+    this.yardViews.delete(tr.id);
+  }
+
+  // ---------- поезда в пути ----------
+
+  /** Звенья поезда (0 — трактор): во дворе — размером клетки двора, на дороге — по шагу звеньев. */
+  private units(tr: Train, mode: Moving['mode']): TrainUnit[] {
+    const have = this.moving.get(tr.id);
+    if (have?.mode === mode) return have.units;
+    have?.units.forEach((u) => u.destroy());
+    // На дороге звенья идут с шагом SEG (как в прототипе). Между поездами по правилам въезда остаётся ≥ SEG + 6,
+    // поэтому звено можно рисовать до 1,29 шага — соседние поезда не налезут друг на друга.
+    const c = mode === 'yard' ? this.L.yard.cell : GEO.SEG * this.track.k * 1.25;
+    const crop = this.crop(tr);
+    const fill = this.fills(tr);
+    const units = [addUnit(this, crop, 'tractor', c).setDepth(Z.moving + 0.1)];
+    for (let j = 1; j < tr.len; j++) units.push(addUnit(this, crop, 'trailer', c, fill[j - 1]).setDepth(Z.moving));
+    this.moving.set(tr.id, { units, mode });
+    return units;
+  }
+
+  private syncMoving() {
+    const seen = new Set<number>();
+    const { yard } = this.L;
+    const right = yard.x + yard.cols * yard.cell;
+    const bottom = yard.y + yard.rows * yard.cell;
+    for (const l of this.G.leaving) {
+      seen.add(l.t.id);
+      const units = this.units(l.t, 'yard');
+      const head = yardPoint(this.L, l.hx, l.hy);
+      const [dx, dy] = DIRS[l.d];
+      units.forEach((u, j) => {
+        const x = head.x - dx * j * yard.cell;
+        const y = head.y - dy * j * yard.cell;
+        u.setPosition(x, y).setRotation(DIR_ROT[l.d]);
+        if (l.fly) {
+          // Буксир: состав поднимается над двором и тает.
+          const k = l.tt / GEO.TOW_TIME;
+          u.setScale(1 + 0.3 * Math.sin(Math.PI * Math.min(1, k * 1.4))).setAlpha(1 - k);
+          return;
+        }
+        // За краем двора состав тает (уезжает к дороге).
+        const out = Math.max(yard.x - x, x - right, yard.y - y, y - bottom, 0);
+        u.setAlpha(Math.max(0, 1 - out / yard.cell));
+      });
+    }
+    for (const v of this.G.ring) {
+      seen.add(v.id);
+      this.units(v, 'ring').forEach((u, j) => {
+        const p = this.track.unit(v.s - j * GEO.SEG);
+        // Звено проявляется, когда въезжает на дорогу (позиция ≥ 0).
+        u.setPosition(p.x, p.y).setRotation(p.rot).setAlpha(Phaser.Math.Clamp((v.s - j * GEO.SEG + GEO.SEG) / GEO.SEG, 0, 1));
+      });
+    }
+    for (const [id, m] of this.moving) {
+      if (seen.has(id)) continue;
+      m.units.forEach((u) => u.destroy());
+      this.moving.delete(id);
+    }
+  }
+
+  private syncGhosts(dt: number) {
+    for (const g of this.ghosts) {
+      g.t += dt;
+      g.s += GEO.SPD * dt;
+      g.units.forEach((u, j) => {
+        const p = this.track.unit(g.s - j * GEO.SEG);
+        u.setPosition(p.x, p.y).setRotation(p.rot).setAlpha(Math.max(0, 1 - g.t / 0.6));
+      });
+      if (g.t >= 0.6) g.units.forEach((u) => u.destroy());
+    }
+    this.ghosts = this.ghosts.filter((g) => g.t < 0.6);
+  }
+
+  /** Звено поезда, где бы он ни был: на дороге, под навесом или уже уезжает. */
+  private unitOf(id: number, j: number): TrainUnit | undefined {
+    if (this.shedDirty && this.G.shed.some((t) => t.id === id)) this.syncShed();
+    const u = this.moving.get(id)?.units[j] ?? this.shedUnits.get(id)?.[j] ?? this.ghosts.find((g) => g.id === id)?.units[j];
+    return u?.active ? u : undefined;
+  }
+
+  private onCollect(tr: Train, x: number, y: number) {
+    const obj = this.field.crops[y]?.[x];
+    if (!obj) return;
+    this.field.crops[y][x] = null;
+    this.field.box.remove(obj);
+    this.add.existing(obj);
+    obj.setDepth(Z.flying);
+    const trailer = 1 + Math.floor((tr.cap - tr.a - 1) / TR);
+    const color = CROP_COLOR[this.crop(tr)];
+    sfx('harvest');
+    // Цель — свой прицеп (он едет — догоняем на лету); прицепа уже нет — счётчик урожая.
+    const target = (): Pos => {
+      const u = this.unitOf(tr.id, trailer);
+      return u ? { x: u.x, y: u.y } : this.harvest.iconPoint();
+    };
+    const land = () => {
+      this.shownFill.set(tr.id, (this.shownFill.get(tr.id) ?? 0) + 1);
+      this.unitOf(tr.id, trailer)?.setFill(this.fills(tr)[trailer - 1]);
+      const p = target();
+      splash(this, p.x, p.y, color, Z.flying);
+    };
+    if (!motionOn()) {
+      obj.destroy();
+      land();
+      return;
+    }
+    // Грядка подпрыгивает и летит в прицеп.
+    const from = { x: obj.x, y: obj.y };
+    const s0 = obj.scaleX;
+    const k = { t: 0 };
+    this.tweens.add({
+      targets: obj,
+      scale: s0 * 1.3,
+      duration: 110,
+      ease: 'Quad.Out',
+      onComplete: () =>
+        void this.tweens.add({
+          targets: k,
+          t: 1,
+          duration: 320,
+          ease: 'Sine.In',
+          onUpdate: () => {
+            const p = target();
+            const lift = 1 - Math.abs(2 * k.t - 1);
+            obj.setPosition(from.x + (p.x - from.x) * k.t, from.y + (p.y - from.y) * k.t - lift * 40).setScale(s0 * (1.3 - 0.6 * k.t));
+          },
+          onComplete: () => {
+            obj.destroy();
+            land();
+          },
+        }),
+    });
+  }
+
+  private onLeave(tr: Train) {
+    const m = this.moving.get(tr.id);
+    const at = m?.units[0] ? { x: m.units[0].x, y: m.units[0].y } : this.track.at(tr.s);
+    if (m) {
+      this.ghosts.push({ id: tr.id, units: m.units, s: tr.s, t: 0 });
+      this.moving.delete(tr.id);
+    }
+    this.deliver(tr.cap - tr.a, at);
+  }
+
+  private onShedLeave(tr: Train) {
+    const zone = this.shedZones.find((z) => z.getData('id') === tr.id);
+    this.deliver(tr.cap - tr.a, zone ? { x: zone.x, y: zone.y } : { x: W / 2, y: this.L.shed.y });
+    this.shedDirty = true;
+  }
+
+  /** Урожай уехавшего поезда летит в счётчик (по значку на прицеп). */
+  private deliver(n: number, at: Pos) {
+    if (n <= 0) return;
+    sparkles(this, at.x, at.y, Z.flying);
+    const icons = Math.ceil(n / TR);
+    for (let i = 0; i < icons; i++) {
+      const add = Math.min(TR, n - TR * i);
+      const ico = addIcon(this, at.x, at.y, 'harvest', 70).setDepth(Z.hud + 2);
+      flyTo(
+        this,
+        ico,
+        this.harvest.iconPoint(),
+        () => {
+          this.delivered += add;
+          this.harvest.setValue(this.delivered, true);
+          sfx('coin');
+        },
+        250 + i * 90,
+        560,
+      );
+    }
+  }
+
+  // ---------- навес ----------
+
+  private syncShed() {
+    this.shedDirty = false;
+    (this.shedArt as Phaser.GameObjects.Container | null)?.destroy();
+    this.shedLayer.forEach((o) => o.destroy());
+    this.shedLayer = [];
+    this.shedZones = [];
+    this.shedUnits = new Map();
+    const { shed } = this.L;
+    const SL = this.G.SL;
+    this.shedArt = setDepth(addShed(this, this.L, SL), Z.shed);
+    const bay = (shed.w - 16) / SL;
+    const size = Math.min(bay * 1.05, shed.h * 0.6);
+    const cy = shed.y + shed.h * 0.68;
+    let b = 0;
+    this.G.shed.forEach((tr, i) => {
+      const fill = this.fills(tr);
+      const x0 = shed.x + 8 + b * bay;
+      // Нос вправо: трактор — в последнем отсеке поезда, прицепы левее.
+      const units: TrainUnit[] = [];
+      this.shedUnits.set(tr.id, units);
+      for (let j = 0; j < tr.len; j++) {
+        const u = j === 0 ? addUnit(this, this.crop(tr), 'tractor', size) : addUnit(this, this.crop(tr), 'trailer', size, fill[j - 1]);
+        u.setPosition(x0 + (tr.len - 1 - j + 0.5) * bay, cy).setRotation(DIR_ROT[1]).setDepth(Z.parked + (j === 0 ? 0.1 : 0));
+        this.shedLayer.push(u);
+        units.push(u);
+      }
+      const zone = this.add.zone(x0 + (tr.len * bay) / 2, cy, tr.len * bay, shed.h).setInteractive().setData('id', tr.id);
+      zone.on('pointerup', () => this.tapShed(i));
+      this.shedLayer.push(zone);
+      this.shedZones.push(zone);
+      b += tr.len;
+    });
+  }
+
+  private tapShed(i: number) {
+    if (this.over) return;
+    const tr = this.G.shed[i];
+    if (!tr) return;
+    if (this.G.movesLeft() <= 0) return this.refuse(t('no_moves'));
+    if (!this.G.room(tr)) return this.refuse(t('road_full'));
+    this.G.launchShed(i);
+  }
+
+  // ---------- шапка, подсказки ----------
+
+  /** Плашка строки состояния: значок (или нет) и текст, который сжимается под ширину. */
+  private pill(x: number, y: number, w: number, icon: IconName | null): Phaser.GameObjects.Text {
+    const h = 76;
+    addPlaque(this, x, y, w, h).setDepth(Z.hud);
+    if (icon) addIcon(this, x - w / 2 + h * 0.5, y - 2, icon, h * 0.95).setDepth(Z.hud + 1);
+    const text = this.add.text(icon ? x - w / 2 + h * 0.95 : x, y - 4, '', labelStyle(TYPE.caption)).setOrigin(icon ? 0 : 0.5, 0.5).setDepth(Z.hud + 1);
+    text.setData('room', icon ? w - h * 1.2 : w - 40);
+    return text;
+  }
+
+  private setPill(text: Phaser.GameObjects.Text, s: string) {
+    if (text.text === s) return;
+    text.setText(s).setScale(1);
+    const room = text.getData('room') as number;
+    if (text.width > room) text.setScale(room / text.width);
+  }
+
+  private syncHud() {
+    const G = this.G;
+    const moves = Number.isFinite(G.MV) ? String(Math.max(0, G.movesLeft())) : '∞';
+    const key = `${moves}|${G.shedUsed()}|${G.SL}|${G.roadLen()}`;
+    if (key === this.hud.last) return;
+    this.hud.last = key;
+    this.setPill(this.hud.moves, moves);
+    this.setPill(this.hud.shed, t('hud_shed', { n: G.shedUsed(), max: G.SL }));
+    this.setPill(this.hud.road, t('hud_road', { n: G.roadLen(), max: G.RC }));
+  }
+
+  /** Обучение уровней 1–4 (как в прототипе): подсказка и рука до верного действия. */
+  private startHints() {
+    if (this.level === 1) this.setHint('tap');
+    else if (this.level === 3) this.setHint('moves', 7000);
+    else if (this.level === 4) this.setHint('long', 6000);
+  }
+
+  private setHint(step: '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long', hold = 0) {
+    this.hint?.destroy();
+    this.pointer?.destroy();
+    this.hint = this.pointer = null;
+    this.hintStep = step;
+    if (!step) return;
+    const { shed, frame } = this.L;
+    const y = step === 'shed' ? frame.y + frame.h - 70 : shed.y + shed.h / 2;
+    const hint = addNote(this, W / 2, y, t(`hint_${step}`)).setDepth(Z.hint);
+    if (hint.width > W - 80) hint.setScale((W - 80) / hint.width);
+    pop(this, hint);
+    this.hint = hint;
+    if (hold) this.time.delayedCall(hold, () => this.hint === hint && this.setHint(''));
+    if (step === 'tap') {
+      const tr = this.G.freeList()[0];
+      const v = tr && this.yardViews.get(tr.id);
+      if (v) this.pointer = addPointer(this, v.x + 10, v.y + 10);
+    }
+    if (step === 'shed') {
+      const zone = this.shedZones[0];
+      if (zone) this.pointer = addPointer(this, zone.x + zone.width / 2 - 30, zone.y);
+    }
+  }
+
+  private syncHints() {
+    const G = this.G;
+    if (this.hintStep === 'tap' && G.launched > 0) this.setHint('slots', 6000);
+    if (this.level === 2 && !this.shedHinted && G.shed.length && !this.shedDirty) {
+      this.shedHinted = true;
+      this.setHint('shed');
+    }
+    if (this.hintStep === 'shed' && !G.shed.length) this.setHint('');
+  }
+
+  // ---------- конец уровня ----------
+
+  private showWin() {
+    if (this.over) return;
+    this.over = true;
+    this.setHint('');
+    const n = this.level;
+    const G = this.G;
+    const left = Number.isFinite(G.MV) ? Math.max(0, G.movesLeft()) : 0;
+    const stars = G.stars();
+    const harvest = G.total;
+    const bonus = 5 * left;
+    const coins = 20 + 4 * n + bonus;
+    SaveService.update((d) => {
+      d.stars[n] = Math.max(d.stars[n] ?? 0, stars) as Stars;
+      d.level = Math.max(d.level, n + 1);
+      d.harvest += harvest;
+      d.coins += coins;
+    });
+    track('level_win', { level: n, stars, moves_left: left });
+    sfx('win');
+    const c = addWindow(this, { w: 880, h: 900, title: t('win_title'), closable: false }).content;
+    [-1, 0, 1].forEach((k, i) => {
+      const star = addStar(this, k * 200, -230 + (k === 0 ? -30 : 0), k === 0 ? 210 : 170, i < stars);
+      c.add(star);
+      pop(this, star, 200 + i * 160);
+    });
+    const row = (y: number, icon: IconName, text: string) => {
+      c.add(addIcon(this, -150, y, icon, 110));
+      c.add(this.add.text(-80, y - 4, text, labelStyle(TYPE.bonus, false)).setOrigin(0, 0.5));
+    };
+    row(-20, 'harvest', `+${harvest}`);
+    row(110, 'coin', `+${coins}`);
+    if (bonus > 0) {
+      const note = this.add.text(0, 200, t('win_bonus', { coins: bonus, n: left }), labelStyle(TYPE.body, false)).setOrigin(0.5);
+      if (note.width > 760) note.setScale(760 / note.width);
+      c.add(note);
+    }
+    c.add(addButton(this, -200, 330, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, 330, t('next'), () => this.scene.restart({ level: n + 1 }), { kind: 'green', w: 340 }));
+    const view = currentView(this);
+    confetti(this, view.x + view.w / 2, view.y, view.w);
+  }
+
+  private showFail(why: 'shed' | 'moves') {
+    if (this.over) return;
+    this.over = true;
+    this.setHint('');
+    track('level_fail', { level: this.level, reason: why });
+    sfx('error');
+    const c = addWindow(this, { w: 860, h: 640, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false }).content;
+    c.add(addIcon(this, 0, -150, why === 'moves' ? 'moves' : 'shed_plus', 150));
+    const note = this.add.text(0, -10, t(why === 'moves' ? 'fail_moves_note' : 'fail_shed_note'), labelStyle(TYPE.body, false)).setOrigin(0.5);
+    if (note.width > 740) note.setScale(740 / note.width);
+    c.add(note);
+    c.add(addButton(this, -200, 170, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, 170, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'orange', w: 340 }));
+  }
+
+  // ---------- общее ----------
+
+  private crop(tr: Train): Crop {
+    return CROPS[this.lv.cols[tr.c]];
+  }
+
+  /** Заполнение прицепов поезда по долетевшим грядкам. */
+  private fills(tr: Train): number[] {
+    const n = this.shownFill.get(tr.id) ?? 0;
+    return Array.from({ length: tr.len - 1 }, (_, j) => Math.max(0, Math.min(TR, n - j * TR)));
   }
 
   /** Фон: картинка ui/bg_level на весь экран, иначе солнечная поляна кодом. */
@@ -85,7 +600,7 @@ export class LevelScene extends Phaser.Scene {
     const img = this.add.image(view.x + view.w / 2, view.y + view.h / 2, artKey(ART.bgLevel)).setDepth(-10);
     img.setScale(view.w / img.width);
     if (img.displayHeight >= view.h) return;
-    (addGrass(this, view, { seed: 3 }) as Phaser.GameObjects.Components.Depth & Phaser.GameObjects.GameObject).setDepth(-11);
+    setDepth(addGrass(this, view, { seed: 3 }), -11);
     const fade = this.add.graphics().setDepth(-9);
     const top = img.y - img.displayHeight / 2;
     const bottom = img.y + img.displayHeight / 2;
@@ -96,27 +611,13 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  /** Два поезда на дороге, как на кадре: оранжевый сверху едет вправо, зелёный снизу — влево. */
-  private roadTrains(L: LevelLayout) {
-    const c = L.yard.cell * 0.85;
-    const at = (cx: number, cy: number, tr: Omit<TrainView, 'x' | 'y'>) => addTrain(this, cx - c / 2, cy - c / 2, c, { ...tr, x: 0, y: 0 });
-    at(W / 2 + c * 0.9, L.road.y + L.road.width / 2, { crop: 'carrot', trailers: 2, dir: 'right', fill: [3, 2] });
-    at(W / 2 - c * 0.6, L.road.y + L.road.h - L.road.width / 2, { crop: 'cabbage', trailers: 1, dir: 'left', fill: [1] });
-  }
-
   private toFarm() {
     this.scene.start('Farm');
   }
+}
 
-  /** Засчитать уровень на 3 звезды с наградой по плану (урожай = 36 грядок, монеты = 20 + 4 × номер). */
-  private devWin() {
-    const n = this.level;
-    SaveService.update((d) => {
-      d.stars[n] = Math.max(d.stars[n] ?? 0, 3) as Stars;
-      d.level = Math.max(d.level, n + 1);
-      d.harvest += 36;
-      d.coins += 20 + 4 * n;
-    });
-    this.toFarm();
-  }
+/** Глубина объекту, который рисовалка вернула как GameObject. */
+function setDepth<T extends Phaser.GameObjects.GameObject>(o: T, depth: number): T {
+  (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(depth);
+  return o;
 }

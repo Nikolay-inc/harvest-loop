@@ -26,3 +26,36 @@ describe('сочность', () => {
     expect(normalize({ settings: { reduceMotion: true } }).settings.reduceMotion).toBe(true);
   });
 });
+
+describe('повторные анимации', () => {
+  it('bounce посреди прошлого bounce не растит масштаб, shake посреди тряски не сдвигает', async () => {
+    const { bounce, shake } = await import('../src/ui/juice');
+    const data = new Map<string, unknown>();
+    const obj = {
+      x: 100,
+      scaleX: 1,
+      scaleY: 1,
+      getData: (k: string) => data.get(k),
+      setData: (k: string, v: unknown) => void data.set(k, v),
+      setScale(s: number) {
+        this.scaleX = this.scaleY = s;
+        return this;
+      },
+    };
+    const added: Record<string, unknown>[] = [];
+    const scene = { tweens: { add: (c: Record<string, unknown>) => void added.push(c), killTweensOf: () => undefined } };
+    const run = () => {
+      bounce(scene as never, obj as never);
+      obj.scaleX = 1.25; // прервали на пике
+    };
+    run();
+    run();
+    run();
+    expect(added.length).toBe(3); // движение включено — твины были
+    expect(data.get('baseScale')).toBe(1);
+    shake(scene as never, obj as never);
+    obj.x = 113; // прервали на середине
+    shake(scene as never, obj as never);
+    expect(data.get('baseX')).toBe(100);
+  });
+});
