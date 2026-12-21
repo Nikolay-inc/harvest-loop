@@ -47,24 +47,37 @@ function sliced(scene: Phaser.Scene, key: string, w: number, h: number, mode: '3
   return scene.add.nineslice(0, 0, key, undefined, w / s, h / s, c, c, c, c).setScale(s);
 }
 
-const SHADE: Record<ButtonKind, { face: number; light: number; lip: number; text: boolean }> = {
-  green: { face: 0x52c24a, light: 0x8be36b, lip: 0x2f8a32, text: true },
-  orange: { face: 0xff9a2e, light: 0xffc66b, lip: 0xc9650f, text: true },
-  cream: { face: 0xfff1d6, light: 0xfffaf0, lip: 0xcfae7c, text: false },
+const SHADE: Record<ButtonKind, { face: number; light: number; lip: number; rim: number; text: boolean }> = {
+  green: { face: 0x6fd13a, light: 0xc4f58a, lip: 0x3d9a26, rim: 0xe39a3a, text: true },
+  orange: { face: 0xff9a2e, light: 0xffd08a, lip: 0xc9650f, rim: 0xb8743a, text: true },
+  cream: { face: 0xfff1d6, light: 0xfffaf0, lip: 0xd9b98a, rim: 0xb8743a, text: false },
 };
 
-/** Кнопка-«таблетка» кодом: тень, нижняя кромка, лицо с бликом, контур. */
+/** Глянцевая кнопка-«таблетка» кодом (как на ключевых кадрах): тень, контур, деревянный ободок, кромка, лицо, блик. */
 function drawPill(g: Phaser.GameObjects.Graphics, w: number, h: number, kind: ButtonKind) {
   const s = SHADE[kind];
-  const r = h * 0.38;
-  const lip = Math.round(h * 0.09);
-  const lw = Math.max(4, Math.round(h * 0.045));
+  const r = h / 2;
+  const lw = Math.max(4, Math.round(h * 0.04));
+  const rim = Math.round(h * 0.075);
+  const lip = Math.round(h * 0.1);
+  const x0 = -w / 2;
+  const y0 = -h / 2;
   g.clear();
-  g.fillStyle(0x000000, 0.2).fillRoundedRect(-w / 2, -h / 2 + lip + 6, w, h, r);
-  g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2 - lw / 2, -h / 2 - lw / 2, w + lw, h + lw, r + lw / 2);
-  g.fillStyle(s.lip, 1).fillRoundedRect(-w / 2 + lw / 2, -h / 2 + lw / 2, w - lw, h - lw, r);
-  g.fillStyle(s.face, 1).fillRoundedRect(-w / 2 + lw / 2, -h / 2 + lw / 2, w - lw, h - lw - lip, r);
-  g.fillStyle(s.light, 0.75).fillRoundedRect(-w / 2 + h * 0.22, -h / 2 + h * 0.14, w - h * 0.44, h * 0.2, h * 0.1);
+  g.fillStyle(0x000000, 0.22).fillRoundedRect(x0, y0 + lip, w, h, r);
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(x0 - lw / 2, y0 - lw / 2, w + lw, h + lw, r + lw / 2);
+  g.fillStyle(s.rim, 1).fillRoundedRect(x0 + lw / 2, y0 + lw / 2, w - lw, h - lw, r - lw / 2);
+  g.fillStyle(0xffffff, 0.25).fillRoundedRect(x0 + lw, y0 + lw, w - lw * 2, rim * 0.8, rim * 0.4);
+  const ix = x0 + lw / 2 + rim;
+  const iy = y0 + lw / 2 + rim;
+  const iw = w - lw - rim * 2;
+  const ih = h - lw - rim * 2;
+  const ir = Math.max(4, r - lw / 2 - rim);
+  g.fillStyle(OUTLINE, 0.6).fillRoundedRect(ix - 2, iy - 2, iw + 4, ih + 4, ir + 2);
+  g.fillStyle(s.lip, 1).fillRoundedRect(ix, iy, iw, ih, ir);
+  g.fillStyle(s.face, 1).fillRoundedRect(ix, iy, iw, ih - lip, Math.min(ir, (ih - lip) / 2));
+  // Блик: светлая полоса сверху и маленькая искра слева.
+  g.fillStyle(s.light, 0.85).fillRoundedRect(ix + ih * 0.35, iy + ih * 0.1, iw - ih * 0.7, ih * 0.22, ih * 0.11);
+  g.fillStyle(0xffffff, 0.8).fillCircle(ix + ih * 0.28, iy + ih * 0.3, ih * 0.07);
 }
 
 export interface Button extends Phaser.GameObjects.Container {
@@ -141,25 +154,99 @@ export function addIcon(scene: Phaser.Scene, x: number, y: number, name: IconNam
   return g;
 }
 
-/** Круглая деревянная кнопка со значком (ui/btn_round + icons/<icon>). */
-export function addRoundButton(scene: Phaser.Scene, x: number, y: number, icon: IconName, onClick: () => void, r = 64): Phaser.GameObjects.Container {
-  const c = scene.add.container(x, y);
-  const key = art(scene, 'btn_round');
+export type RoundKind = 'wood' | 'green';
+
+export interface RoundButton extends Phaser.GameObjects.Container {
+  /** Неактивная кнопка тусклая и не нажимается. */
+  setEnabled(on: boolean): void;
+}
+
+/** Круглая кнопка со значком: деревянная (ui/btn_round) или зелёная — главное действие (ui/btn_round_green). */
+export function addRoundButton(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  icon: IconName,
+  onClick: () => void,
+  r = 64,
+  kind: RoundKind = 'wood',
+): RoundButton {
+  const c = scene.add.container(x, y) as RoundButton;
+  const key = art(scene, kind === 'green' ? 'btn_round_green' : 'btn_round');
   if (key) {
     const img = scene.add.image(0, 0, key);
     c.add(img.setScale((r * 2) / Math.max(img.width, img.height)));
   } else {
     const g = scene.add.graphics();
-    g.fillStyle(0x000000, 0.2).fillCircle(0, 8, r);
-    g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + 3);
-    g.fillStyle(C.woodDark, 1).fillCircle(0, 0, r - 2);
-    g.fillStyle(C.wood, 1).fillCircle(0, -4, r - 9);
-    g.fillStyle(0xd9a066, 1).fillCircle(0, -4, r - 22);
+    const lw = Math.max(4, r * 0.07);
+    g.fillStyle(0x000000, 0.22).fillCircle(0, r * 0.1, r);
+    g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + lw / 2);
+    // Ободок: тёмное и светлое дерево.
+    g.fillStyle(0x9a5a2a, 1).fillCircle(0, 0, r - lw / 2);
+    g.fillStyle(0xd08a42, 1).fillCircle(0, -r * 0.04, r - lw / 2 - r * 0.06);
+    g.fillStyle(0xffffff, 0.22).fillEllipse(0, -r * 0.62, r * 1.1, r * 0.3);
+    const face = r * 0.72;
+    g.fillStyle(OUTLINE, 0.7).fillCircle(0, 0, face + 3);
+    if (kind === 'green') {
+      g.fillStyle(0x3d9a26, 1).fillCircle(0, 0, face);
+      g.fillStyle(0x6fd13a, 1).fillCircle(0, -face * 0.08, face * 0.9);
+      g.fillStyle(0xc4f58a, 0.8).fillEllipse(0, -face * 0.55, face * 1.1, face * 0.38);
+    } else {
+      g.fillStyle(0xe8a95e, 1).fillCircle(0, 0, face);
+      g.fillStyle(0xf6cf8f, 1).fillCircle(0, -face * 0.08, face * 0.9);
+      g.fillStyle(0xffffff, 0.35).fillEllipse(0, -face * 0.55, face * 1.1, face * 0.34);
+    }
     c.add(g);
   }
-  c.add(addIcon(scene, 0, -4, icon, r * 1.05));
+  c.add(addIcon(scene, 0, -r * 0.03, icon, r * 0.95));
   c.setSize(r * 2, r * 2);
   pressable(c, onClick);
+  c.setEnabled = (on: boolean) => {
+    c.setAlpha(on ? 1 : 0.55);
+    if (on) c.setInteractive({ useHandCursor: true });
+    else c.disableInteractive();
+  };
+  return c;
+}
+
+/** Кружок с числом на углу кнопки (запас бустеров); text '+' — купить. */
+export function addBadge(scene: Phaser.Scene, x: number, y: number, text: string, r = 30): Phaser.GameObjects.Container {
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  const plus = text === '+';
+  g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + 4);
+  g.fillStyle(plus ? 0x3d9a26 : 0xc8322f, 1).fillCircle(0, 0, r);
+  g.fillStyle(plus ? 0x6fd13a : 0xe8423f, 1).fillCircle(0, -r * 0.08, r * 0.86);
+  c.add(g);
+  c.add(scene.add.text(0, -r * 0.08, text, labelStyle(Math.round(r * 1.25))).setOrigin(0.5));
+  return c;
+}
+
+/** Кремовая подпись-«таблетка» с тёмным текстом (подсказки, пояснения). */
+export function addNote(scene: Phaser.Scene, x: number, y: number, text: string): Phaser.GameObjects.Container {
+  const label = scene.add.text(0, 0, text, labelStyle(TYPE.body, false)).setOrigin(0.5);
+  const w = label.width + 96;
+  const h = label.height + 48;
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.2).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, h / 2);
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, h / 2 + 3);
+  g.fillStyle(0xfff1d6, 1).fillRoundedRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, h / 2 - 2);
+  c.add([g, label]);
+  c.setSize(w, h);
+  return c;
+}
+
+/** Всплывающая подсказка: кремовая подпись, сама исчезает. */
+export function addToast(scene: Phaser.Scene, x: number, y: number, text: string, hold = 1300): Phaser.GameObjects.Container {
+  const c = addNote(scene, x, y, text).setDepth(20000).setAlpha(0).setScale(0.9);
+  scene.tweens.chain({
+    targets: c,
+    tweens: [
+      { alpha: 1, scale: 1, duration: 160, ease: 'Back.Out' },
+      { alpha: 0, y: y - 40, delay: hold, duration: 260, onComplete: () => c.destroy() },
+    ],
+  });
   return c;
 }
 
@@ -225,9 +312,13 @@ export function addPlaque(scene: Phaser.Scene, x: number, y: number, w: number, 
     const r = h * 0.32;
     g.fillStyle(0x000000, 0.18).fillRoundedRect(-w / 2, -h / 2 + 7, w, h, r);
     g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2, -h / 2, w, h, r);
-    g.fillStyle(C.woodDark, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, r - 3);
-    g.fillStyle(C.wood, 1).fillRoundedRect(-w / 2 + 11, -h / 2 + 9, w - 22, h - 24, r - 7);
-    g.fillStyle(0xffffff, 0.14).fillRoundedRect(-w / 2 + h * 0.3, -h / 2 + 14, w - h * 0.6, h * 0.14, h * 0.07);
+    g.fillStyle(0xa8642c, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, r - 3);
+    g.fillStyle(0xe2ad6b, 1).fillRoundedRect(-w / 2 + 12, -h / 2 + 10, w - 24, h - 25, r - 8);
+    // Волокна дерева и два гвоздика по краям, как на плашках ключевых кадров.
+    g.lineStyle(2, 0xc98a4a, 0.7);
+    for (const k of [0.32, 0.62]) g.lineBetween(-w / 2 + h * 0.4, -h / 2 + 10 + (h - 25) * k, w / 2 - h * 0.4, -h / 2 + 10 + (h - 25) * k);
+    g.fillStyle(0xffffff, 0.3).fillRoundedRect(-w / 2 + h * 0.3, -h / 2 + 14, w - h * 0.6, h * 0.12, h * 0.06);
+    g.fillStyle(0x8a929b, 1).fillCircle(w / 2 - h * 0.24, 0, Math.max(3, h * 0.05));
     c.add(g);
   }
   c.setSize(w, h);
@@ -341,21 +432,63 @@ export function addStar(scene: Phaser.Scene, x: number, y: number, size: number,
   return g;
 }
 
-/** Трава на всю видимую область: плитка tiles/tex_grass, иначе кодом — светлые и тёмные клетки, как в прототипе. */
-export function addGrass(scene: Phaser.Scene, view: ViewRect, cell = 120): Phaser.GameObjects.GameObject {
+/** Детерминированный генератор случайных чисел (одна и та же поляна при каждом запуске). */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Пучок травы и цветок — детали поляны кодом. */
+export function drawTuft(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, color = C.grassDark) {
+  g.fillStyle(color, 1);
+  g.fillTriangle(x - s * 0.5, y, x - s * 0.15, y, x - s * 0.45, y - s * 0.8);
+  g.fillTriangle(x - s * 0.2, y, x + s * 0.2, y, x, y - s);
+  g.fillTriangle(x + s * 0.15, y, x + s * 0.5, y, x + s * 0.45, y - s * 0.75);
+}
+
+export function drawFlower(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, color: number) {
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    g.fillStyle(color, 1).fillCircle(x + Math.cos(a) * s * 0.42, y + Math.sin(a) * s * 0.42, s * 0.34);
+  }
+  g.fillStyle(0xffd23f, 1).fillCircle(x, y, s * 0.26);
+}
+
+const FLOWERS = [0xffffff, 0xffffff, 0xff8fb1, 0xc79bff, 0xffd23f];
+
+/**
+ * Трава на всю видимую область: плитка tiles/tex_grass, иначе кодом — солнечная поляна как на ключевых кадрах:
+ * мягкие светлые пятна, пучки травы, мелкие цветы. density — доля деталей (0 — гладкая трава).
+ */
+export function addGrass(scene: Phaser.Scene, view: ViewRect, opts: { seed?: number; density?: number } = {}): Phaser.GameObjects.GameObject {
   const name = ART.tex('grass');
   if (hasArt(scene, name)) {
     return scene.add.tileSprite(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h, artKey(name)).setDepth(-10);
   }
   const g = scene.add.graphics().setDepth(-10);
+  const rand = rng(opts.seed ?? 7);
+  const density = opts.density ?? 1;
   g.fillStyle(C.grass, 1).fillRect(view.x, view.y, view.w, view.h);
-  g.fillStyle(C.grassLine, 0.35);
-  const x0 = Math.floor(view.x / cell) * cell;
-  const y0 = Math.floor(view.y / cell) * cell;
-  for (let y = y0; y < view.y + view.h; y += cell) {
-    for (let x = x0; x < view.x + view.w; x += cell) {
-      if ((Math.round(x / cell) + Math.round(y / cell)) % 2 === 0) g.fillRect(x, y, cell, cell);
-    }
+  // Пятна света и тени — крупные мягкие эллипсы.
+  const blots = Math.round(((view.w * view.h) / 60000) * Math.max(0.4, density));
+  for (let i = 0; i < blots; i++) {
+    const x = view.x + rand() * view.w;
+    const y = view.y + rand() * view.h;
+    const light = rand() < 0.6;
+    g.fillStyle(light ? C.grassLight : C.grassDark, light ? 0.45 : 0.25).fillEllipse(x, y, 120 + rand() * 220, 60 + rand() * 110);
+  }
+  const details = Math.round(((view.w * view.h) / 9000) * density);
+  for (let i = 0; i < details; i++) {
+    const x = view.x + rand() * view.w;
+    const y = view.y + rand() * view.h;
+    if (rand() < 0.7) drawTuft(g, x, y, 14 + rand() * 12, rand() < 0.5 ? C.grassDark : C.grassLine);
+    else drawFlower(g, x, y, 10 + rand() * 6, FLOWERS[Math.floor(rand() * FLOWERS.length)]);
   }
   return g;
 }

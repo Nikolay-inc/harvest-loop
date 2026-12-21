@@ -1,0 +1,389 @@
+// Уровень кодом по ключевому кадру docs/art-ref/key_level.png (этап 1Б.3): грядки и культуры, деревянная рамка
+// поля, песочная дорога, навес, гравийный двор, поезда сверху (трактор и прицепы, поворот на 4 стороны).
+// Есть картинки листов crops / beds / tractors / trailers / tex_road / tex_gravel — рисуется ими, иначе кодом
+// в той же стилистике: тёмно-коричневый контур, мягкая светотень, тёплый свет сверху слева.
+
+import Phaser from 'phaser';
+import { ART, artKey, hasArt, type Crop } from './art';
+import { OUTLINE } from './icons';
+import { rng } from './kit';
+import type { Dir, TrainView } from '../level/trains';
+import type { LevelLayout } from './levelLayout';
+import { C } from './theme';
+
+/** Цвета культур из брифа стиля (docs/ART.md) — ими же красятся поезда. */
+export const CROP_COLOR: Record<Crop, number> = {
+  carrot: 0xff8a1f,
+  cabbage: 0x45b844,
+  wheat: 0xf0bf25,
+  tomato: 0xe8423f,
+  eggplant: 0x8a4fd0,
+  blueberry: 0x3b78e0,
+};
+
+const V = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
+const shade = (c: number, k: number) => Phaser.Display.Color.ValueToColor(c).darken(k).color;
+const tint = (c: number, k: number) => Phaser.Display.Color.ValueToColor(c).lighten(k).color;
+
+/** Точки эллипса с поворотом (у Graphics нет повёрнутого эллипса). */
+function ellipse(cx: number, cy: number, rx: number, ry: number, rot = 0, n = 22) {
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const x = Math.cos(a) * rx;
+    const y = Math.sin(a) * ry;
+    return V(cx + x * c - y * s, cy + x * s + y * c);
+  });
+}
+
+function blob(g: Phaser.GameObjects.Graphics, pts: Phaser.Math.Vector2[], fill: number, lw: number) {
+  g.fillStyle(fill, 1).fillPoints(pts, true);
+  g.lineStyle(lw, OUTLINE, 1).strokePoints(pts, true);
+}
+
+/** Культура кодом в квадрате s × s вокруг (x, y). */
+export function drawCrop(g: Phaser.GameObjects.Graphics, crop: Crop, x: number, y: number, s: number) {
+  const lw = Math.max(1.5, s * 0.035);
+  const leaf = 0x4caf3c;
+  switch (crop) {
+    case 'carrot': {
+      for (const a of [-0.55, 0, 0.55]) blob(g, ellipse(x + Math.sin(a) * s * 0.17, y - s * 0.25 - Math.cos(a) * s * 0.1, s * 0.08, s * 0.2, a), a ? leaf : 0x6fcf4a, lw);
+      const r = s * 0.2;
+      const top = y - s * 0.1;
+      const root = [...Array.from({ length: 9 }, (_, i) => V(x + Math.cos(Math.PI + (i / 8) * Math.PI) * r, top + Math.sin(Math.PI + (i / 8) * Math.PI) * r * 0.7)), V(x + s * 0.04, y + s * 0.42), V(x - s * 0.04, y + s * 0.42)];
+      blob(g, root, CROP_COLOR.carrot, lw);
+      g.fillStyle(0xffc07a, 0.8).fillEllipse(x - r * 0.45, top + s * 0.02, r * 0.35, r * 0.8);
+      g.lineStyle(lw, 0xc9650f, 1).lineBetween(x - s * 0.08, y + s * 0.06, x + s * 0.02, y + s * 0.06).lineBetween(x - s * 0.02, y + s * 0.2, x + s * 0.06, y + s * 0.2);
+      return;
+    }
+    case 'cabbage': {
+      blob(g, ellipse(x, y + s * 0.02, s * 0.42, s * 0.38), 0x2f8f3a, lw);
+      g.fillStyle(0x5cc24a, 1).fillEllipse(x, y - s * 0.02, s * 0.66, s * 0.58);
+      g.fillStyle(0xa7e57a, 1).fillEllipse(x - s * 0.02, y - s * 0.06, s * 0.36, s * 0.3);
+      g.lineStyle(lw, 0x2f8f3a, 0.9);
+      for (const a of [-2.4, -1.6, -0.8, 0.2, 2.9]) g.lineBetween(x, y - s * 0.04, x + Math.cos(a) * s * 0.3, y - s * 0.04 + Math.sin(a) * s * 0.26);
+      g.fillStyle(0xffffff, 0.45).fillEllipse(x - s * 0.14, y - s * 0.16, s * 0.14, s * 0.07);
+      return;
+    }
+    case 'wheat': {
+      const base = V(x, y + s * 0.42);
+      for (const a of [-0.38, 0.38, 0]) {
+        const len = a ? s * 0.72 : s * 0.82;
+        const tx = base.x + Math.sin(a) * len;
+        const ty = base.y - Math.cos(a) * len;
+        g.lineStyle(s * 0.07, OUTLINE, 1).lineBetween(base.x, base.y, tx, ty);
+        g.lineStyle(s * 0.035, 0xc9962a, 1).lineBetween(base.x, base.y, tx, ty);
+        for (let i = 0; i < 4; i++) {
+          const t = 0.5 + i * 0.13;
+          const cx = base.x + (tx - base.x) * t;
+          const cy = base.y + (ty - base.y) * t;
+          for (const side of [-1, 1]) blob(g, ellipse(cx + side * Math.cos(a) * s * 0.06, cy + side * Math.sin(a) * s * 0.06, s * 0.05, s * 0.085, a + side * 0.5, 12), CROP_COLOR.wheat, lw * 0.8);
+        }
+        blob(g, ellipse(tx, ty, s * 0.045, s * 0.08, a, 12), 0xffe27a, lw * 0.8);
+      }
+      return;
+    }
+    case 'tomato': {
+      for (const [dx, dy, r] of [
+        [-0.15, 0.08, 0.23],
+        [0.16, 0.04, 0.24],
+      ] as const) {
+        const cx = x + dx * s;
+        const cy = y + dy * s;
+        blob(g, ellipse(cx, cy, r * s, r * s * 0.92), CROP_COLOR.tomato, lw);
+        g.fillStyle(0xffffff, 0.6).fillEllipse(cx - r * s * 0.4, cy - r * s * 0.35, r * s * 0.4, r * s * 0.25);
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+          g.fillStyle(leaf, 1).fillTriangle(cx, cy - r * s * 0.75, cx + Math.cos(a) * r * s * 0.5, cy - r * s * 0.75 + Math.sin(a) * r * s * 0.35, cx + Math.cos(a + 0.6) * r * s * 0.2, cy - r * s * 0.75 + Math.sin(a + 0.6) * r * s * 0.15);
+        }
+      }
+      return;
+    }
+    case 'eggplant': {
+      blob(g, ellipse(x + s * 0.04, y + s * 0.06, s * 0.2, s * 0.36, -0.45), CROP_COLOR.eggplant, lw);
+      g.fillStyle(0xc49bff, 0.7).fillPoints(ellipse(x - s * 0.06, y + s * 0.02, s * 0.05, s * 0.2, -0.45, 12), true);
+      const cap = [V(x + s * 0.08, y - s * 0.34), V(x + s * 0.32, y - s * 0.22), V(x + s * 0.16, y - s * 0.12), V(x + s * 0.02, y - s * 0.02), V(x - s * 0.06, y - s * 0.2)];
+      blob(g, cap, leaf, lw);
+      g.lineStyle(s * 0.06, OUTLINE, 1).lineBetween(x + s * 0.14, y - s * 0.26, x + s * 0.24, y - s * 0.42);
+      g.lineStyle(s * 0.035, 0x6b8f3a, 1).lineBetween(x + s * 0.14, y - s * 0.26, x + s * 0.24, y - s * 0.42);
+      return;
+    }
+    case 'blueberry': {
+      for (const a of [-0.7, 0.7]) blob(g, ellipse(x + Math.sin(a) * s * 0.26, y - s * 0.26, s * 0.09, s * 0.18, a), leaf, lw);
+      for (const [dx, dy] of [
+        [-0.17, -0.02],
+        [0.15, -0.05],
+        [0, 0.13],
+        [-0.2, 0.24],
+        [0.2, 0.22],
+      ] as const) {
+        const cx = x + dx * s;
+        const cy = y + dy * s;
+        blob(g, ellipse(cx, cy, s * 0.15, s * 0.15, 0, 16), CROP_COLOR.blueberry, lw);
+        g.fillStyle(0x24508f, 1).fillCircle(cx + s * 0.02, cy - s * 0.04, s * 0.04);
+        g.fillStyle(0xffffff, 0.55).fillCircle(cx - s * 0.06, cy - s * 0.06, s * 0.03);
+      }
+      return;
+    }
+  }
+}
+
+/** Грядка кодом: мягкий земляной квадрат с комочками (alt — чуть другой оттенок для шахматки). */
+export function drawBed(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, alt: boolean, seed: number) {
+  const m = s * 0.06;
+  g.fillStyle(C.soilDark, 1).fillRoundedRect(x + m, y + m, s - 2 * m, s - 2 * m, s * 0.14);
+  g.fillStyle(alt ? 0x75492a : C.soil, 1).fillRoundedRect(x + m, y + m, s - 2 * m, s - 2 * m - s * 0.06, s * 0.14);
+  const rand = rng(seed);
+  for (let i = 0; i < 5; i++) g.fillStyle(rand() < 0.5 ? 0x8a5a36 : C.soilDark, 0.8).fillCircle(x + m * 2 + rand() * (s - m * 4), y + m * 2 + rand() * (s - m * 5), s * (0.03 + rand() * 0.03));
+}
+
+/** Поле: тёмная земля в деревянной рамке со столбиками по углам, грядки, культуры. null — пустая клетка. */
+export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null)[][]): Phaser.GameObjects.Container {
+  const c = scene.add.container(0, 0);
+  const g = scene.add.graphics();
+  const { frame: f, field } = l;
+  const t = f.t;
+  // Рамка-бревно: контур, тёмное и светлое дерево, блик.
+  g.fillStyle(0x000000, 0.22).fillRoundedRect(f.x, f.y + t * 0.6, f.w, f.h, t * 1.6);
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(f.x, f.y, f.w, f.h, t * 1.6);
+  g.fillStyle(0xa8642c, 1).fillRoundedRect(f.x + 3, f.y + 3, f.w - 6, f.h - 6, t * 1.4);
+  g.fillStyle(0xd99b55, 1).fillRoundedRect(f.x + 3, f.y + 3, f.w - 6, f.h - 6 - t * 0.35, t * 1.4);
+  g.fillStyle(0xffffff, 0.22).fillRoundedRect(f.x + t, f.y + 4, f.w - 2 * t, t * 0.3, t * 0.15);
+  g.fillStyle(OUTLINE, 1).fillRect(field.x - 2, field.y - 2, field.cell * field.n + 4, field.cell * field.n + 4);
+  g.fillStyle(C.soilDark, 1).fillRect(field.x, field.y, field.cell * field.n, field.cell * field.n);
+  c.add(g);
+  const useArt = hasArt(scene, ART.bed(false, false));
+  const cropArt = CROP_ART(scene);
+  const crops = scene.add.graphics();
+  for (let r = 0; r < field.n; r++) {
+    for (let k = 0; k < field.n; k++) {
+      const x = field.x + k * field.cell;
+      const y = field.y + r * field.cell;
+      const alt = (r + k) % 2 === 1;
+      if (useArt) c.add(scene.add.image(x + field.cell / 2, y + field.cell / 2, artKey(ART.bed(false, alt))).setDisplaySize(field.cell, field.cell));
+      else drawBed(g, x, y, field.cell, alt, r * 31 + k * 7 + 1);
+      const crop = grid[r]?.[k];
+      if (!crop) continue;
+      if (cropArt) c.add(fitImage(scene, x + field.cell / 2, y + field.cell / 2, ART.crop(crop), field.cell * 0.82));
+      else drawCrop(crops, crop, x + field.cell / 2, y + field.cell / 2, field.cell * 0.84);
+    }
+  }
+  c.add(crops);
+  // Столбики по углам с болтом.
+  const post = scene.add.graphics();
+  for (const [px, py] of [
+    [f.x + t, f.y + t],
+    [f.x + f.w - t, f.y + t],
+    [f.x + t, f.y + f.h - t],
+    [f.x + f.w - t, f.y + f.h - t],
+  ]) {
+    post.fillStyle(OUTLINE, 1).fillCircle(px, py, t * 1.45);
+    post.fillStyle(0xb8743a, 1).fillCircle(px, py, t * 1.2);
+    post.fillStyle(0xe2ad6b, 1).fillCircle(px, py - t * 0.1, t * 0.95);
+    post.lineStyle(2, 0xb8743a, 1).strokeCircle(px, py - t * 0.1, t * 0.55);
+    post.fillStyle(0x8a929b, 1).fillCircle(px, py - t * 0.1, t * 0.28);
+  }
+  c.add(post);
+  return c;
+}
+
+const CROP_ART = (scene: Phaser.Scene) => hasArt(scene, ART.crop('carrot'));
+
+/** Картинка, вписанная в квадрат size. */
+function fitImage(scene: Phaser.Scene, x: number, y: number, name: string, size: number): Phaser.GameObjects.Image {
+  const img = scene.add.image(x, y, artKey(name));
+  return img.setScale(size / Math.max(img.width, img.height));
+}
+
+/** Кольцевая дорога вокруг поля: песок с тёмным краем и камешками (или плитка tiles/tex_road). */
+export function addRoad(scene: Phaser.Scene, l: LevelLayout): Phaser.GameObjects.GameObject {
+  const r = l.road;
+  const radius = r.width * 1.1;
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.15).fillRoundedRect(r.x, r.y + 8, r.w, r.h, radius);
+  g.fillStyle(C.roadDark, 1).fillRoundedRect(r.x, r.y, r.w, r.h, radius);
+  if (hasArt(scene, ART.tex('road'))) {
+    const tile = scene.add.tileSprite(r.x + r.w / 2, r.y + r.h / 2, r.w - 12, r.h - 12, artKey(ART.tex('road')));
+    const mask = scene.add.graphics().setVisible(false).fillRoundedRect(r.x + 6, r.y + 6, r.w - 12, r.h - 12, radius - 6);
+    tile.setMask(mask.createGeometryMask());
+    return scene.add.container(0, 0, [g, tile]);
+  }
+  g.fillStyle(C.road, 1).fillRoundedRect(r.x + 6, r.y + 6, r.w - 12, r.h - 12, radius - 6);
+  // Колея посередине полосы и камешки.
+  const rand = rng(11);
+  g.lineStyle(3, C.roadDark, 0.35).strokeRoundedRect(r.x + r.width * 0.5, r.y + r.width * 0.5, r.w - r.width, r.h - r.width, radius * 0.5);
+  for (let i = 0; i < 70; i++) {
+    const side = Math.floor(rand() * 4);
+    const along = rand();
+    const across = 10 + rand() * (r.width - 20);
+    const x = side < 2 ? r.x + along * r.w : side === 2 ? r.x + across : r.x + r.w - across;
+    const y = side >= 2 ? r.y + along * r.h : side === 0 ? r.y + across : r.y + r.h - across;
+    g.fillStyle(rand() < 0.5 ? C.roadDark : 0xf3d7a6, 0.7).fillEllipse(x, y, 6 + rand() * 8, 4 + rand() * 5);
+  }
+  return g;
+}
+
+/** Навес: черепичная крыша, столбы и отсеки под ней (slots — длина навеса в клетках поездов). */
+export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.Graphics {
+  const { x, y, w, h } = l.shed;
+  const g = scene.add.graphics();
+  const roof = h * 0.4;
+  const bay = (w - 16) / slots;
+  // Отсеки: утоптанная земля в тени.
+  g.fillStyle(0x000000, 0.18).fillRoundedRect(x, y + roof - 4, w, h - roof + 10, 10);
+  g.fillStyle(0x9b7448, 1).fillRect(x + 8, y + roof, w - 16, h - roof - 6);
+  for (let i = 0; i < slots; i++) {
+    g.fillStyle(i % 2 ? 0xb08655 : 0xa67d4e, 1).fillRect(x + 8 + i * bay + 6, y + roof + 6, bay - 12, h - roof - 18);
+    g.fillStyle(0x000000, 0.18).fillRect(x + 8 + i * bay + 6, y + roof + 6, bay - 12, (h - roof) * 0.25);
+  }
+  // Столбы на каменных подставках.
+  for (let i = 0; i <= slots; i++) {
+    const px = x + 8 + i * bay;
+    g.fillStyle(OUTLINE, 1).fillRect(px - 9, y + roof - 2, 18, h - roof - 4);
+    g.fillStyle(0xd08a42, 1).fillRect(px - 6, y + roof, 12, h - roof - 10);
+    g.fillStyle(0x9aa1a8, 1).fillRoundedRect(px - 12, y + h - 18, 24, 14, 4);
+    g.lineStyle(3, OUTLINE, 1).strokeRoundedRect(px - 12, y + h - 18, 24, 14, 4);
+  }
+  // Крыша: ряды черепицы.
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(x - 6, y - 4, w + 12, roof + 8, 12);
+  g.fillStyle(0xa8452a, 1).fillRoundedRect(x - 2, y, w + 4, roof, 10);
+  const rows = 3;
+  const tw = 40;
+  for (let r = 0; r < rows; r++) {
+    const ty = y + 4 + r * ((roof - 10) / rows);
+    for (let k = 0; k * tw < w; k++) {
+      g.fillStyle(r % 2 ? 0xd0623a : 0xc9573a, 1).fillRoundedRect(x + 2 + k * tw + (r % 2) * (tw / 2), ty, tw - 6, (roof - 10) / rows - 2, 6);
+    }
+  }
+  g.fillStyle(0xffffff, 0.2).fillRect(x + 4, y + 2, w - 8, 5);
+  return g;
+}
+
+/** Машинный двор: гравий в каменном бортике, едва заметные клетки. */
+export function addYard(scene: Phaser.Scene, l: LevelLayout): Phaser.GameObjects.GameObject {
+  const { area: a, cell, cols, rows } = l.yard;
+  const g = scene.add.graphics();
+  const pad = l.yard.x - a.x;
+  g.fillStyle(0x000000, 0.18).fillRoundedRect(a.x, a.y + 8, a.w, a.h, pad * 1.6);
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(a.x, a.y, a.w, a.h, pad * 1.6);
+  g.fillStyle(C.gravelDark, 1).fillRoundedRect(a.x + 3, a.y + 3, a.w - 6, a.h - 6, pad * 1.5);
+  // Бортик из камней.
+  const rand = rng(5);
+  const stone = (x: number, y: number) => {
+    const r = pad * (0.32 + rand() * 0.1);
+    g.fillStyle(0xd5cbbd, 1).fillCircle(x, y, r);
+    g.fillStyle(0xeee6da, 1).fillCircle(x - r * 0.2, y - r * 0.25, r * 0.5);
+  };
+  const step = pad * 0.85;
+  for (let x = a.x + pad; x < a.x + a.w - pad / 2; x += step) {
+    stone(x, a.y + pad * 0.5);
+    stone(x, a.y + a.h - pad * 0.5);
+  }
+  for (let y = a.y + pad * 1.4; y < a.y + a.h - pad; y += step) {
+    stone(a.x + pad * 0.5, y);
+    stone(a.x + a.w - pad * 0.5, y);
+  }
+  const inner = { x: l.yard.x, y: l.yard.y, w: cols * cell, h: rows * cell };
+  if (hasArt(scene, ART.tex('gravel'))) {
+    const tile = scene.add.tileSprite(inner.x + inner.w / 2, inner.y + inner.h / 2, inner.w, inner.h, artKey(ART.tex('gravel')));
+    return scene.add.container(0, 0, [g, tile, yardGrid(scene, l)]);
+  }
+  g.fillStyle(C.gravel, 1).fillRoundedRect(inner.x, inner.y, inner.w, inner.h, 12);
+  for (let i = 0; i < (inner.w * inner.h) / 700; i++) {
+    g.fillStyle(rand() < 0.5 ? C.gravelDark : 0xd8cfc2, 0.7).fillCircle(inner.x + rand() * inner.w, inner.y + rand() * inner.h, 1.5 + rand() * 2.5);
+  }
+  return scene.add.container(0, 0, [g, yardGrid(scene, l)]);
+}
+
+function yardGrid(scene: Phaser.Scene, l: LevelLayout) {
+  const { x, y, cell, cols, rows } = l.yard;
+  const g = scene.add.graphics();
+  g.lineStyle(3, 0xffffff, 0.16);
+  for (let i = 1; i < cols; i++) g.lineBetween(x + i * cell, y + 6, x + i * cell, y + rows * cell - 6);
+  for (let i = 1; i < rows; i++) g.lineBetween(x + 6, y + i * cell, x + cols * cell - 6, y + i * cell);
+  return g;
+}
+
+const ROT: Record<Dir, number> = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
+
+/** Трактор сверху кодом, нос вверх, в клетке c вокруг (0, 0): большие задние колёса под крыльями, узкий капот, кабина. */
+export function drawTractor(g: Phaser.GameObjects.Graphics, crop: Crop, c: number) {
+  const col = CROP_COLOR[crop];
+  const dark = shade(col, 22);
+  const lw = Math.max(2, c * 0.03);
+  const part = (x: number, y: number, w: number, h: number, r: number, fill: number) => {
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(x - lw, y - lw, w + 2 * lw, h + 2 * lw, r + lw / 2);
+    g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, r);
+  };
+  const tyre = (x: number, y: number, w: number, h: number) => {
+    part(x, y, w, h, w * 0.3, 0x34383d);
+    g.lineStyle(Math.max(1.5, c * 0.016), 0x5a5f66, 1);
+    for (let k = 1; k < 6; k++) g.lineBetween(x + 2, y + (h * k) / 6, x + w - 2, y + (h * k) / 6);
+  };
+  g.fillStyle(0x000000, 0.22).fillRoundedRect(-c * 0.44, -c * 0.36, c * 0.92, c * 0.86, c * 0.14);
+  // Колёса: задние широкие и далеко в стороны, передние маленькие.
+  tyre(-c * 0.47, -c * 0.02, c * 0.2, c * 0.44);
+  tyre(c * 0.27, -c * 0.02, c * 0.2, c * 0.44);
+  tyre(-c * 0.31, -c * 0.44, c * 0.11, c * 0.2);
+  tyre(c * 0.2, -c * 0.44, c * 0.11, c * 0.2);
+  // Капот: узкий, с полосой блика, фары и выхлопная труба.
+  part(-c * 0.16, -c * 0.48, c * 0.32, c * 0.56, c * 0.1, dark);
+  g.fillStyle(col, 1).fillRoundedRect(-c * 0.13, -c * 0.46, c * 0.26, c * 0.5, c * 0.08);
+  g.fillStyle(tint(col, 24), 1).fillRoundedRect(-c * 0.09, -c * 0.43, c * 0.07, c * 0.42, c * 0.035);
+  g.fillStyle(0xfff3a0, 1).fillCircle(-c * 0.1, -c * 0.46, c * 0.04).fillCircle(c * 0.1, -c * 0.46, c * 0.04);
+  g.fillStyle(OUTLINE, 1).fillCircle(c * 0.07, -c * 0.18, c * 0.05);
+  g.fillStyle(0x5a5f66, 1).fillCircle(c * 0.07, -c * 0.18, c * 0.03);
+  // Крылья над задними колёсами (шины видны спереди и сзади).
+  part(-c * 0.49, c * 0.06, c * 0.24, c * 0.28, c * 0.08, col);
+  part(c * 0.25, c * 0.06, c * 0.24, c * 0.28, c * 0.08, col);
+  // Кабина: цветная рама и кремовая крыша.
+  part(-c * 0.23, -c * 0.02, c * 0.46, c * 0.44, c * 0.09, dark);
+  g.fillStyle(0xe8dcc4, 1).fillRoundedRect(-c * 0.19, c * 0.01, c * 0.38, c * 0.36, c * 0.07);
+  g.fillStyle(0xfff6e4, 1).fillRoundedRect(-c * 0.17, c * 0.02, c * 0.3, c * 0.26, c * 0.06);
+}
+
+/** Прицеп сверху кодом в клетке c вокруг (0, 0): открытый кузов, сцепка вперёд, fill грядок внутри. */
+export function drawTrailer(g: Phaser.GameObjects.Graphics, crop: Crop, c: number, fill: number) {
+  const col = CROP_COLOR[crop];
+  const lw = Math.max(2, c * 0.03);
+  g.lineStyle(c * 0.07, OUTLINE, 1).lineBetween(0, -c * 0.36, 0, -c * 0.6);
+  g.lineStyle(c * 0.04, 0x9aa1a8, 1).lineBetween(0, -c * 0.36, 0, -c * 0.6);
+  g.fillStyle(0x000000, 0.2).fillRoundedRect(-c * 0.33, -c * 0.32, c * 0.66, c * 0.76, c * 0.08);
+  for (const x of [-c * 0.4, c * 0.3]) {
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(x - lw, -c * 0.12 - lw, c * 0.1 + 2 * lw, c * 0.24 + 2 * lw, c * 0.04);
+    g.fillStyle(0x34383d, 1).fillRoundedRect(x, -c * 0.12, c * 0.1, c * 0.24, c * 0.03);
+  }
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(-c * 0.32 - lw, -c * 0.38 - lw, c * 0.64 + 2 * lw, c * 0.76 + 2 * lw, c * 0.09);
+  g.fillStyle(shade(col, 18), 1).fillRoundedRect(-c * 0.32, -c * 0.38, c * 0.64, c * 0.76, c * 0.08);
+  g.fillStyle(col, 1).fillRoundedRect(-c * 0.32, -c * 0.38, c * 0.64, c * 0.7, c * 0.08);
+  // Кузов изнутри: тёмное дно с досками.
+  g.fillStyle(shade(col, 38), 1).fillRoundedRect(-c * 0.24, -c * 0.3, c * 0.48, c * 0.58, c * 0.05);
+  g.lineStyle(Math.max(1, c * 0.012), shade(col, 48), 1);
+  for (let k = 1; k < 4; k++) g.lineBetween(-c * 0.24 + (c * 0.48 * k) / 4, -c * 0.28, -c * 0.24 + (c * 0.48 * k) / 4, c * 0.26);
+  g.fillStyle(0xffffff, 0.25).fillRoundedRect(-c * 0.3, -c * 0.37, c * 0.6, c * 0.05, c * 0.025);
+  for (let k = 0; k < Math.min(3, fill); k++) drawCrop(g, crop, 0, -c * 0.18 + k * c * 0.19, c * 0.3);
+}
+
+/**
+ * Поезд: контейнер в центре клетки головы (x0, y0 — левый верх сетки, c — сторона клетки), повёрнут по dir.
+ * Прицепы — в локальных координатах ниже головы, поворот уводит их назад от направления.
+ */
+export function addTrain(scene: Phaser.Scene, x0: number, y0: number, c: number, t: TrainView): Phaser.GameObjects.Container {
+  const box = scene.add.container(x0 + (t.x + 0.5) * c, y0 + (t.y + 0.5) * c).setRotation(ROT[t.dir]);
+  const art = hasArt(scene, ART.tractor(t.crop)) && hasArt(scene, ART.trailer(t.crop));
+  if (art) {
+    for (let k = t.trailers; k >= 1; k--) box.add(fitImage(scene, 0, k * c, ART.trailer(t.crop), c * 0.95));
+    box.add(fitImage(scene, 0, 0, ART.tractor(t.crop), c * 0.95));
+    return box;
+  }
+  const g = scene.add.graphics();
+  for (let k = t.trailers; k >= 1; k--) {
+    const tg = scene.add.graphics({ x: 0, y: k * c });
+    drawTrailer(tg, t.crop, c, t.fill?.[k - 1] ?? 0);
+    box.add(tg);
+  }
+  drawTractor(g, t.crop, c);
+  box.add(g);
+  return box;
+}

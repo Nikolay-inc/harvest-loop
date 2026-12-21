@@ -210,6 +210,56 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       g.fillStyle(0xfff8ec, 1).fillPoints(pts, true);
       return void line().strokePoints(pts, true);
     }
+    case 'build': {
+      // Молоток наискось: толстая деревянная ручка, крупная стальная головка с бойком.
+      const a = -Math.PI / 4;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // u — вдоль ручки (к головке), v — поперёк.
+      const pt = (u: number, v: number) => new Phaser.Math.Vector2(x + (u * ca - v * sa) * r, y + (u * sa + v * ca) * r);
+      const handle = [pt(-0.95, -0.13), pt(0.45, -0.13), pt(0.45, 0.13), pt(-0.95, 0.13)];
+      g.fillStyle(0xc98a4a, 1).fillPoints(handle, true);
+      g.fillStyle(0xe2ad6b, 1).fillPoints([pt(-0.9, -0.12), pt(0.4, -0.12), pt(0.4, -0.02), pt(-0.9, -0.02)], true);
+      line().strokePoints(handle, true);
+      const head = [pt(0.3, -0.62), pt(0.72, -0.62), pt(0.72, 0.38), pt(0.62, 0.5), pt(0.4, 0.5), pt(0.3, 0.38)];
+      g.fillStyle(0x8a929b, 1).fillPoints(head, true);
+      g.fillStyle(0xd5dae0, 1).fillPoints([pt(0.33, -0.58), pt(0.46, -0.58), pt(0.46, 0.4), pt(0.33, 0.36)], true);
+      return void line().strokePoints(head, true);
+    }
+    case 'store': {
+      // Ящик-склад: доски, диагональная планка.
+      const w = r * 1.5;
+      const h = r * 1.25;
+      g.fillStyle(0xc98a4a, 1).fillRoundedRect(x - w / 2, y - h / 2 + r * 0.1, w, h, r * 0.1);
+      g.fillStyle(0xa8642c, 1).fillRect(x - w / 2, y - h / 2 + r * 0.1, w, r * 0.22);
+      g.fillStyle(0xa8642c, 1).fillRect(x - w / 2, y + h / 2 - r * 0.12, w, r * 0.12);
+      g.lineStyle(r * 0.16, 0xa8642c, 1).lineBetween(x - w / 2 + r * 0.12, y + h / 2 - r * 0.05, x + w / 2 - r * 0.12, y - h / 2 + r * 0.4);
+      return void line().strokeRoundedRect(x - w / 2, y - h / 2 + r * 0.1, w, h, r * 0.1);
+    }
+    case 'undo': {
+      // Стрелка дугой назад: дуга по часовой сверху, наконечник слева.
+      g.lineStyle(r * 0.36, OUTLINE, 1).beginPath().arc(x + r * 0.05, y + r * 0.12, r * 0.55, Math.PI * 1.05, Math.PI * 2.25, false).strokePath();
+      g.lineStyle(r * 0.22, 0xfff8ec, 1).beginPath().arc(x + r * 0.05, y + r * 0.12, r * 0.55, Math.PI * 1.05, Math.PI * 2.25, false).strokePath();
+      const tip = [
+        new Phaser.Math.Vector2(x - r * 0.95, y + r * 0.02),
+        new Phaser.Math.Vector2(x - r * 0.2, y - r * 0.05),
+        new Phaser.Math.Vector2(x - r * 0.55, y + r * 0.6),
+      ];
+      g.fillStyle(0xfff8ec, 1).fillPoints(tip, true);
+      return void line().strokePoints(tip, true);
+    }
+    case 'check': {
+      const pts = [
+        new Phaser.Math.Vector2(x - r * 0.75, y + r * 0.02),
+        new Phaser.Math.Vector2(x - r * 0.45, y - r * 0.28),
+        new Phaser.Math.Vector2(x - r * 0.18, y + r * 0.02),
+        new Phaser.Math.Vector2(x + r * 0.5, y - r * 0.68),
+        new Phaser.Math.Vector2(x + r * 0.8, y - r * 0.38),
+        new Phaser.Math.Vector2(x - r * 0.18, y + r * 0.62),
+      ];
+      g.fillStyle(0xfffdf5, 1).fillPoints(pts, true);
+      return void line().strokePoints(pts, true);
+    }
     default: {
       // Новый значок в ICONS (art.ts) — нужна и его графика кодом.
       const missing: never = name;

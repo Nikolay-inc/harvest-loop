@@ -90,15 +90,15 @@
       "kind": "sprites",
       "grid": [4, 4],
       "folder": "ui",
-      "names": ["btn_green", "btn_orange", "btn_cream", "btn_round", "btn_close", "panel_wood", "window_cream", "ribbon", "plaque", "bar_empty", "bar_fill", "star_on", "star_off"],
+      "names": ["btn_green", "btn_orange", "btn_cream", "btn_round", "btn_round_green", "btn_close", "panel_wood", "window_cream", "ribbon", "plaque", "bar_empty", "bar_fill", "star_on", "star_off"],
       "size": 400
     },
     {
       "file": "icons.png",
       "kind": "sprites",
-      "grid": [4, 4],
+      "grid": [5, 4],
       "folder": "icons",
-      "names": ["coin", "harvest", "heart", "star", "chest", "chest_open", "tow", "shed_plus", "turn", "moves", "lock", "gear", "shop", "garage", "quests", "back"],
+      "names": ["coin", "harvest", "heart", "star", "chest", "chest_open", "tow", "shed_plus", "turn", "moves", "lock", "gear", "shop", "garage", "quests", "back", "build", "store", "undo", "check"],
       "size": 128
     },
     {

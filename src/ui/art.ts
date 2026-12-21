@@ -33,11 +33,11 @@ export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueb
 export type Crop = (typeof CROPS)[number];
 
 /** Элементы интерфейса с листа ui.png. */
-export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
+export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_round_green', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
 export type UiPart = (typeof UI_PARTS)[number];
 
 /** Значки с листа icons.png. */
-export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'build', 'store', 'undo', 'check'] as const;
 export type IconName = (typeof ICONS)[number];
 
 export const ART = {
@@ -46,6 +46,12 @@ export const ART = {
   bgLevel: 'ui/bg_level',
   tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
   crop: (c: Crop) => `crops/${c}`,
+  bed: (dark: boolean, alt: boolean) => `tiles/bed_${dark ? 'dark_' : ''}${alt ? 'b' : 'a'}`,
+  tractor: (c: Crop) => `trains/tractor_${c}`,
+  trailer: (c: Crop) => `trains/trailer_${c}`,
+  building: (b: 'house_1' | 'barn_1' | 'coop_1' | 'mill_1' | 'tree_apple' | 'flowerbed') => `buildings/${b}`,
+  map: (m: 'forest_plot' | 'sign_wood' | 'bush' | 'rock' | 'fence_h' | 'fence_v') => `map/${m}`,
+  dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
 
 // ── Чистые правила (тест tests/art.test.ts) ────────────────────────────────────────────────────────────────────

@@ -1,17 +1,23 @@
-// Уровень. Шаг 1.2: пустой экран с номером и кнопкой «Назад»; поезда, двор, дорога и навес — этап 2.
-// В разработке (npm run dev) внизу кнопка «DEV: win» — засчитать уровень, чтобы проверять сохранение и ферму
+// Уровень. Этап 1Б.3: экран по ключевому кадру docs/art-ref/key_level.png — шапка (круглая «назад», плашка с номером,
+// собранный урожай), поле в рамке, кольцевая дорога, навес, двор, бустеры внизу. Пока механики нет, на экране —
+// пример уровня (src/data/levelDemo.ts); поезда, ходы и бустеры работают с этапа 2.
+// В разработке (npm run dev) внизу справа кнопка «DEV: win» — засчитать уровень, чтобы проверять сохранение и ферму
 // до появления механики; в сборку она не попадает.
 
 import Phaser from 'phaser';
 import { track } from '../analytics';
+import { DEMO_FIELD, DEMO_SHED, DEMO_TRAINS, DEMO_YARD } from '../data/levelDemo';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
+import type { TrainView } from '../level/trains';
 import { SaveService, type Stars } from '../state/save';
-import { drawTractor } from '../ui/draw';
-import { addButton } from '../ui/kit';
-import { C, FONT, H, W } from '../ui/theme';
+import { ART, artKey, hasArt, type IconName } from '../ui/art';
+import { addBadge, addButton, addCounter, addGrass, addPlaque, addRoundButton, addToast, labelStyle } from '../ui/kit';
+import { addField, addRoad, addShed, addTrain, addYard } from '../ui/levelArt';
+import { levelLayout, type LevelLayout } from '../ui/levelLayout';
+import { W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
-import { currentView, edgeRows, stretchLayout } from '../ui/viewport';
+import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 
 export class LevelScene extends Phaser.Scene {
   private level = 1;
@@ -27,18 +33,38 @@ export class LevelScene extends Phaser.Scene {
   create() {
     const bounds = stretchLayout(this, 320, { restartData: () => ({ level: this.level }) });
     const { topY, rowY } = edgeRows(bounds);
-    const view = currentView(this);
-    this.add.graphics().setDepth(-10).fillStyle(C.soil, 1).fillRect(view.x, view.y, view.w, view.h);
+    this.background(currentView(this));
 
-    const backBtn = addButton(this, 0, topY, `‹ ${t('back')}`, () => this.toFarm(), { h: 96 });
-    backBtn.setX(40 + backBtn.width / 2);
-    this.add.text(W / 2, topY + 150, t('level_title', { n: this.level }), { fontFamily: FONT, fontSize: `${TYPE.title + 20}px`, fontStyle: '800', color: C.text }).setOrigin(0.5);
+    // Шапка: «назад» значком, номер уровня на плашке, собранный урожай.
+    addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62);
+    // Плашка растёт под подпись (длинные языки), но не шире места между кнопкой и счётчиком.
+    const title = this.add.text(W / 2, topY - 5, t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(1);
+    const room = W - 2 * 300;
+    if (title.width > room - 60) title.setScale((room - 60) / title.width);
+    addPlaque(this, W / 2, topY, Math.min(room, Math.max(400, title.displayWidth + 80)), 104);
+    addCounter(this, W - 40 - 250, topY, 'harvest', 0, 250, 96);
 
-    const g = this.add.graphics();
-    drawTractor(g, W / 2, H / 2 - 60, 220);
-    this.add.text(W / 2, H / 2 + 160, t('level_soon'), { fontFamily: FONT, fontSize: `${TYPE.body + 6}px`, fontStyle: '800', color: C.text }).setOrigin(0.5);
+    // Поле, дорога, навес и двор — одним масштабом между шапкой и бустерами.
+    const L = levelLayout(topY + 80, rowY - 100, DEMO_FIELD.length, DEMO_YARD.cols, DEMO_YARD.rows);
+    addRoad(this, L);
+    addField(this, L, DEMO_FIELD);
+    this.roadTrains(L);
+    addShed(this, L, DEMO_SHED);
+    addYard(this, L);
+    for (const tr of DEMO_TRAINS) addTrain(this, L.yard.x, L.yard.y, L.yard.cell, tr);
+    // Пока механики нет — подсказка, что поезда появятся (исчезает сама).
+    addToast(this, W / 2, L.shed.y + L.shed.h * 0.6, t('level_soon'), 2600);
 
-    if (import.meta.env.DEV) addButton(this, W / 2, rowY - 40, 'DEV: win', () => this.devWin(), { kind: 'orange', w: 400 });
+    // Бустеры: круглые деревянные кнопки с запасом на кружке («+» — купить, этап 2.3).
+    const boosters = SaveService.load().boosters;
+    const booster = (x: number, icon: IconName, n: number) => {
+      addRoundButton(this, x, rowY + 5, icon, () => addToast(this, W / 2, rowY - 150, t('soon')), 74);
+      addBadge(this, x + 54, rowY - 45, n > 0 ? String(n) : '+');
+    };
+    booster(W / 2 - 110, 'tow', boosters.tow);
+    booster(W / 2 + 110, 'shed_plus', boosters.shed);
+
+    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY + 5, 'DEV: win', () => this.devWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption });
 
     // «Назад» на Android и Escape — на ферму.
     const back = () => this.toFarm();
@@ -46,6 +72,24 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', back);
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
     track('level_start', { level: this.level });
+  }
+
+  /** Фон: картинка ui/bg_level на весь экран, иначе солнечная поляна кодом. */
+  private background(view: ViewRect) {
+    if (!hasArt(this, ART.bgLevel)) {
+      addGrass(this, view, { seed: 3 });
+      return;
+    }
+    const img = this.add.image(view.x + view.w / 2, view.y + view.h / 2, artKey(ART.bgLevel)).setDepth(-10);
+    img.setScale(Math.max(view.w / img.width, view.h / img.height));
+  }
+
+  /** Два поезда на дороге, как на кадре: оранжевый сверху едет вправо, зелёный снизу — влево. */
+  private roadTrains(L: LevelLayout) {
+    const c = L.yard.cell * 0.85;
+    const at = (cx: number, cy: number, tr: Omit<TrainView, 'x' | 'y'>) => addTrain(this, cx - c / 2, cy - c / 2, c, { ...tr, x: 0, y: 0 });
+    at(W / 2 + c * 0.9, L.road.y + L.road.width / 2, { crop: 'carrot', trailers: 2, dir: 'right', fill: [3, 2] });
+    at(W / 2 - c * 0.6, L.road.y + L.road.h - L.road.width / 2, { crop: 'cabbage', trailers: 1, dir: 'left', fill: [1] });
   }
 
   private toFarm() {

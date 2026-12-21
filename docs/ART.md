@@ -40,8 +40,8 @@ Reply only with the image.
 | 10 | trailers.png | 1536×1024 | sprites 3×2 | trains | trailer\_carrot, trailer\_cabbage, trailer\_wheat, trailer\_tomato, trailer\_eggplant, trailer\_blueberry | 200 |
 | 11 | piles.png | 1536×1024 | sprites 6×3 | trains | pile\_carrot\_1 … pile\_blueberry\_1 (ряд 1), то же \_2 (ряд 2), то же \_3 (ряд 3) | 160 |
 | 12 | yard.png | 1536×1024 | sprites 3×3 | yard | shed\_roof, shed\_post, fence, barrier, key, tarp, combine, turn\_arrow, entry\_arrow | 320 |
-| 13 | ui.png | 1536×1024 | sprites 4×4 | ui | btn\_green, btn\_orange, btn\_cream, btn\_round, btn\_close, panel\_wood, window\_cream, ribbon, plaque, bar\_empty, bar\_fill, star\_on, star\_off | 400 |
-| 14 | icons.png | 1024×1024 | sprites 4×4 | icons | coin, harvest, heart, star, chest, chest\_open, tow, shed\_plus, turn, moves, lock, gear, shop, garage, quests, back | 128 |
+| 13 | ui.png | 1536×1024 | sprites 4×4 | ui | btn\_green, btn\_orange, btn\_cream, btn\_round, btn\_round\_green, btn\_close, panel\_wood, window\_cream, ribbon, plaque, bar\_empty, bar\_fill, star\_on, star\_off | 400 |
+| 14 | icons.png | 1536×1024 | sprites 5×4 | icons | coin, harvest, heart, star, chest, chest\_open, tow, shed\_plus, turn, moves, lock, gear, shop, garage, quests, back, build, store, undo, check | 128 |
 | 15 | dog.png | 1536×1024 | sprites 3×2 | dog | wave, point, happy, sad, think, sleep | 360 |
 | 16 | farm\_start.png | 1536×1024 | sprites 3×2 | buildings | house\_1, barn\_1, coop\_1, mill\_1, tree\_apple, flowerbed | 384 |
 | 17 | farm\_land.png | 1536×1024 | sprites 3×2 | map | forest\_plot, sign\_wood, bush, rock, fence\_h, fence\_v | 400 |
@@ -129,13 +129,13 @@ Same style as the chosen key art. Sprite sheet, transparent background, 3×3 gri
 **13 · ui.png** (альбом 3:2)
 
 ```text
-Same style as the chosen key art. Sprite sheet, transparent background, 4 columns, 13 separate mobile-game UI elements, no text on any of them: 1) wide glossy green rounded button (about 3:1); 2) the same button in orange; 3) the same button in cream; 4) round wooden icon button with an empty center; 5) small round red close button with a white cross; 6) square wooden panel with a thick carved frame and a plain flat center (for 9-slice); 7) square cream paper window with a soft brown border and a plain flat center (for 9-slice); 8) an empty red ribbon banner for a window title; 9) an empty horizontal wooden plaque for counters (about 3:1); 10) an empty progress bar track (long, rounded, dark); 11) a progress bar fill (long, rounded, glossy green); 12) a shiny gold star; 13) the same star, empty and grey.
+Same style as the chosen key art. Sprite sheet, transparent background, 4 columns, 14 separate mobile-game UI elements, no text on any of them: 1) wide glossy green rounded button (about 3:1); 2) the same button in orange; 3) the same button in cream; 4) round wooden icon button with an empty center; 5) the same round button, glossy green with a wooden rim and an empty center; 6) small round red close button with a white cross; 7) square wooden panel with a thick carved frame and a plain flat center (for 9-slice); 8) square cream paper window with a soft brown border and a plain flat center (for 9-slice); 9) an empty red ribbon banner for a window title; 10) an empty horizontal wooden plaque for counters (about 3:1); 11) an empty progress bar track (long, rounded, dark); 12) a progress bar fill (long, rounded, glossy green); 13) a shiny gold star; 14) the same star, empty and grey.
 ```
 
-**14 · icons.png** (квадрат)
+**14 · icons.png** (альбом 3:2)
 
 ```text
-Same style as the chosen key art. Sprite sheet, transparent background, 4×4 grid of 16 game icons, each a bold simple object readable at 48 px: 1) gold coin; 2) bundle of wheat; 3) pink heart; 4) gold star; 5) closed wooden treasure chest; 6) open chest with a glow; 7) tow hook with a chain; 8) small wooden roof with a green plus sign; 9) curved rotating arrow; 10) steering wheel; 11) padlock; 12) gear; 13) wicker shopping basket; 14) small red tractor, front view; 15) paper scroll with a ribbon; 16) arrow pointing left.
+Same style as the chosen key art. Sprite sheet, transparent background, 5×4 grid of 20 game icons, each a bold simple object readable at 48 px: 1) gold coin; 2) bundle of wheat; 3) pink heart; 4) gold star; 5) closed wooden treasure chest; 6) open chest with a glow; 7) tow hook with a chain; 8) small wooden roof with a green plus sign; 9) curved rotating arrow; 10) steering wheel; 11) padlock; 12) gear; 13) wicker shopping basket; 14) small red tractor, front view; 15) paper scroll with a ribbon; 16) arrow pointing left; 17) wooden hammer; 18) small closed wooden storage crate; 19) curved arrow turning back to the left (undo); 20) bold white check mark.
 ```
 
 **15 · dog.png** (альбом 3:2)

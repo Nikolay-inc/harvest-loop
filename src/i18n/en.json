@@ -1,6 +1,5 @@
 {
   "account": "Account",
-  "account_short": "Account",
   "app_subtitle": "Farm Puzzle",
   "app_title": "Harvest Loop",
   "auth_again": "Repeat password",
@@ -55,9 +54,9 @@
   "loading": "Loading…",
   "login": "Log in",
   "ok": "Got it",
-  "play_level": "Play · Lv. {n}",
   "pw_hide": "Hide",
   "pw_show": "Show",
+  "soon": "Coming soon",
   "sync_offline": "Offline — we'll save when you're back online",
   "sync_synced": "Progress saved to the cloud",
   "sync_syncing": "Saving to the cloud…",

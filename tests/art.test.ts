@@ -60,7 +60,19 @@ describe('art-src/manifest.json = docs/ART.md', () => {
   });
 
   it('все имена из кода — в таблице', () => {
-    const used = [...UI_PARTS.map(ART.ui), ...ICONS.map(ART.icon), ...CROPS.map(ART.crop), ART.bgLevel, ART.tex('grass'), ART.tex('road'), ART.tex('gravel')];
+    const used = [
+      ...UI_PARTS.map(ART.ui),
+      ...ICONS.map(ART.icon),
+      ...CROPS.flatMap((c) => [ART.crop(c), ART.tractor(c), ART.trailer(c)]),
+      ...[false, true].flatMap((d) => [ART.bed(d, false), ART.bed(d, true)]),
+      ART.bgLevel,
+      ART.tex('grass'),
+      ART.tex('road'),
+      ART.tex('gravel'),
+      ...(['house_1', 'barn_1', 'coop_1', 'mill_1', 'tree_apple', 'flowerbed'] as const).map(ART.building),
+      ...(['forest_plot', 'sign_wood', 'bush', 'rock', 'fence_h', 'fence_v'] as const).map(ART.map),
+      ...(['wave', 'point', 'happy', 'sad', 'think', 'sleep'] as const).map(ART.dog),
+    ];
     for (const n of used) expect(EXPECTED_ART).toContain(n);
   });
 });

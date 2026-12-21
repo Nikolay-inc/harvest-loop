@@ -11,7 +11,7 @@ import { FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { keepFitted, type ViewRect } from '../ui/viewport';
 import { APP_BACK } from '../lifecycle';
-import { addButton, addCloseButton, addCounter, addIcon, addPanel, addPlaque, addProgressBar, addRibbon, addRoundButton, addStar, labelStyle } from '../ui/kit';
+import { addBadge, addButton, addCloseButton, addCounter, addIcon, addPanel, addPlaque, addProgressBar, addRibbon, addRoundButton, addStar, labelStyle } from '../ui/kit';
 
 const COLS = 4;
 const PAD = 40;
@@ -167,7 +167,9 @@ export class ArtPreviewScene extends Phaser.Scene {
     add(addButton(this, PAD + 230, y + 60, 'Orange', () => undefined, { kind: 'orange', w: 460 }));
     add(addButton(this, W - PAD - 230, y + 60, 'Cream', () => undefined, { kind: 'cream', w: 460 }));
     y += 160;
-    (['back', 'shop', 'garage', 'quests', 'gear'] as const).forEach((n, i) => add(addRoundButton(this, PAD + 75 + i * 165, y + 70, n, () => undefined, 64)));
+    (['back', 'shop', 'garage', 'build'] as const).forEach((n, i) => add(addRoundButton(this, PAD + 75 + i * 165, y + 70, n, () => undefined, 64)));
+    add(addRoundButton(this, PAD + 75 + 4 * 165, y + 70, 'check', () => undefined, 64, 'green'));
+    add(addBadge(this, PAD + 75 + 165 + 48, y + 30, '3', 26));
     add(addCloseButton(this, W - PAD - 50, y + 70, () => undefined));
     y += 170;
     add(addPanel(this, PAD + 225, y + 200, 450, 400, 'wood'));
@@ -188,7 +190,7 @@ export class ArtPreviewScene extends Phaser.Scene {
       add(addIcon(this, cx, cy, n, 84));
       add(this.add.text(cx, cy + 56, n, { fontFamily: FONT, fontSize: `${TYPE.caption - 12}px`, fontStyle: '700', color: '#cfe3b8' }).setOrigin(0.5, 0));
     });
-    return y + 300;
+    return y + Math.ceil(ICONS.length / 8) * 150 + 20;
   }
 
   /** Файлы в public/art/, которых нет в таблице: опечатка или старьё. */
