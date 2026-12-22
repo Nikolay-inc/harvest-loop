@@ -1,4 +1,4 @@
-// Задания дня (этап 6.3): 3 из пула 20, обновление в полночь по местному времени. Награда за каждое — монеты, за
+// Задания дня (этап 6.3): 3 из пула 21, обновление в полночь по местному времени. Награда за каждое — монеты, за
 // третье ещё и бустер, за все три — сундук. Прогресс — `questEvent` внутри SaveService.update там, где что-то
 // произошло (победа на уровне, сбор на ферме, покупка). Чистые функции — тест tests/progress.test.ts.
 
@@ -9,7 +9,7 @@ import { typeOf, upgradePrice } from '../farm/farm';
 import type { SaveData } from '../state/save';
 
 /** Что считает задание. */
-export type QuestEvent = `crop_${Seed}` | 'harvest' | 'win' | 'perfect' | 'spare' | 'train' | 'booster' | 'tow' | 'shed' | 'upgrade' | 'farmcoins' | 'bed' | 'plant' | 'deco';
+export type QuestEvent = `crop_${Seed}` | 'harvest' | 'win' | 'perfect' | 'spare' | 'train' | 'booster' | 'tow' | 'shed' | 'upgrade' | 'farmcoins' | 'orders' | 'bed' | 'plant' | 'deco';
 
 interface QuestDef {
   /** Событие, которое двигает задание. */
@@ -44,6 +44,7 @@ export const QUESTS: Record<string, QuestDef> = {
   shed: { on: 'shed', goal: () => 1, from: 5, group: 'booster' },
   upgrade: { on: 'upgrade', goal: () => 1, from: 4, group: 'farm', can: (d) => d.buildings.some((b) => canUpgrade(typeOf(b)) && (upgradePrice(b) ?? Infinity) <= d.harvest + 150) },
   farmcoins: { on: 'farmcoins', goal: (L) => (L < 11 ? 40 : L < 31 ? 90 : 200), from: 2, group: 'coins', can: (d) => d.buildings.some((b) => b.type === 'coop') },
+  orders: { on: 'orders', goal: () => 2, from: 7, group: 'coins' },
   bed: { on: 'bed', goal: () => 6, from: 2, group: 'bed' },
   plant: { on: 'plant', goal: () => 6, from: 2, group: 'bed' },
   deco: { on: 'deco', goal: () => 1, from: 2, group: 'farm', can: (d) => districtOpen(d.plots, 0) && d.coins >= 30 },

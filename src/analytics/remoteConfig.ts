@@ -4,7 +4,8 @@
 // тест tests/remote.test.ts. Проверить в разработке: ?rc=price_booster_tow:10,market_every:1
 
 import { BOOSTER_PRICE, CONTINUE } from '../data/boosters';
-import { ITEMS, SEEDS, type ItemDef } from '../data/buildings';
+import { ITEMS, SEEDS, type ItemDef, type ItemType } from '../data/buildings';
+import { PENS, PRICE, RECIPES, type Good } from '../data/goods';
 import { CHEST } from '../data/chests';
 import { setMovesExtra } from '../data/levels';
 import { MARKET } from '../data/market';
@@ -88,7 +89,10 @@ export function parseRemote(raw: Record<string, unknown>): RemoteValues {
 }
 
 const baseItems = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, { ...(v as ItemDef) }])) as Record<string, ItemDef>;
-const baseSeeds = Object.fromEntries(Object.entries(SEEDS).map(([k, v]) => [k, { ...v }])) as Record<string, { time: number; coins: number }>;
+const baseSeeds = Object.fromEntries(Object.entries(SEEDS).map(([k, v]) => [k, { ...v }])) as Record<string, { time: number }>;
+const basePrice = { ...PRICE };
+const basePens = Object.fromEntries(Object.entries(PENS).map(([k, p]) => [k, { ...p! }]));
+const baseRecipes = Object.fromEntries(Object.entries(RECIPES).map(([k, r]) => [k, { ...r! }]));
 const basePlots = PLOT_PRICES.map((r) => [...r]);
 const coins = (n: number, k: number) => Math.max(1, Math.round(n * k));
 
@@ -101,12 +105,13 @@ export function applyRemote(v: RemoteValues) {
     const deco = ['deco', 'path', 'fence', 'bed'].includes(b.kind);
     if (b.price) item.price = coins(b.price, deco ? v.price_decor_mult : v.price_buildings_mult);
     if (b.period) item.period = Math.round(b.period * v.farm_time_mult);
-    if (b.coins) item.coins = coins(b.coins, v.farm_coins_mult);
   }
-  for (const [k, seed] of Object.entries(SEEDS) as [string, { time: number; coins: number }][]) {
+  for (const [k, seed] of Object.entries(SEEDS) as [string, { time: number }][]) {
     seed.time = Math.round(baseSeeds[k].time * v.farm_time_mult);
-    seed.coins = coins(baseSeeds[k].coins, v.farm_coins_mult);
   }
+  for (const [g, p] of Object.entries(basePrice)) PRICE[g as Good] = coins(p, v.farm_coins_mult);
+  for (const [k, p] of Object.entries(basePens)) PENS[k as ItemType]!.time = Math.round(p.time * v.farm_time_mult);
+  for (const [k, r] of Object.entries(baseRecipes)) RECIPES[k as Good]!.time = Math.round(r.time * v.farm_time_mult);
   basePlots.forEach((row, d) => row.forEach((p, i) => (PLOT_PRICES[d][i] = coins(p, v.price_plots_mult))));
   Object.assign(BOOSTER_PRICE, { tow: v.price_booster_tow, shed: v.price_booster_shed, turn: v.price_booster_turn });
   CONTINUE.price = v.price_continue;

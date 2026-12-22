@@ -4,12 +4,15 @@
 
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { def, isSeed, SEEDS } from '../data/buildings';
-import { cycles, joinMask, ready, sizeOf, typeOf } from '../farm/farm';
+import { def, isSeed, SEEDS, type ItemType } from '../data/buildings';
+import { barnBlocks, canFeed, doneJobs, have, jobsOf, penOf } from '../farm/chain';
+import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
+import { ordersReady } from '../farm/orders';
 import { BRIDGE_X, DISTRICT_ROWS, DISTRICT_STEP, DISTRICTS, districtOpen, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotCell, PLOT_CELLS, PLOT_COUNT, ROADS, type District } from '../farm/map';
 import type { Building, SaveData } from '../state/save';
 import { ART, artKey, hasArt, TRUCK_ART, type IconName, type Animal } from './art';
 import { drawForestTree, houseChimney } from './farmArt';
+import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
 import { CELL, itemLook, tileKey } from './itemArt';
 import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
@@ -405,6 +408,8 @@ export class FarmWorld {
         s = this.build(b, mask, sig);
         this.sprites.set(b.id, s);
       }
+      // Животные едят, только пока накормлены.
+      s.root.setData('busy', jobsOf(b).some((j) => j.end > now));
       if (b.id !== held) this.place(b.id, b, b.x, b.y);
       if (s.crop && isSeed(b.crop)) {
         // Росток растёт: от трети до полного размера.
@@ -456,8 +461,8 @@ export class FarmWorld {
       root.add(g);
     }
     if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
-    if (t === 'coop') this.herd(root, b, 'hen', b.lv > 1 ? 3 : 2);
-    if (t === 'dairy') this.herd(root, b, 'cow', b.lv > 1 ? 2 : 1);
+    const beast = HERDS[t];
+    if (beast) this.herd(root, b, beast, t === 'coop' && b.lv > 1 ? 3 : b.lv > 1 || t === 'coop' ? 2 : 1);
     if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
     if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return { root, sig, cropScale: 1 };
@@ -487,37 +492,55 @@ export class FarmWorld {
     return { root, sig, crop, cropScale: k };
   }
 
-  /** Пузыри над готовым: монета, бустер; над созревшей грядкой — монета поменьше. Полный запас — пузырь больше. */
+  /**
+   * Что показать в пузыре над предметом: готовый товар или бустер; амбар полон — полный амбар; голодным животным есть
+   * корм — сам корм; на доске есть выполнимый заказ — галочка.
+   */
+  private bubbleOf(d: SaveData, b: Building, now: number): { good?: GoodPic; icon?: IconName; feed?: boolean } | null {
+    if (b.type === 'orders') return ordersReady(d) ? { icon: 'check' } : null;
+    if (ready(b, now)) {
+      const booster = def(typeOf(b)).booster;
+      if (booster) return { icon: BOOSTER_ICON[booster] };
+      if (barnBlocks(d, b, now)) return { good: 'barn_full' };
+      return { good: b.type === 'bed' ? (isSeed(b.crop) ? b.crop : 'wheat') : doneJobs(b, now)[0].g };
+    }
+    const feed = canFeed(d, b) > 0 && penOf(b)!.feed.find((g) => have(d, g));
+    return feed ? { good: feed, feed: true } : null;
+  }
+
   private syncBubbles(d: SaveData, now: number) {
-    const want = new Map(d.buildings.filter((b) => ready(b, now)).map((b) => [b.id, b]));
+    const want = new Map<string, { b: Building; what: NonNullable<ReturnType<FarmWorld['bubbleOf']>> }>();
+    for (const b of d.buildings) {
+      const what = this.bubbleOf(d, b, now);
+      if (what) want.set(b.id, { b, what });
+    }
+    const sig = (w: { good?: string; icon?: string; feed?: boolean }) => `${w.good ?? w.icon}:${w.feed ? 1 : 0}`;
     for (const [id, c] of this.bubbles) {
-      if (want.has(id)) continue;
+      const w = want.get(id);
+      if (w && c.getData('sig') === sig(w.what)) continue;
       this.scene.tweens.killTweensOf(c.list);
       c.destroy();
       this.bubbles.delete(id);
     }
-    for (const [id, b] of want) {
-      const it = def(typeOf(b));
+    for (const [id, { b, what }] of want) {
       const small = b.type === 'bed';
+      const n = sizeOf(b);
       let c = this.bubbles.get(id);
       if (!c) {
-        const icon: IconName = it.booster ? BOOSTER_ICON[it.booster] : 'coin';
-        c = this.put(this.scene.add.container(0, 0), Z.top - 10);
-        const r = small ? 34 : 54;
+        c = this.put(this.scene.add.container(0, 0), Z.top - 10).setData('sig', sig(what)).setVisible(!this.quiet);
+        // Просьба покормить — меньше и зеленее готового.
+        const r = small ? 34 : what.feed || n === 1 ? 42 : 54;
         const g = this.scene.add.graphics();
         g.fillStyle(0x000000, 0.18).fillCircle(0, 6, r + 3);
-        g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
-        g.fillStyle(0xfff6e4, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
-        const body = this.scene.add.container(0, 0, [g, addIcon(this.scene, 0, 0, icon, r * 1.45)]);
+        g.fillStyle(what.feed ? 0x3d7a2a : OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
+        g.fillStyle(what.feed ? 0xe4f6cf : what.icon === 'check' ? 0x6fd13a : 0xfff6e4, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
+        const pic = what.icon ? addIcon(this.scene, 0, 0, what.icon, r * 1.45) : addGood(this.scene, 0, 0, what.good!, r * 1.4);
+        const body = this.scene.add.container(0, 0, [g, pic]);
         c.add(body);
         if (motionOn()) this.scene.tweens.add({ targets: body, y: -10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: (b.x * 90 + b.y * 50) % 600 });
         this.bubbles.set(id, c);
       }
-      const n = sizeOf(b);
-      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.12 : n * CELL * 1.02));
-      // Пузырь растёт с запасом: один цикл — 0,85, полный — 1,1.
-      const full = it.kind === 'prod' ? cycles(b, now) / 4 : 1;
-      c.setScale(small ? 1 : 0.8 + 0.3 * full);
+      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.12 : n === 1 ? CELL * 1.3 : n * CELL * 1.02));
     }
   }
   bubblePoint(id: string) {
@@ -657,7 +680,7 @@ export class FarmWorld {
     root.once('destroy', () => ev.remove());
   }
 
-  /** Животные гуляют у своей постройки: перебежка, едят, снова перебежка. */
+  /** Животные гуляют у своей постройки в пределах клетки: перебежка, накормленные — едят, снова перебежка. */
   private herd(root: Phaser.GameObjects.Container, b: Building, animal: Animal, count: number) {
     const { scene: s } = this;
     const art = hasArt(s, ART.animal(animal, false));
@@ -685,10 +708,12 @@ export class FarmWorld {
           targets: beast,
           tweens: [
             { x, y, duration: ms },
+            ...(root.getData('busy') ? [
             // Ест: голова и тело кивают к земле — у свиньи и курицы поза на картинке почти не отличается.
             { angle: nod, scaleX: scale * 1.03, duration: animal === 'hen' ? 130 : 380, ease: 'Sine.InOut', yoyo: true, repeat: 2 + Math.floor(rand() * 3), delay: 300 + rand() * 900, onStart: () => beast.setTexture(eat) },
+            ] : []),
           ],
-          onComplete: () => beast.active && s.time.delayedCall(200 + rand() * 1200, () => beast.active && walk()),
+          onComplete: () => beast.active && s.time.delayedCall(root.getData('busy') ? 200 + rand() * 1200 : 1500 + rand() * 2500, () => beast.active && walk()),
         });
       };
       s.time.delayedCall(rand() * 1500, () => beast.active && walk());
@@ -745,6 +770,8 @@ export class FarmWorld {
   }
 }
 
+/** Кто живёт в загоне. */
+const HERDS: Partial<Record<ItemType, Animal>> = { coop: 'hen', cowshed: 'cow', sheepfold: 'sheep', pigsty: 'pig' };
 /** Ширина животного в клетках. */
 const HERD: Record<Animal, number> = { hen: 0.36, cow: 0.86, sheep: 0.66, pig: 0.66 };
 

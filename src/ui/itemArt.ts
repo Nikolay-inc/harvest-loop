@@ -147,6 +147,50 @@ const DRAW: Partial<Record<ItemType, (p: Pen) => void>> = {
     p.door(0, -0.09, 0.17, 0.26, 0x3a7f56).window(-0.25, -0.2).window(0.25, -0.2);
     for (const [i, x] of [-0.4, -0.33, 0.33, 0.4].entries()) p.bush(x, -0.09, 0.06).flower(x, -0.13, 0.03, i % 2 ? 0xffffff : 0xff8fb1);
   },
+  stall: (p) => {
+    p.shadow(0.9, 0.18);
+    for (const x of [-0.36, 0.36]) p.rod(x, -0.06, x, -0.58, WOOD, 0.04);
+    p.box(0, -0.05, 0.8, 0.22, 0xc98a4a).flat(0, -0.21, 0.78, 0.03, 0xe5b070);
+    for (const [i, k] of [0xff8a1f, 0x45b844, 0xe8423f, 0xf0bf25].entries()) for (const dx of [-0.045, 0.045]) p.oval(-0.27 + i * 0.18 + dx, -0.29, 0.075, 0.07, k);
+    awning(p, 0, -0.52, 0.92, 0.18, 0xe8423f);
+  },
+  orders: (p) => {
+    p.shadow(0.9, 0.16);
+    for (const x of [-0.34, 0.34]) p.rod(x, -0.05, x, -0.8, WOOD, 0.07);
+    p.box(0, -0.26, 0.86, 0.5, 0xc98a4a).poly([[-0.52, -0.76], [0.52, -0.76], [0.4, -0.94], [-0.4, -0.94]], 0x8f5a2e);
+    for (const x of [-0.25, 0, 0.25]) p.box(x, -0.36, 0.18, 0.28, 0xfff6e4).line(x - 0.05, -0.52, x + 0.05, -0.52).line(x - 0.05, -0.45, x + 0.05, -0.45);
+  },
+  cowshed: (p) => {
+    hut(p, { wall: 0xc98a4a, roof: 0x7fae4a, dark: 0x5c8433, trim: 0x8d5a32 });
+    p.door(0, -0.08, 0.3, 0.3, 0x6d4526);
+    p.box(0.33, -0.04, 0.2, 0.13, 0xf0c94a).oval(-0.31, -0.06, 0.2, 0.13, 0xfffaf0).spot(-0.34, -0.07, 0.07, 0.06, 0x3a3029).spot(-0.26, -0.05, 0.05, 0.04, 0x3a3029);
+  },
+  sheepfold: (p) => {
+    hut(p, { wall: 0xe0bd86, roof: 0x9a7b4f, dark: 0x745a37, w: 0.66, h: 0.34 });
+    p.door(0, -0.08, 0.24, 0.24, 0x6d4526);
+    for (const x of [-0.42, -0.26, 0.26, 0.42]) p.rod(x, -0.02, x, -0.2, WOOD, 0.03);
+    p.rod(-0.44, -0.14, -0.22, -0.14, WOOD, 0.025).rod(0.22, -0.14, 0.44, -0.14, WOOD, 0.025);
+    p.oval(-0.33, -0.05, 0.18, 0.13, 0xfffaf0).oval(-0.42, -0.08, 0.07, 0.07, 0x3a3029);
+  },
+  pigsty: (p) => {
+    hut(p, { wall: 0xf2dcc0, roof: 0xe58aa0, dark: 0xbf6479, w: 0.72, h: 0.36 });
+    p.door(-0.08, -0.08, 0.22, 0.24, 0x8d5a32).spot(0.3, -0.03, 0.34, 0.09, 0x7a5638);
+    p.oval(0.32, -0.08, 0.2, 0.14, 0xf5a6b8).oval(0.42, -0.09, 0.07, 0.07, 0xf08aa2);
+  },
+  weaving: (p) => {
+    hut(p, { wall: 0xfff1dc, roof: 0x8a6fd0, dark: 0x6650a6, chimney: true, trim: 0xb79be8 });
+    p.door(-0.2, -0.08, 0.18, 0.26, 0x7a4f9a).window(0.18, -0.19, 0.18, 0.14);
+    p.oval(0.35, -0.05, 0.14, 0.14, 0xe8423f).oval(0.45, -0.04, 0.11, 0.11, 0x3b78e0).oval(0.4, -0.13, 0.11, 0.11, 0xf0bf25);
+    badge(p, 0, -0.62, 0xe8534a, 0.16);
+  },
+  apiary: (p) => {
+    p.shadow(0.96, 0.2);
+    for (const [x, y, k] of [[-0.26, -0.3, 0xffd23f], [0.24, -0.34, 0x8fd0e8], [0, -0.05, 0xf5a623]] as const) {
+      p.box(x, y, 0.3, 0.26, k).flat(x, y - 0.08, 0.27, 0.02, OUTLINE).flat(x, y - 0.03, 0.1, 0.025, OUTLINE);
+      p.poly([[x - 0.2, y - 0.26], [x + 0.2, y - 0.26], [x + 0.12, y - 0.36], [x - 0.12, y - 0.36]], 0xb9793f);
+    }
+    for (const x of [-0.42, -0.3, 0.32, 0.43]) p.flower(x, -0.06, 0.04, x > 0 ? 0xffffff : 0xff8fb1);
+  },
   mill: (p) => {
     p.shadow(0.7, 0.18).poly([[-0.26, -0.06], [0.26, -0.06], [0.18, -0.62], [-0.18, -0.62]], 0xe6d6b8);
     p.poly([[-0.22, -0.6], [0.22, -0.6], [0, -0.88]], 0xd9533f).door(0, -0.07, 0.16, 0.24, 0xb5622b).window(0, -0.4, 0.09, 0.1);
@@ -418,7 +462,7 @@ function garland(p: Pen, frame: number, flower: number) {
 // ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Ширина картинки в долях стороны предмета и точка опоры снизу. */
-const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall'] as const).map((t) => [t, [1.16, 0.93]])) };
+const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93], ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary'] as const).map((t) => [t, [1.16, 0.93]])) };
 
 export interface ItemLook {
   key: string;

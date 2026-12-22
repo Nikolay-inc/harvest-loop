@@ -32,6 +32,10 @@ Source: `en.json` (main) and `ru.json` (second reference — use both to underst
 | district, Village, Town | parts of the map |
 | level | puzzle level; "Farmer {n}" = player rank |
 | chest | reward chest |
+| barn | storage for goods, 50 places; NOT the shed for trains |
+| stand (item_stall) | roadside farm stand where goods are sold; differs from Market |
+| orders | notice board with customers' orders, a truck picks them up |
+| feed | what animals eat; "feed" them with one tap |
 | garage | (1) window with tractor models, (2) building |
 | Market | event with a conveyor belt; dock = loading bay; truck = tractor that takes crates of its color; crate = box of crops |
 | Fair (tractor_fair) | adjective: "from the fair", not "honest" |

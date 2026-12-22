@@ -81,8 +81,8 @@ describe('главная дорога', () => {
 });
 
 describe('каталог', () => {
-  it('всё, кроме дома и амбара, есть в магазине; на этап 15–20 предметов декора и дорожек', () => {
-    expect([...SHOP_BUILD, ...SHOP_DECO, 'house', 'barn'].sort()).toEqual(ITEM_TYPES.filter((t) => !def(t).event).sort());
+  it('всё, кроме стартовых построек, есть в магазине; на этап 15–20 предметов декора и дорожек', () => {
+    expect([...SHOP_BUILD, ...SHOP_DECO, 'house', 'barn', 'stall', 'orders'].sort()).toEqual(ITEM_TYPES.filter((t) => !def(t).event).sort());
     const deco = (era: number) => SHOP_DECO.filter((t) => def(t).era === era).length;
     expect(deco(1)).toBeGreaterThanOrEqual(15);
     expect(deco(2)).toBeGreaterThanOrEqual(12);
@@ -95,9 +95,9 @@ describe('покупки и расстановка', () => {
     const d = rich();
     const at = F.findSpot(d, 'mill', 3, 6)!;
     const b = F.buy(d, 'mill', at.x, at.y, 1000)!;
-    expect(d.harvest).toBe(9999 - 220);
+    expect(d.harvest).toBe(9999 - def('mill').price);
     expect(d.coins).toBe(9999);
-    expect(d.farmerXp).toBe(22);
+    expect(d.farmerXp).toBe(def('mill').price / 10);
     expect(F.fits(d, 'rock', at.x + 1, at.y + 1)).toBe(false);
     expect(F.fits(d, 'mill', at.x, at.y, b.id)).toBe(true);
     F.buy(d, 'lamp', ...(Object.values(F.findSpot(d, 'lamp', 3, 6)!) as [number, number]), 0);
@@ -119,8 +119,8 @@ describe('покупки и расстановка', () => {
     b.lv = 2;
     expect(F.move(d, b.id, 1, 6)).toBe(false); // там дом
     expect(F.move(d, 's1', 0, 0)).toBe(false); // закрытый участок
-    expect(F.store(d, b.id)).toBe(true);
-    expect(F.store(d, 's1')).toBe(false); // дом
+    expect(F.store(d, b.id, 0)).toBe(true);
+    expect(F.store(d, 's1', 0)).toBe(false); // дом
     expect(d.inventory).toEqual([{ type: 'coop', lv: 2 }]);
     expect(F.unstore(d, 0, x, y, 5)).toMatchObject({ type: 'coop', lv: 2, t0: 5 });
     expect(F.flip(d, 's3')).toBe(true);
@@ -167,38 +167,20 @@ describe('участки и районы', () => {
 });
 
 describe('производство', () => {
-  const coop = (t0: number, lv = 1) => ({ id: 'c', type: 'coop', x: 0, y: 0, lv, t0 });
-  it('копит до 4 циклов, остаток неполного цикла не теряется', () => {
-    const d = rich({ buildings: [coop(0)], coins: 0 });
-    expect(F.collect(d, 'c', 9 * 60_000)).toBeNull();
-    expect(F.collect(d, 'c', 25 * 60_000)).toEqual({ coins: 24, xp: 0 });
-    expect(d.buildings[0].t0).toBe(20 * 60_000);
-    expect(F.collect(d, 'c', 20 * H)!.coins).toBe(48);
-    expect(d.buildings[0].t0).toBe(20 * H);
-    expect(d.coins).toBe(72);
-  });
-  it('доход растёт с уровнем, мастерская быстрее в 1,5 раза и копит один бустер', () => {
-    expect(F.coinsPerCycle(coop(0, 3))).toBe(36);
+  it('мастерская быстрее в 1,5 раза за уровень и копит один бустер', () => {
     const g = { id: 'g', type: 'garage', x: 0, y: 0, lv: 2, t0: 0 };
     expect(F.period(g)).toBe(2 * H);
     const d = rich({ buildings: [g] });
     const before = d.boosters.tow;
     expect(F.collect(d, 'g', 50 * H)).toMatchObject({ booster: 'tow' });
     expect(d.boosters.tow).toBe(before + 1);
+    expect(F.waitLeft(d.buildings[0], 50 * H)).toBe(2 * H);
   });
-  it('первый курятник готов через 30 секунд, второй — как все', () => {
-    const d = rich();
-    const put = () => {
-      const s = F.findSpot(d, 'coop', 3, 6)!;
-      return F.buy(d, 'coop', s.x, s.y, 10 * H)!;
-    };
-    d.plots[3] = d.plots[4] = true;
-    expect(F.waitLeft(put(), 10 * H)).toBe(30_000);
-    expect(F.waitLeft(put(), 10 * H)).toBe(600_000);
-  });
-  it('грядка: посадить, дождаться, собрать монеты и опыт', () => {
+  it('грядка: посадить, дождаться, собрать в амбар — без монет, с опытом', () => {
     const d = rich({ coins: 0, level: 1 });
-    expect(F.collect(d, 's6', 1000 * H)).toMatchObject({ coins: 3, crop: 'carrot' });
+    expect(F.collect(d, 's6', 1000 * H)).toMatchObject({ goods: { carrot: 2 }, crop: 'carrot' });
+    expect(d.coins).toBe(0);
+    expect(d.barn.carrot).toBe(2);
     expect(F.emptyBeds(d)).toHaveLength(1);
     expect(F.plant(d, 's6', 'blueberry', 0)).toBe(false); // ещё не открыта
     expect(F.plant(d, 's6', 'cabbage', 0)).toBe(true);

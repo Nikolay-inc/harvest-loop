@@ -5,10 +5,11 @@
 
 import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
+import { GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
-import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings, toRoad } from '../farm/start';
+import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings, toRoad, withTrade } from '../farm/start';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -27,6 +28,21 @@ export interface Building {
   crop?: Seed;
   /** Повёрнут (зеркально). */
   flip?: boolean;
+  /** Что делается: товар, сколько, когда готово (src/farm/chain.ts). */
+  jobs?: Job[];
+}
+export interface Job {
+  g: Good;
+  n: number;
+  end: number;
+}
+
+/** Заказ на доске (src/farm/orders.ts); want пуст — место ждёт нового до at. */
+export interface Order {
+  at: number;
+  want: [Good, number][];
+  coins: number;
+  xp: number;
 }
 
 /** Постройка на складе (этап 5.1). */
@@ -106,6 +122,9 @@ export interface SaveData {
   /** Открытые участки карты по номеру (этап 5.1). */
   plots: boolean[];
   inventory: InventoryItem[];
+  /** Амбар: сколько каких товаров. */
+  barn: Partial<Record<Good, number>>;
+  orders: { list: Order[]; done: number };
   /** Сколько порогов уюта уже выдали награду (этап 5.2). */
   cozyClaimed: number;
   farmerXp: number;
@@ -142,6 +161,8 @@ export const emptySave = (now = new Date()): SaveData => ({
   buildings: startBuildings(),
   plots: startPlots(),
   inventory: [],
+  barn: { ...START_GOODS },
+  orders: { list: [], done: 0 },
   cozyClaimed: 0,
   farmerXp: 0,
   farmerSeen: 1,
@@ -181,7 +202,16 @@ function normalizeBuilding(raw: unknown): Building | null {
   const id = str(raw.id);
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}) };
+  const jobs = Array.isArray(raw.jobs) ? raw.jobs.filter((j): j is Raw => isObj(j) && isGood(j.g) && count(j.n) > 0).map((j) => ({ g: j.g as Good, n: count(j.n), end: count(j.end) })) : [];
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}) };
+}
+
+function normalizeOrder(raw: unknown): Order {
+  const o: Order = { at: 0, want: [], coins: 0, xp: 0 };
+  if (!isObj(raw)) return o;
+  o.at = count(raw.at);
+  if (Array.isArray(raw.want)) for (const w of raw.want) if (Array.isArray(w) && isGood(w[0]) && count(w[1])) o.want.push([w[0], count(w[1])]);
+  return { ...o, coins: count(raw.coins), xp: count(raw.xp) };
 }
 
 function normalizeQuests(raw: unknown): Quests {
@@ -254,6 +284,12 @@ export function normalize(raw: Raw): SaveData {
       if (type) d.inventory.push({ type, lv: Math.min(3, Math.max(1, count((it as Raw).lv, 1))) });
     }
   }
+  d.barn = {};
+  if (isObj(raw.barn)) for (const g of GOODS) if (count(raw.barn[g])) d.barn[g] = count(raw.barn[g]);
+  if (isObj(raw.orders)) {
+    d.orders.done = count(raw.orders.done);
+    if (Array.isArray(raw.orders.list)) d.orders.list = raw.orders.list.slice(0, 5).map(normalizeOrder);
+  }
   d.cozyClaimed = count(raw.cozyClaimed);
   d.farmerXp = count(raw.farmerXp);
   d.farmerSeen = Math.max(1, count(raw.farmerSeen, 1));
@@ -291,6 +327,7 @@ export type Migration = (data: Raw) => Raw;
  * v4 — покупки и реклама (этап 9): `shop`.
  * v5 — ежедневное и «Рынок» (этап 10): `daily`, `market`.
  * v6 — главная дорога (задание 2): граница районов стала на ряд шире, старая ферма получает подъезд.
+ * v7 — цепочки производства: `barn`, `orders`, `jobs` у построек; лавка и доска заказов встают на свободное место.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -312,6 +349,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     const buildings = Array.isArray(d.buildings) ? d.buildings.map((b: unknown) => (isObj(b) && Number.isInteger(b.y) ? { ...b, y: (b.y as number) + Math.floor((b.y as number) / 13) } : b)) : d.buildings;
     return { ...d, ...toRoad(buildings, d.plots) };
   },
+  6: (d) => ({ ...withTrade(d), barn: { ...START_GOODS } }),
 };
 
 /**

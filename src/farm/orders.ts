@@ -1,0 +1,78 @@
+// Доска заказов (задание 2, пункт 2.5): 3–5 заказов на товары, которые игрок уже умеет получать. Награда — монеты
+// ×1,5–2 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
+
+import { SEEDS } from '../data/buildings';
+import { isCrop, ORDERS, PENS, PRICE, type Good } from '../data/goods';
+import type { Order, SaveData } from '../state/save';
+import { have, known, take } from './chain';
+import { districtOpen, type District } from './map';
+
+export const ordersOpen = (d: SaveData) => d.level >= ORDERS.from && d.buildings.some((b) => b.type === 'orders');
+export const orderSlots = (d: SaveData) => ORDERS.slots[([1, 2] as District[]).filter((k) => districtOpen(d.plots, k)).length];
+
+const PEN_GOODS = new Set(Object.values(PENS).map((p) => p!.out));
+export const orderValue = (want: Order['want']) => want.reduce((s, [g, n]) => s + PRICE[g] * n, 0);
+
+/** Новый заказ. Самый первый — из того, что уже лежит в амбаре: его можно выполнить сразу. */
+function makeOrder(d: SaveData, rand: () => number): Order {
+  const pool = known(d, (s) => SEEDS[s].level <= d.level);
+  const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  const want: Order['want'] = [];
+  const easy = pool.filter((g) => isCrop(g) && have(d, g) >= 2).sort((a, b) => have(d, b) - have(d, a))[0];
+  if (!d.orders.done && !d.orders.list.some((o) => o.want.length) && easy) want.push([easy, Math.min(3, have(d, easy))]);
+  else {
+    const kinds = Math.min(pool.length, 1 + (rand() < 0.6 ? 1 : 0) + (pool.length > 8 && rand() < 0.4 ? 1 : 0));
+    while (want.length < kinds) {
+      // Продукты — втрое чаще культур: ради них и цепочки.
+      const left = pool.filter((g) => !want.some(([k]) => k === g)).flatMap((g) => (isCrop(g) ? [g] : [g, g, g]));
+      const g = left[Math.floor(rand() * left.length)];
+      want.push([g, isCrop(g) ? int(3, 6) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)]);
+    }
+  }
+  const value = orderValue(want);
+  const [lo, hi] = ORDERS.bonus;
+  return { at: 0, want, coins: Math.round(value * (lo + rand() * (hi - lo))), xp: Math.max(2, Math.round(value / 12)) };
+}
+
+/** Заполнить доску: новые места и заказы, чьё время пришло. true — что-то изменилось. */
+export function syncOrders(d: SaveData, now: number, rand: () => number = Math.random): boolean {
+  if (!ordersOpen(d)) return false;
+  let changed = false;
+  const list = d.orders.list;
+  for (let i = 0; i < orderSlots(d); i++) {
+    const o = list[i];
+    // Часы переводили: ждать дольше положенного нельзя.
+    if (o && !o.want.length && o.at > now + ORDERS.dropped) o.at = now + ORDERS.dropped;
+    if (o && (o.want.length || o.at > now)) continue;
+    list[i] = makeOrder(d, rand);
+    changed = true;
+  }
+  return changed;
+}
+/** Пора ли обновить доску — без изменений сохранения. */
+export const ordersDue = (d: SaveData, now: number) => ordersOpen(d) && Array.from({ length: orderSlots(d) }, (_, i) => d.orders.list[i]).some((o) => !o || (!o.want.length && (o.at <= now || o.at > now + ORDERS.dropped)));
+
+export const canFill = (d: SaveData, o: Order) => o.want.length > 0 && o.want.every(([g, n]) => have(d, g) >= n);
+export const ordersReady = (d: SaveData) => (ordersOpen(d) ? d.orders.list.slice(0, orderSlots(d)).filter((o) => canFill(d, o)).length : 0);
+
+const empty = (at: number): Order => ({ at, want: [], coins: 0, xp: 0 });
+
+/** Выполнить: товары уходят, награда приходит, новый заказ — через 5–10 минут. */
+export function fillOrder(d: SaveData, i: number, now: number, rand: () => number = Math.random): Order | null {
+  const o = d.orders.list[i];
+  if (!o || !canFill(d, o)) return null;
+  for (const [g, n] of o.want) take(d, g as Good, n);
+  d.coins += o.coins;
+  d.farmerXp += o.xp;
+  d.orders.done++;
+  const [lo, hi] = ORDERS.next;
+  d.orders.list[i] = empty(now + Math.round(lo + rand() * (hi - lo)));
+  return o;
+}
+
+/** Выбросить: новый — через 15 минут. */
+export function dropOrder(d: SaveData, i: number, now: number): boolean {
+  if (!d.orders.list[i]?.want.length) return false;
+  d.orders.list[i] = empty(now + ORDERS.dropped);
+  return true;
+}

@@ -12,8 +12,12 @@ import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/t
 import { levelData } from '../src/data/levels';
 import { PUMPKIN, WEED } from '../src/core/level';
 import { STAGES } from '../src/core/market';
+import { CROPS } from '../src/ui/art';
+import { GOODS, isCrop, PENS, PRICE, RECIPES, recipesOf, type Good } from '../src/data/goods';
+import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
-import { DISTRICT_RULES, districtOf, PLOT_COUNT, type District } from '../src/farm/map';
+import * as O from '../src/farm/orders';
+import { DISTRICT_STEP, DISTRICT_RULES, districtOf, PLOT_COUNT, type District } from '../src/farm/map';
 import { emptySave, type SaveData, type Stars } from '../src/state/save';
 
 const H = 3600_000;
@@ -31,14 +35,14 @@ const beds = (L: number) => levelData(L).g.flat().filter((c) => c !== null && (c
 /** Что купил и на каком уровне. */
 const log: { day: number; level: number; what: string }[] = [];
 const d: SaveData = emptySave();
-let earned = { levelCoins: 0, farmCoins: 0, cozyCoins: 0, progressCoins: 0, dailyCoins: 0, marketCoins: 0, harvest: 0 };
+let earned = { levelCoins: 0, sellCoins: 0, orderCoins: 0, cozyCoins: 0, progressCoins: 0, dailyCoins: 0, marketCoins: 0, harvest: 0 };
 /** Случайность сундуков — одинаковая при каждом запуске. */
 let seed = 7;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const total = () => earned.levelCoins + earned.farmCoins + earned.cozyCoins + earned.progressCoins + earned.dailyCoins + earned.marketCoins;
+const total = () => earned.levelCoins + earned.sellCoins + earned.orderCoins + earned.cozyCoins + earned.progressCoins + earned.dailyCoins + earned.marketCoins;
 const boosters = { made: 0 };
 
-const center = (era: number) => ({ x: 4, y: (era - 1) * 13 + 6 });
+const center = (era: number) => ({ x: 4, y: (era - 1) * DISTRICT_STEP + 6 });
 function tryBuy(t: ItemType, day: number, now: number): boolean {
   if (F.whyNot(d, t)) return false;
   const c = center(def(t).era);
@@ -48,15 +52,84 @@ function tryBuy(t: ItemType, day: number, now: number): boolean {
   return true;
 }
 
-function collectAll(now: number) {
-  for (const b of [...d.buildings]) {
-    const got = F.collect(d, b.id, now);
-    if (!got) continue;
-    earned.farmCoins += got.coins;
-    if (got.booster) boosters.made++;
+/** Сколько чего нужно до следующего захода: корм, сырьё рецептов и открытые заказы. */
+function demand(): Ch.Bag {
+  const need: Ch.Bag = {};
+  const add = (g: Good, n: number) => (need[g] = (need[g] ?? 0) + n);
+  for (const b of d.buildings) {
+    const pen = PENS[F.typeOf(b)];
+    if (pen) for (const g of pen.feed) add(g, Ch.animals(b) / pen.feed.length);
+    for (const r of recipesOf(b.type)) for (const [g, n] of RECIPES[r]!.need) add(g, (n * b.lv) / recipesOf(b.type).length);
   }
-  const crop = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level <= d.level).at(-1)!;
-  for (const b of F.emptyBeds(d)) F.plant(d, b.id, crop, now);
+  for (const o of d.orders.list) for (const [g, n] of o.want) add(g, n);
+  return need;
+}
+function sell(g: Good, n: number) {
+  earned.sellCoins += Ch.sell(d, g, Math.floor(n));
+}
+/** Продать лишнее: сверх нужного — всё, кроме небольшого запаса. */
+function sellSpare(keep: number) {
+  const need = demand();
+  // Запас под будущие заказы: по нескольку штук каждого.
+  const stock = (g: Good) => (keep > 1 ? (isCrop(g) ? 5 : 3) : 0);
+  for (const g of GOODS) sell(g, Ch.have(d, g) - Math.max(stock(g), Math.ceil((need[g] ?? 0) * keep)));
+}
+function fillOrders(now: number) {
+  O.syncOrders(d, now, rand);
+  d.orders.list.forEach((_, i) => {
+    const o = O.fillOrder(d, i, now, rand);
+    if (o) earned.orderCoins += o.coins;
+  });
+}
+let blocked = 0;
+/** Один заход: каждую постройку — не больше раза на действие. */
+function farmRound(now: number) {
+  fillOrders(now);
+  for (const b of [...d.buildings]) {
+    let got = F.collect(d, b.id, now);
+    if (got === 'full') {
+      blocked++;
+      sellSpare(1);
+      got = F.collect(d, b.id, now);
+    }
+    if (got && got !== 'full' && got.booster) boosters.made++;
+  }
+  fillOrders(now);
+  for (const b of d.buildings) Ch.feed(d, b.id, now);
+  // Рецепты: сначала то, что просят заказы, потом самое выгодное.
+  for (const b of d.buildings) {
+    const want = (g: Good) => d.orders.list.reduce((s, o) => s + (o.want.find(([k]) => k === g)?.[1] ?? 0), 0) - Ch.have(d, g);
+    const gain = (g: Good) => PRICE[g] - RECIPES[g]!.need.reduce((s, [k, n]) => s + PRICE[k] * n, 0);
+    for (let k = 0; k < b.lv; k++) recipesOf(b.type).sort((x, y) => Math.sign(want(y)) - Math.sign(want(x)) || gain(y) - gain(x)).some((g) => Ch.craft(d, b.id, g, now));
+  }
+  sellSpare(2);
+  // Сеем то, чего меньше всего относительно нужного.
+  const crops = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level <= d.level);
+  const plan: Ch.Bag = {};
+  for (const b of F.emptyBeds(d)) {
+    const need = demand();
+    const lack = (g: Good) => ((need[g] ?? 0) + 1) / (Ch.have(d, g) + (plan[g] ?? 0) + 1);
+    const g = crops.sort((x, y) => lack(y) - lack(x))[0];
+    if (F.plant(d, b.id, g, now)) plan[g] = (plan[g] ?? 0) + 2;
+  }
+  // Заказ, который не выполнить с нынешним хозяйством за два захода, выбрасывают.
+  d.orders.list.forEach((o, i) => {
+    if (!o.want.length) return;
+    const key = JSON.stringify(o.want);
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    if (seen.get(key)! > 4) O.dropOrder(d, i, now);
+  });
+}
+const seen = new Map<string, number>();
+/** Полных прицепов на уровне по культурам. */
+function trailers(L: number): Ch.Bag {
+  const data = levelData(L);
+  const out: Ch.Bag = {};
+  for (const t of data.trains) for (let k = 0; k < t.len - 1; k++) {
+    const g = CROPS[data.cols[t.cs?.[k] ?? t.c]] as Good;
+    if (isCrop(g)) out[g] = (out[g] ?? 0) + 1;
+  }
+  return out;
 }
 
 /** Стратегия: новые постройки → районы и участки → улучшения → декор вровень с уютом. */
@@ -113,7 +186,7 @@ while (d.level <= 90 && day < 60) {
   for (const [i, h] of VISITS.entries()) {
     const now = START + (day * 24 + h) * H;
     const today = dayKey(now);
-    collectAll(now);
+    farmRound(now);
     if (i < PER_DAY && d.level <= 90) {
       const L = d.level;
       const r = levelReward(L, beds(L), 1, F.barnBonus(d), false);
@@ -123,6 +196,7 @@ while (d.level <= 90 && day < 60) {
       earned.harvest += r.harvest;
       earned.levelCoins += r.coins;
       d.stars[L] = (L % 3 ? 3 : 2) as Stars; // средний игрок — 2,67★
+      Ch.levelGoods(d, trailers(L), false);
       d.level++;
       if (L % 10 === 0) marks[L] = { day, e1: share(1), e2: share(2), e3: share(3), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) };
     }
@@ -158,6 +232,8 @@ while (d.level <= 90 && day < 60) {
     }
     earned.progressCoins += d.coins - before;
     spend(day, now);
+    // Уровень пройден — ещё раз заглянуть на ферму перед уходом.
+    farmRound(now + 8 * 60_000);
   }
 }
 // Итог — после покупок последнего дня.
@@ -170,13 +246,14 @@ const goals: [string, boolean][] = [
   [`к 30-му уровню куплено построек Хутора: ${pct(m30.e1.items)}, уровней улучшений: ${pct(m30.e1.levels)} (цель — около 70 % каталога)`, m30.e1.levels >= 0.5 && m30.e1.levels <= 0.9],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`к 90-му уровню куплены постройки: Хутор ${pct(m90.e1.items)}, Деревня ${pct(m90.e2.items)}, Городок ${pct(m90.e3.items)}`, m90.e1.items === 1 && m90.e2.items === 1 && m90.e3.items === 1],
+  [`ферма даёт смысл урожаю: из монет фермы заказы — ${pct(earned.orderCoins / (earned.orderCoins + earned.sellCoins))} (цель — больше половины)`, earned.orderCoins > earned.sellCoins],
   [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total()} (цель — меньше трети)`, m90.coins * 3 < total()],
   [`районы открываются вовремя (${DISTRICT_RULES[1].stars}★ и ${DISTRICT_RULES[2].stars}★): дни ${log.filter((e) => e.what.startsWith('район')).map((e) => `${e.day} (ур. ${e.level})`).join(', ')}`, log.filter((e) => e.what.startsWith('район')).length === 2],
 ];
 const first = (w: string) => log.find((e) => e.what === w);
 writeFileSync('docs/economy.md', `# Модель экономики фермы
 
-Считает \`npm run sim-economy\`: игрок без покупок и роликов проходит ${PER_DAY} уровней в день и собирает ферму раз в 3 часа (${VISITS.join(', ')} ч). Сначала новые постройки и участки, потом улучшения и декор.
+Считает \`npm run sim-economy\`: игрок без покупок и роликов проходит ${PER_DAY} уровней в день и заходит на ферму раз в 3 часа: собирает готовое, кормит животных, ставит рецепты, выполняет доступные заказы, лишнее продаёт в лавке (${VISITS.join(', ')} ч). Сначала новые постройки и участки, потом улучшения и декор.
 
 ## Цели плана
 
@@ -190,7 +267,7 @@ ${goals.map(([g, ok]) => `- ${ok ? '✓' : '✗'} ${g}`).join('\n')}
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
-Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
+Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (выполнено ${d.orders.done}), пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
 
 ## Когда куплено впервые
 
@@ -199,5 +276,6 @@ ${rows.join('\n')}
 ${ITEM_TYPES.filter((t) => canUpgrade(t) && !def(t).fixed).map((t) => `| ${t} | ${first(t)?.level ?? '—'} | ${first(t)?.day ?? '—'} |`).join('\n')}
 `);
 for (const [g, ok] of goals) console.log(ok ? '✓' : '✗', g);
-console.log(`Монеты: уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, уют ${earned.cozyCoins}, сундуки, фермер и задания ${earned.progressCoins}; урожай ${earned.harvest}. Отчёт — docs/economy.md`);
+console.log(`Амбар был полон при сборе: ${blocked} раз`);
+console.log(`Монеты: уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (${d.orders.done} шт.), уют ${earned.cozyCoins}, сундуки, фермер и задания ${earned.progressCoins}; урожай ${earned.harvest}. Отчёт — docs/economy.md`);
 process.exit(goals.every(([, ok]) => ok) ? 0 : 1);

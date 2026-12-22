@@ -66,7 +66,7 @@ describe('уровень дня', () => {
 describe('напоминания', () => {
   it('не чаще одного в день и только днём', () => {
     const d = emptySave();
-    d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: at(22, 12) });
+    d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: at(22, 12) + 20 * 60_000 }] });
     for (const h of [0, 7, 12, 18, 20, 23]) {
       const list = planNotes(d, at(22, h));
       expect(new Set(list.map((n) => dayKey(n.at))).size).toBe(list.length);
@@ -78,10 +78,10 @@ describe('напоминания', () => {
     }
     expect(planNotes(d, at(22, 12))[0]).toEqual({ at: at(22, 14), kind: 'coop' });
   });
-  it('сегодня уже напоминали или курятника нет — сегодня молчим', () => {
+  it('сегодня уже напоминали или ничего не делается — сегодня молчим', () => {
     const d = emptySave();
     expect(planNotes(d, at(22, 12)).every((n) => n.kind === 'quests')).toBe(true);
-    d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: at(22, 12) });
+    d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: at(22, 12) + 20 * 60_000 }] });
     d.daily.note = '2026-12-22';
     expect(planNotes(d, at(22, 12)).every((n) => dayKey(n.at) !== '2026-12-22')).toBe(true);
   });

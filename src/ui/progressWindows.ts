@@ -191,7 +191,7 @@ const unlockAt = (type: ItemType) => def(type).farmer ?? 0;
 
 // ── Задания дня ───────────────────────────────────────────────────────────────────────────────────────────────
 
-const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart' };
+const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
 
 /** left — сколько осталось до новых заданий, словами. */
 export function openQuests(scene: Phaser.Scene, left: string, onReward: (r: Reward, chest: boolean) => void): Window {

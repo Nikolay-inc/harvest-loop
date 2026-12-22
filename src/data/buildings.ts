@@ -1,11 +1,11 @@
 // Каталог фермы (план, «Каталог построек» и «Правила»; этап 5): постройки за урожай, декор, дорожки и грядки за монеты.
-// Монеты производства и цены Городка ниже таблицы плана: с ними модель копила десятки тысяч лишних монет, а на
-// ратушу к 90-му уровню не хватало урожая (docs/economy.md). Название предмета — ключ i18n `item_<type>`. Картинка — src/ui/itemArt.ts. Цифры проверяет npm run sim-economy.
+// Производство даёт товары, а не монеты (задание 2): загоны и рецепты — src/data/goods.ts. Цены построек сверяет
+// модель (docs/economy.md): к 90-му уровню урожая должно хватить на все. Название предмета — ключ i18n `item_<type>`. Картинка — src/ui/itemArt.ts. Цифры проверяет npm run sim-economy.
 
 import type { BoosterKind } from './boosters';
 
-/** home — дом и амбар, prod — монеты по времени, work — бустер по времени, civic — уют или событие. */
-export type ItemKind = 'home' | 'prod' | 'work' | 'civic' | 'deco' | 'path' | 'fence' | 'bed';
+/** home — дом и амбар, pen — животные, craft — рецепты, work — бустер по времени, trade — лавка и доска заказов, civic — уют или событие. */
+export type ItemKind = 'home' | 'pen' | 'craft' | 'trade' | 'work' | 'civic' | 'deco' | 'path' | 'fence' | 'bed';
 
 export interface ItemDef {
   kind: ItemKind;
@@ -21,8 +21,6 @@ export interface ItemDef {
   farmer?: number;
   /** Уют за уровень предмета. */
   cozy?: number;
-  /** Монет за цикл на 1-м уровне. */
-  coins?: number;
   booster?: BoosterKind;
   /** Длина цикла, с. */
   period?: number;
@@ -30,7 +28,7 @@ export interface ItemDef {
   max?: number;
   /** Только награда события «Рынок», не продаётся. */
   event?: boolean;
-  /** Нельзя убрать на склад и купить (дом, амбар). */
+  /** Нельзя убрать на склад и купить (дом, амбар, лавка, доска заказов). */
   fixed?: boolean;
 }
 
@@ -41,20 +39,27 @@ const deco = (era: 1 | 2 | 3, price: number, cozy: number, level: number, size: 
 export const ITEMS = {
   house: { kind: 'home', size: 2, era: 1, price: 150, level: 1, cozy: 5, max: 1, fixed: true },
   barn: { kind: 'home', size: 2, era: 1, price: 180, level: 1, max: 1, fixed: true },
+  stall: { kind: 'trade', size: 2, era: 1, price: 0, level: 1, max: 1, fixed: true },
+  orders: { kind: 'trade', size: 1, era: 1, price: 0, level: 6, max: 1, fixed: true },
   // Хутор
-  coop: { kind: 'prod', size: 2, era: 1, price: 120, level: 1, coins: 12, period: 10 * MIN, max: 2 },
-  cottage: { kind: 'civic', size: 2, era: 1, price: 150, level: 4, cozy: 8, max: 3 },
-  mill: { kind: 'prod', size: 2, era: 1, price: 220, level: 8, coins: 18, period: 20 * MIN, max: 2 },
-  garage: { kind: 'work', size: 2, era: 1, price: 260, level: 12, booster: 'tow', period: 3 * HOUR, max: 1 },
+  coop: { kind: 'pen', size: 2, era: 1, price: 120, level: 1, max: 2 },
+  cottage: { kind: 'civic', size: 2, era: 1, price: 100, level: 4, cozy: 8, max: 3 },
+  cowshed: { kind: 'pen', size: 2, era: 1, price: 140, level: 6, max: 2 },
+  mill: { kind: 'craft', size: 2, era: 1, price: 160, level: 8, max: 2 },
+  sheepfold: { kind: 'pen', size: 2, era: 1, price: 170, level: 15, max: 2 },
+  garage: { kind: 'work', size: 2, era: 1, price: 210, level: 12, booster: 'tow', period: 3 * HOUR, max: 1 },
   // Деревня
-  smithy: { kind: 'work', size: 2, era: 2, price: 340, level: 31, booster: 'shed', period: 4 * HOUR, max: 1 },
-  bakery: { kind: 'prod', size: 2, era: 2, price: 380, level: 35, coins: 30, period: 40 * MIN, max: 2 },
-  dairy: { kind: 'prod', size: 3, era: 2, price: 520, level: 42, coins: 42, period: HOUR, max: 2 },
-  market: { kind: 'civic', size: 3, era: 2, price: 600, level: 50, cozy: 20, max: 1 },
+  smithy: { kind: 'work', size: 2, era: 2, price: 240, level: 31, booster: 'shed', period: 4 * HOUR, max: 1 },
+  pigsty: { kind: 'pen', size: 2, era: 2, price: 210, level: 33, max: 2 },
+  bakery: { kind: 'craft', size: 2, era: 2, price: 260, level: 35, max: 2 },
+  dairy: { kind: 'craft', size: 3, era: 2, price: 300, level: 40, max: 2 },
+  weaving: { kind: 'craft', size: 2, era: 2, price: 260, level: 46, max: 2 },
+  market: { kind: 'civic', size: 3, era: 2, price: 360, level: 50, cozy: 20, max: 1 },
   // Городок
-  workshop: { kind: 'work', size: 2, era: 3, price: 560, level: 71, booster: 'turn', period: 4 * HOUR, max: 1 },
-  cheese: { kind: 'prod', size: 3, era: 3, price: 640, level: 63, coins: 60, period: 1.5 * HOUR, max: 2 },
-  townhall: { kind: 'civic', size: 3, era: 3, price: 850, level: 78, cozy: 40, max: 1 },
+  workshop: { kind: 'work', size: 2, era: 3, price: 380, level: 71, booster: 'turn', period: 4 * HOUR, max: 1 },
+  cheese: { kind: 'craft', size: 3, era: 3, price: 380, level: 63, max: 2 },
+  apiary: { kind: 'pen', size: 2, era: 3, price: 300, level: 67, max: 2 },
+  townhall: { kind: 'civic', size: 3, era: 3, price: 560, level: 78, cozy: 40, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, era: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, era: 1, price: 5, level: 1 },
@@ -116,26 +121,23 @@ export const isItem = (t: string): t is ItemType => Object.prototype.hasOwnPrope
 export const def = (t: ItemType): ItemDef => ITEMS[t];
 
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
-export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['prod', 'work', 'civic'].includes(def(t).kind));
+export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['pen', 'craft', 'work', 'civic'].includes(def(t).kind));
 export const SHOP_DECO = ['bed', 'path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
 
 export const MAX_LEVEL = 3;
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */
-export const canUpgrade = (t: ItemType) => ['home', 'prod', 'work', 'civic'].includes(def(t).kind);
+export const canUpgrade = (t: ItemType) => ['home', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind);
 /** Постройки платят урожаем, остальное — монетами. */
 export const currency = (t: ItemType): 'harvest' | 'coins' => (canUpgrade(t) ? 'harvest' : 'coins');
 
-/** Монеты копятся до 4 циклов, бустер — до одного. */
-export const MAX_CYCLES = { prod: 4, work: 1 } as const;
-
-/** Культуры грядок фермы: время роста (с), монеты, опыт, с какого уровня. */
+/** Культуры грядок фермы: время роста (с), опыт, с какого уровня. Пшеница — корм кур, поэтому с самого начала. */
 export const SEEDS = {
-  carrot: { time: 15 * MIN, coins: 3, xp: 1, level: 1 },
-  cabbage: { time: 20 * MIN, coins: 4, xp: 1, level: 1 },
-  wheat: { time: 30 * MIN, coins: 5, xp: 1, level: 3 },
-  tomato: { time: 40 * MIN, coins: 6, xp: 2, level: 6 },
-  eggplant: { time: 50 * MIN, coins: 7, xp: 2, level: 10 },
-  blueberry: { time: 60 * MIN, coins: 8, xp: 2, level: 15 },
+  carrot: { time: 15 * MIN, xp: 1, level: 1 },
+  cabbage: { time: 20 * MIN, xp: 1, level: 1 },
+  wheat: { time: 20 * MIN, xp: 1, level: 1 },
+  tomato: { time: 40 * MIN, xp: 2, level: 6 },
+  eggplant: { time: 50 * MIN, xp: 2, level: 10 },
+  blueberry: { time: 60 * MIN, xp: 2, level: 15 },
 };
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);

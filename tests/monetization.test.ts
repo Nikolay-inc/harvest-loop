@@ -147,10 +147,10 @@ describe('поставщики SDK', () => {
 
 it('ускорение: текущий цикл готов сразу, пустой грядке нечего ускорять', () => {
   const d = emptySave();
-  d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: NOW });
+  d.buildings.push({ id: 'b1', type: 'coop', x: 6, y: 6, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: NOW + 600_000 }] });
   const b = d.buildings[d.buildings.length - 1];
   expect(waitLeft(b, NOW + 1000)).toBeGreaterThan(0);
   expect(hurry(d, 'b1', NOW + 1000)).toBe(true);
   expect(hurry(d, 's1', NOW)).toBe(false);
-  expect(Math.floor((NOW + 1000 - b.t0) / 1)).toBeGreaterThanOrEqual(600_000);
+  expect(waitLeft(b, NOW + 1000)).toBe(0);
 });

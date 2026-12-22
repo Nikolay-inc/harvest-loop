@@ -71,8 +71,8 @@ describe('коллекция тракторов', () => {
 
 describe('задания дня', () => {
   const noon = new Date(2026, 11, 22, 12).getTime();
-  it('в пуле 20, в день — 3 из разных групп, до полуночи не меняются', () => {
-    expect(QUEST_IDS).toHaveLength(20);
+  it('в пуле 21, в день — 3 из разных групп, до полуночи не меняются', () => {
+    expect(QUEST_IDS).toHaveLength(21);
     for (let i = 0; i < 60; i++) {
       const d = { ...emptySave(), level: 1 + i };
       expect(rollQuests(d, noon + i * 86400_000, ['carrot', 'cabbage'])).toBe(true);

@@ -5,6 +5,7 @@ import { EVENTS, recentEvents, sessionStart, setAnalyticsProvider, track } from 
 import { applyRemote, initRemote, parseMoves, parseRemote, remoteDefaults, setRemoteProvider } from '../src/analytics/remoteConfig';
 import { BOOSTER_PRICE, CONTINUE } from '../src/data/boosters';
 import { def, SEEDS } from '../src/data/buildings';
+import { PENS, PRICE, RECIPES } from '../src/data/goods';
 import { CHEST } from '../src/data/chests';
 import { levelData } from '../src/data/levels';
 import { MARKET } from '../src/data/market';
@@ -13,7 +14,7 @@ import { PLOT_PRICES } from '../src/farm/map';
 import { AD_RULES } from '../src/monetization/rules';
 
 const set = (raw: Record<string, unknown>) => applyRemote(parseRemote(raw));
-const snapshot = () => JSON.stringify([def('coop'), def('bench'), SEEDS, PLOT_PRICES, BOOSTER_PRICE, CONTINUE, CHEST, AD_RULES, MARKET, levelReward(10, 30, 2, 1, false), levelData(10).moves]);
+const snapshot = () => JSON.stringify([def('coop'), def('bench'), SEEDS, PRICE, PENS, RECIPES, PLOT_PRICES, BOOSTER_PRICE, CONTINUE, CHEST, AD_RULES, MARKET, levelReward(10, 30, 2, 1, false), levelData(10).moves]);
 afterEach(() => {
   applyRemote(remoteDefaults());
   setRemoteProvider(null);
@@ -31,7 +32,7 @@ describe('настройки с сервера', () => {
     const [coop, bench, moves] = [def('coop').price, def('bench').price, levelData(10).moves];
     for (let i = 0; i < 2; i++) set({ price_buildings_mult: '2', price_decor_mult: 0.5, farm_time_mult: 2, price_booster_tow: '10', price_continue: 99, chest_tractor: 1, ads_interstitial_enabled: 'false', ads_interstitial_gap_sec: 60, market_every: 7, market_anchor: '2027-01-01', reward_coins_base: 100, level_moves_extra: '10:2' });
     expect(def('coop').price).toBe(coop * 2);
-    expect(def('coop').period).toBe(20 * 60);
+    expect(PENS.coop!.time).toBe(40 * 60);
     expect(SEEDS.carrot.time).toBe(30 * 60);
     expect(def('bench').price).toBe(Math.round(bench * 0.5));
     expect(BOOSTER_PRICE.tow).toBe(10);

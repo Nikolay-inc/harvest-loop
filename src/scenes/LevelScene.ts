@@ -18,10 +18,14 @@ import { fmt, t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
 import { questEvent } from '../data/quests';
 import { levelReward } from '../data/rewards';
+import { isCrop, type Good } from '../data/goods';
+import { barnRoom, levelGoods, type Bag } from '../farm/chain';
 import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
 import { button, pair } from '../ui/farmWindows';
+import { addGood } from '../ui/goodArt';
+import { addItemImage } from '../ui/itemArt';
 import { bounce, countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
   addBadge,
@@ -100,6 +104,8 @@ export class LevelScene extends Phaser.Scene {
   private shedDirty = true;
   private harvest!: Counter;
   private delivered = 0;
+  /** Полных прицепов уехало по культурам — столько единиц ляжет в амбар. */
+  private full: Bag = {};
   private hud!: { moves: Phaser.GameObjects.Text; shed: Phaser.GameObjects.Text; road: Phaser.GameObjects.Text; last: string };
   private over = false;
   private hint: Phaser.GameObjects.Container | null = null;
@@ -140,6 +146,7 @@ export class LevelScene extends Phaser.Scene {
     this.shedUnits = new Map();
     this.shedDirty = true;
     this.delivered = 0;
+    this.full = {};
     this.over = false;
     this.hint = null;
     this.coach = null;
@@ -533,6 +540,10 @@ export class LevelScene extends Phaser.Scene {
 
   /** Урожай уехавшего поезда летит в счётчик: что собрал, то и летит (по значку на прицеп). */
   private deliver(tr: Train, at: Pos) {
+    tr.cars.forEach((q, i) => {
+      const g: Good = this.carCrop(tr, i);
+      if (q.n >= TR && isCrop(g)) this.full[g] = (this.full[g] ?? 0) + 1;
+    });
     const loads = [...(this.haul.get(tr.id) ?? [])].flatMap(([crop, n]) => Array.from({ length: Math.ceil(n / TR) }, (_, i) => ({ crop, add: Math.min(TR, n - TR * i) })));
     if (!loads.length) return;
     sparkles(this, at.x, at.y, Z.flying);
@@ -926,7 +937,10 @@ export class LevelScene extends Phaser.Scene {
     const base = levelReward(n, G.total, left, barnBonus(save), again);
     const { coins, bonus } = base;
     const harvest = base.harvest * (this.daily ? DAILY_HARVEST : 1);
+    let goods: Bag = {};
+    const anyFull = Object.keys(this.full).length > 0;
     SaveService.update((d) => {
+      goods = levelGoods(d, this.full, again);
       if (this.daily) winDaily(d, this.daily);
       else {
         d.stars[n] = Math.max(d.stars[n] ?? 0, stars) as Stars;
@@ -940,8 +954,10 @@ export class LevelScene extends Phaser.Scene {
     track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left });
     sfx('win');
     const ad = Ads.rewardedReady('double_harvest');
-    const c = addWindow(this, { w: 880, h: ad ? 1060 : 900, title: t('win_title'), closable: false }).content;
-    if (ad) c.setY(c.y - 80);
+    // Строка «в амбар» — только если были полные прицепы.
+    const extra = anyFull ? 130 : 0;
+    const c = addWindow(this, { w: 880, h: (ad ? 1060 : 900) + extra, title: t('win_title'), closable: false }).content;
+    c.setY(c.y - (ad ? 80 : 0) - extra / 2);
     // Уходим с победы: иногда — межуровневая реклама (правила — monetization/rules.ts).
     let leaving = false;
     let gained = harvest;
@@ -982,9 +998,10 @@ export class LevelScene extends Phaser.Scene {
       if (note.width > 760) note.setScale(760 / note.width);
       c.add(note);
     }
-    const low = ad ? 490 : 330;
+    if (anyFull) this.goodsRow(c, bonus > 0 ? 300 : 250, goods);
+    const low = (ad ? 490 : 330) + extra;
     if (ad) {
-      const double = button(this, 0, 325, '', () => {
+      const double = button(this, 0, 325 + extra, '', () => {
         double.setEnabled(false);
         void Ads.showRewarded('double_harvest').then((ok) => {
           if (!ok) return void double.setEnabled(true);
@@ -998,10 +1015,27 @@ export class LevelScene extends Phaser.Scene {
       pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
       c.add(double);
     }
-    c.add(addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }));
+    c.add(addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }));
     if (!this.daily) c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
+  }
+
+  /** Что с уровня легло в амбар: значки культур с числами; не поместилось — «Амбар полон». */
+  private goodsRow(c: Phaser.GameObjects.Container, y: number, goods: Bag) {
+    const list = Object.entries(goods) as [Good, number][];
+    const g = this.add.graphics();
+    g.fillStyle(0xe8d4a8, 1).fillRoundedRect(-370, y - 56, 740, 112, 26).fillStyle(0xfffdf6, 1).fillRoundedRect(-365, y - 51, 730, 100, 23);
+    c.add([g, addItemImage(this, -305, y, 'barn', 96)]);
+    if (!list.length || barnRoom(SaveService.load()) === 0) {
+      const o = this.add.text(-235, y - 3, t('barn_full'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5);
+      if (o.width > (list.length ? 240 : 560)) o.setScale((list.length ? 240 : 560) / o.width);
+      c.add(o);
+      if (!list.length) return;
+    }
+    const from = barnRoom(SaveService.load()) === 0 ? 20 : -235;
+    const step = Math.min(150, (350 - from) / list.length);
+    list.forEach(([good, n], i) => c.add([addGood(this, from + step * (i + 0.5) - 26, y - 2, good, Math.min(76, step * 0.55)), this.add.text(from + step * (i + 0.5) + 8, y - 3, `+${n}`, labelStyle(TYPE.body, false)).setOrigin(0, 0.5)]));
   }
 
   private showFail(why: Why) {
@@ -1089,8 +1123,8 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** gain — урожай за победу: на ферме он на глазах летит в амбар. */
-  private toFarm(gain = 0) {
-    this.scene.start('Farm', { gain });
+  private toFarm(gain = 0, goods: Bag = {}) {
+    this.scene.start('Farm', { gain, goods });
   }
 }
 

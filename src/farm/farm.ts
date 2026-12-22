@@ -3,8 +3,10 @@
 // и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
 
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, lastPlotCozy, MAX_CYCLES, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, lastPlotCozy, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
+import { BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
+import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
 import { DISTRICT_RULES, districtOf, districtOpen, districtPlots, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotOffer, ROADS, touchesRoad, type District } from './map';
 
 export const typeOf = (b: { type: string }): ItemType => (isItem(b.type) ? b.type : 'rock');
@@ -67,7 +69,7 @@ export function hasAccess(d: SaveData, b: { type: string; x: number; y: number }
 }
 
 /** Подъезд ускоряет производство — остальным он не нужен. */
-export const needsRoad = (t: ItemType) => def(t).kind === 'prod';
+export const needsRoad = (t: ItemType) => ['pen', 'craft'].includes(def(t).kind);
 export const roadless = (d: SaveData, net = roadNet(d)) => d.buildings.filter((b) => needsRoad(typeOf(b)) && !hasAccess(d, b, net));
 
 /** Соседи дорожки или забора для рисунка: бит 1 — сверху, 2 — справа, 4 — снизу, 8 — слева; дорожка тянется и к дороге. */
@@ -136,26 +138,24 @@ export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   return null;
 }
 
-/** Купить и поставить. Опыт — 10 % цены постройки. Первый курятник готов через 30 с (план 7.2). */
+/** Купить и поставить. Опыт — 10 % цены постройки. */
 export function buy(d: SaveData, t: ItemType, x: number, y: number, now: number): Building | null {
   if (def(t).fixed || whyNot(d, t) || !fits(d, t, x, y)) return null;
   const price = priceOf(d, t);
   d[currency(t)] -= price;
   if (canUpgrade(t)) d.farmerXp += Math.round(price / 10);
   const b: Building = { id: nextId(d), type: t, x, y, lv: 1, t0: now };
-  if (t === 'coop' && !d.flags.first_coop) {
-    d.flags.first_coop = true;
-    b.t0 = now - period(b) + 30_000;
-  }
   d.buildings.push(b);
+  autoStart(d, b, now);
   return b;
 }
 
-/** Убрать на склад (дом и амбар — нельзя); накопленное сначала собирается отдельно. */
-export function store(d: SaveData, id: string): boolean {
+/** Убрать на склад (дом, амбар, лавку и доску — нельзя); готовое и сырьё начатого возвращаются в амбар. */
+export function store(d: SaveData, id: string, now: number): boolean {
   const i = d.buildings.findIndex((b) => b.id === id);
   if (i < 0 || def(typeOf(d.buildings[i])).fixed) return false;
   const [b] = d.buildings.splice(i, 1);
+  emptyOut(d, b, now);
   d.inventory.push({ type: b.type, lv: b.lv });
   return true;
 }
@@ -167,6 +167,7 @@ export function unstore(d: SaveData, index: number, x: number, y: number, now: n
   d.inventory.splice(index, 1);
   const b: Building = { id: nextId(d), type: it.type, x, y, lv: it.lv, t0: now };
   d.buildings.push(b);
+  autoStart(d, b, now);
   return b;
 }
 
@@ -203,79 +204,64 @@ export function openDistrict(d: SaveData, k: District): boolean {
 
 // ── Производство ─────────────────────────────────────────────────────────────
 
-type Timed = Pick<Building, 'type' | 'lv' | 't0' | 'crop'>;
+/** Цикл мастерской, мс: короче в 1,5 раза за уровень. */
+export const period = (b: Pick<Building, 'type' | 'lv'>) => ((def(typeOf(b)).period ?? 0) * 1000) / 1.5 ** (b.lv - 1);
 
-/** Длина цикла, мс: у мастерских — короче в 1,5 раза за уровень. */
-export function period(b: Pick<Building, 'type' | 'lv'>): number {
-  const it = def(typeOf(b));
-  const base = (it.period ?? 0) * 1000;
-  return it.kind === 'work' ? base / 1.5 ** (b.lv - 1) : base;
-}
-
-/** Готовых циклов: у производства до 4, у мастерской — до 1. */
-export function cycles(b: Timed, now: number): number {
-  const k = def(typeOf(b)).kind;
-  if (k !== 'prod' && k !== 'work') return 0;
-  return Math.min(MAX_CYCLES[k], Math.max(0, Math.floor((now - b.t0) / period(b))));
-}
-
-export const coinsPerCycle = (b: Pick<Building, 'type' | 'lv'>) => (def(typeOf(b)).coins ?? 0) * b.lv;
+const isWork = (b: { type: string }) => def(typeOf(b)).kind === 'work';
 
 /** Грядка созрела. */
-export const grown = (b: Timed, now: number) => isSeed(b.crop) && now - b.t0 >= SEEDS[b.crop].time * 1000;
+export const grown = (b: Building, now: number) => isSeed(b.crop) && now - b.t0 >= SEEDS[b.crop].time * 1000;
 
 /** Есть что собрать. */
-export const ready = (b: Timed, now: number) => (b.type === 'bed' ? grown(b, now) : cycles(b, now) > 0);
+export const ready = (b: Building, now: number) => (b.type === 'bed' ? grown(b, now) : isWork(b) ? now - b.t0 >= period(b) : doneJobs(b, now).length > 0);
 
-/** Сколько до следующего цикла или урожая, мс (0 — уже полно или ждать нечего). */
-export function waitLeft(b: Timed, now: number): number {
-  if (b.type === 'bed') return isSeed(b.crop) ? Math.max(0, b.t0 + SEEDS[b.crop].time * 1000 - now) : 0;
-  const k = def(typeOf(b)).kind;
-  if (k !== 'prod' && k !== 'work') return 0;
-  const n = cycles(b, now);
-  return n >= MAX_CYCLES[k] ? 0 : b.t0 + (n + 1) * period(b) - now;
+/** Сколько до готового, мс (0 — уже готово или ждать нечего). */
+export function waitLeft(b: Building, now: number): number {
+  if (ready(b, now)) return 0;
+  if (b.type === 'bed') return isSeed(b.crop) ? b.t0 + SEEDS[b.crop].time * 1000 - now : 0;
+  if (isWork(b)) return b.t0 + period(b) - now;
+  return jobsOf(b).length ? Math.min(...jobsOf(b).map((j) => j.end)) - now : 0;
 }
 
-/** Ускорить: текущий цикл готов сейчас (ролик за награду). */
+/** Ускорить: ближайшее готово сейчас, остальная очередь сдвигается (ролик за награду). */
 export function hurry(d: SaveData, id: string, now: number): boolean {
   const b = d.buildings.find((q) => q.id === id);
   const left = b ? waitLeft(b, now) : 0;
   if (!b || !left) return false;
-  b.t0 -= left;
+  if (b.jobs) for (const j of b.jobs) j.end -= left;
+  else b.t0 -= left;
   return true;
 }
 
 export interface Collected {
-  coins: number;
   xp: number;
   booster?: BoosterKind;
+  /** Что легло в амбар. */
+  goods?: Bag;
+  /** Культура с грядки. */
   crop?: Seed;
 }
 
-/** Собрать готовое; незаконченный цикл продолжается. null — собирать нечего. */
-export function collect(d: SaveData, id: string, now: number): Collected | null {
+/** Собрать готовое: товары — в амбар, бустер — в запас. null — нечего; 'full' — амбар полон, всё остаётся на месте. */
+export function collect(d: SaveData, id: string, now: number): Collected | 'full' | null {
   const b = d.buildings.find((q) => q.id === id);
   if (!b || !ready(b, now)) return null;
+  if (isWork(b)) {
+    b.t0 = now;
+    const booster = def(typeOf(b)).booster!;
+    d.boosters[booster] += 1;
+    return { xp: 0, booster };
+  }
+  if (barnBlocks(d, b, now)) return 'full';
   if (b.type === 'bed') {
     const crop = b.crop as Seed;
-    const s = SEEDS[crop];
-    d.coins += s.coins;
-    d.farmerXp += s.xp;
+    put(d, crop, BED_YIELD.n);
+    d.farmerXp += SEEDS[crop].xp;
     delete b.crop;
     b.t0 = now;
-    return { coins: s.coins, xp: s.xp, crop };
+    return { xp: SEEDS[crop].xp, crop, goods: { [crop]: BED_YIELD.n } };
   }
-  const it = def(typeOf(b));
-  const n = cycles(b, now);
-  // Полный запас — время сверх него не засчитывается, неполный — остаток цикла не теряется.
-  b.t0 = n >= MAX_CYCLES[it.kind as 'prod' | 'work'] ? now : b.t0 + n * period(b);
-  if (it.kind === 'work') {
-    d.boosters[it.booster!] += 1;
-    return { coins: 0, xp: 0, booster: it.booster };
-  }
-  const coins = n * coinsPerCycle(b);
-  d.coins += coins;
-  return { coins, xp: 0 };
+  return { xp: 0, goods: gather(d, b, now) };
 }
 
 export function plant(d: SaveData, id: string, crop: Seed, now: number): boolean {
@@ -307,8 +293,8 @@ export function upgrade(d: SaveData, id: string): boolean {
 /** Урожай с уровня умножается: +10 % за каждое улучшение амбара. */
 export const barnBonus = (d: SaveData) => 1 + 0.1 * ((d.buildings.find((b) => b.type === 'barn')?.lv ?? 1) - 1);
 
-/** Уют: всё, что стоит на карте (склад не в счёт). */
-export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (def(typeOf(b)).cozy ?? 0) * b.lv, 0);
+/** Уют: всё, что стоит на карте (склад не в счёт), и выполненные заказы. */
+export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (def(typeOf(b)).cozy ?? 0) * b.lv, 0) + d.orders.done * ORDERS.cozy;
 
 /** Выдать награды за пройденные пороги уюта. Возвращает монеты и последний порог. */
 export function claimCozy(d: SaveData): { coins: number; step: number } | null {
@@ -326,8 +312,14 @@ export function claimCozy(d: SaveData): { coins: number; step: number } | null {
  */
 export function healClock(d: SaveData, now: number): boolean {
   let fixed = false;
+  const late = now + 24 * 3600_000;
   for (const b of d.buildings) {
-    if (b.t0 <= now + 24 * 3600_000) continue;
+    for (const j of jobsOf(b)) {
+      if (j.end <= late || !isGood(j.g)) continue;
+      j.end = now + (RECIPES[j.g]?.time ?? PENS[typeOf(b)]?.time ?? 0) * 1000;
+      fixed = true;
+    }
+    if (b.t0 <= late) continue;
     b.t0 = now;
     fixed = true;
   }

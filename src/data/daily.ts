@@ -1,11 +1,10 @@
 // Ежедневные поводы (этап 10): награда за вход на 7 дней, уровень дня и напоминания. День — местный (`dayKey`).
 // Чистые функции над SaveData — тест tests/daily.test.ts.
 
-import { ready, typeOf, waitLeft } from '../farm/farm';
-import { MAX_CYCLES, def, ITEM_TYPES } from './buildings';
+import { jobsOf } from '../farm/chain';
+import { def, ITEM_TYPES } from './buildings';
 import { districtOpen, type District } from '../farm/map';
 import type { SaveData } from '../state/save';
-import { period } from '../farm/farm';
 import { grant, type Reward } from './chests';
 import { dayKey } from './quests';
 import { chestTractors } from './tractors';
@@ -90,16 +89,15 @@ const at = (ms: number, h: number) => {
   return new Date(t.getFullYear(), t.getMonth(), t.getDate(), h).getTime();
 };
 
-/** Когда заполнятся все постройки с монетами; null — таких нет. */
+/** Когда будет готово всё, что делается сейчас; null — ничего не делается. */
 export function fullAt(d: SaveData, now: number): number | null {
-  const prod = d.buildings.filter((b) => def(typeOf(b)).kind === 'prod');
-  if (!prod.length) return null;
-  return Math.max(...prod.map((b) => (ready(b, now) || waitLeft(b, now) ? b.t0 + MAX_CYCLES.prod * period(b) : now)));
+  const ends = d.buildings.flatMap((b) => jobsOf(b).map((j) => j.end));
+  return ends.length ? Math.max(now, ...ends) : null;
 }
 
 /**
  * Что напомнить, если игрок сейчас уйдёт: не чаще одного в день, только днём, не больше трёх дней подряд.
- * Сегодня — «курятник полон» (не раньше чем через 2 часа), дальше — «новые задания» в 10 утра.
+ * Сегодня — «всё готово, пора собирать» (не раньше чем через 2 часа), дальше — «новые задания» в 10 утра.
  */
 export function planNotes(d: SaveData, now: number): Note[] {
   const out: Note[] = [];

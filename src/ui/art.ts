@@ -65,6 +65,7 @@ export const ART = {
   building: (b: 'house_1' | 'barn_1' | 'coop_1' | 'mill_1' | 'tree_apple' | 'flowerbed') => `buildings/${b}`,
   map: (m: 'forest_plot' | 'sign_wood' | 'bush' | 'rock' | 'fence_h' | 'fence_v') => `map/${m}`,
   animal: (a: Animal, eat: boolean) => `animals/${a}${eat ? '_eat' : ''}`,
+  good: (g: string) => `goods/${g}`,
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
 

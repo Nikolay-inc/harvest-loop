@@ -43,6 +43,7 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
     farmerSeen: Math.max(local.farmerSeen, remote.farmerSeen),
     chests: Math.max(local.chests, remote.chests),
     cozyClaimed: Math.max(local.cozyClaimed, remote.cozyClaimed),
+    orders: { ...JSON.parse(JSON.stringify(base.orders)), done: Math.max(local.orders.done, remote.orders.done) } as SaveData['orders'],
     tractorsOwned,
     tractorSkin: base.tractorSkin,
     // Купленное за деньги не теряется; таймер набора на втором устройстве не начинается заново.
