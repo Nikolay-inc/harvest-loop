@@ -213,6 +213,16 @@ try {
       expect((await state(page)).inventory.length === 1, `${w}: яблоня на складе`);
       await click(page, await ui(page, 's.tools.undo'));
       expect((await state(page)).inventory.length === 0, `${w}: и обратно`);
+      // Настройки: выключить музыку. Возврат с победой: урожай летит в амбар, куры гуляют.
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').scene.restart({ gain: 40 }));
+      await page.evaluate(() => (window as any).game.scene.processQueue());
+      await go(page, 1000);
+      await shot(page, `barn-${w}`);
+      await go(page, 1500);
+      await click(page, await ui(page, "s.children.getByName('gear')"));
+      await click(page, await ui(page, "s.named('set_music')"));
+      await shot(page, `settings-${w}`);
+      expect(!(await state(page)).settings.music && (await state(page)).settings.sound, `${w}: музыка выключена в настройках`);
       await page.keyboard.press('Escape');
       await go(page, 400);
       // Панель дома.

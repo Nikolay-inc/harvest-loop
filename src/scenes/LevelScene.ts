@@ -7,7 +7,7 @@
 
 import Phaser from 'phaser';
 import { track } from '../analytics';
-import { sfx } from '../audio/sfx';
+import { setMusic, sfx } from '../audio/sfx';
 import { levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
@@ -205,7 +205,10 @@ export class LevelScene extends Phaser.Scene {
       else if (e.type === 'gate') this.onGate();
       else if (e.type === 'reveal') this.onReveal(e.train);
       else if (e.type === 'leave') this.onLeave(e.train);
-      else if (e.type === 'park') this.shedDirty = true;
+      else if (e.type === 'park') {
+        this.shedDirty = true;
+        sfx('park');
+      }
       else if (e.type === 'shedLeave') this.onShedLeave(e.train);
       else if (e.type === 'pause') this.time.delayedCall(500, () => this.showFail(e.why));
       else if (e.type === 'win') this.time.delayedCall(900, () => this.showWin());
@@ -219,6 +222,7 @@ export class LevelScene extends Phaser.Scene {
     this.game.events.on(APP_BACK, back);
     this.input.keyboard?.on('keydown-ESC', back);
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
+    setMusic('level');
     track('level_start', { level: this.level });
   }
 
@@ -264,13 +268,13 @@ export class LevelScene extends Phaser.Scene {
 
   /** Нельзя: поезд трясётся, при необходимости — подсказка. */
   private refuse(msg: string | null, view?: Phaser.GameObjects.Container) {
-    sfx('error');
+    sfx(view && !msg ? 'blocked' : 'error');
     if (view) shake(this, view, 12);
     if (msg) addToast(this, W / 2, this.L.shed.y + this.L.shed.h / 2, msg);
   }
 
   private onLaunch(tr: Train, from: 'yard' | 'shed') {
-    sfx('whoosh');
+    sfx('launch');
     if (from === 'shed') {
       this.shedSent++;
       this.shedDirty = true;
@@ -290,6 +294,7 @@ export class LevelScene extends Phaser.Scene {
     old.destroy();
     this.addYardTrain(tr);
     const v = this.yardViews.get(tr.id)!;
+    sfx('reveal');
     dust(this, v.x, v.y);
     pop(this, v);
   }
@@ -299,6 +304,7 @@ export class LevelScene extends Phaser.Scene {
     const g = this.gateArt;
     this.gateArt = null;
     if (!g) return;
+    sfx('gate');
     sparkles(this, g.x, g.y, Z.flying);
     if (!motionOn()) return g.destroy();
     this.tweens.add({ targets: g, rotation: g.rotation - 0.9, alpha: 0, duration: 450, ease: 'Quad.In', onComplete: () => g.destroy() });
@@ -404,7 +410,7 @@ export class LevelScene extends Phaser.Scene {
     obj.setDepth(Z.flying);
     const trailer = 1 + car;
     const color = what === 'weed' ? 0x6fb03a : what === 'pumpkin' ? 0xff9a30 : CROP_COLOR[this.carCrop(tr, car)];
-    sfx('harvest');
+    sfx(tr.cars[car].n >= TR ? 'full' : 'harvest');
     // Цель — свой прицеп (он едет — догоняем на лету); прицепа уже нет — счётчик урожая.
     const target = (): Pos => {
       const u = this.unitOf(tr.id, trailer);
@@ -559,6 +565,7 @@ export class LevelScene extends Phaser.Scene {
     if (SaveService.load().boosters[k] <= 0) return this.buyWindow(k);
     if (k === 'shed') {
       this.G.boostShed();
+      sfx('upgrade');
       this.spend('shed');
       this.shedDirty = true;
       const { shed } = this.L;
@@ -600,6 +607,7 @@ export class LevelScene extends Phaser.Scene {
     if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
     this.endPicking();
     this.G.launchTrain(tr, true);
+    sfx('tow');
     this.towed++;
     this.spend('tow');
   }
@@ -614,6 +622,7 @@ export class LevelScene extends Phaser.Scene {
     this.addYardTrain(tr);
     const v = this.yardViews.get(tr.id)!;
     pop(this, v);
+    sfx('place');
     this.spend('turn');
   }
 
@@ -631,7 +640,7 @@ export class LevelScene extends Phaser.Scene {
       let ok = false;
       SaveService.update((d) => void (ok = buyBooster(d, k)));
       if (!ok) return;
-      sfx('coin');
+      sfx('buy');
       this.syncBadge(k);
       track('booster_buy', { level: this.level, booster: k, price });
       win.close();
@@ -868,7 +877,7 @@ export class LevelScene extends Phaser.Scene {
         onComplete: () => {
           const m = star.getWorldTransformMatrix();
           sparkles(this, m.tx, m.ty, 20001);
-          sfx('coin');
+          sfx('star');
         },
       });
     });
@@ -883,7 +892,7 @@ export class LevelScene extends Phaser.Scene {
       if (note.width > 760) note.setScale(760 / note.width);
       c.add(note);
     }
-    c.add(addButton(this, -200, 330, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, -200, 330, t('to_farm'), () => this.toFarm(harvest), { kind: 'cream', w: 340 }));
     c.add(addButton(this, 200, 330, t('next'), () => this.scene.restart({ level: n + 1 }), { kind: 'green', w: 340 }));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
@@ -895,7 +904,7 @@ export class LevelScene extends Phaser.Scene {
     this.endPicking();
     this.setHint('');
     track('level_fail', { level: this.level, reason: why });
-    sfx('error');
+    sfx('lose');
     const coins = SaveService.load().coins;
     if (why === 'stuck') {
       // Поездов не осталось, а грядки есть: продолжить нечем — только заново.
@@ -980,8 +989,9 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  private toFarm() {
-    this.scene.start('Farm');
+  /** gain — урожай за победу: на ферме он на глазах летит в амбар. */
+  private toFarm(gain = 0) {
+    this.scene.start('Farm', { gain });
   }
 }
 

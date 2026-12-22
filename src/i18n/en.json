@@ -298,5 +298,11 @@
   "coach_build": "The hammer lets you move things around",
   "coach_plot": "You can afford a new plot. Tap the sign when ready",
   "coach_chest": "20 stars, the chest is yours! Tap here",
-  "coach_open": "Open it!"
+  "coach_open": "Open it!",
+  "set_title": "Settings",
+  "set_sound": "Sounds",
+  "set_music": "Music",
+  "set_vibration": "Vibration",
+  "set_motion": "Less motion",
+  "set_account": "Account"
 }

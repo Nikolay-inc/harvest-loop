@@ -11,9 +11,8 @@
 
 import Phaser from 'phaser';
 import { track } from '../analytics';
-import { sfx } from '../audio/sfx';
+import { setMusic, sfx } from '../audio/sfx';
 import { openWindows, popBack, pushBack } from '../backNav';
-import { Account } from '../cloud/account';
 import { BOOSTER_ICON } from '../data/boosters';
 import { CHEST, chestsReady, claimFarmer, farmerUnlocks, openStarChest, type Reward } from '../data/chests';
 import { COZY_STEPS, currency, def, type ItemType } from '../data/buildings';
@@ -26,7 +25,7 @@ import { DISTRICT_RULES, DISTRICT_STEP, districtOpen, districtPlots, MAP_COLS, p
 import { t } from '../i18n';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
-import { openAuthDialog } from '../ui/AuthDialog';
+import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
 import { itemName, openDistrictWindow, openItem, openPlotWindow, openSeeds, openShop, timeText, type ShopTab } from '../ui/farmWindows';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
@@ -139,7 +138,8 @@ export class FarmScene extends Phaser.Scene {
     return SaveService.load();
   }
 
-  create() {
+  create(data: { gain?: number } = {}) {
+    setMusic('farm');
     this.mode = 'play';
     this.gesture = this.ghost = this.selected = this.toast = null;
     this.undo = [];
@@ -183,7 +183,7 @@ export class FarmScene extends Phaser.Scene {
     this.shopBtn = side(40 + 68, 0, 'shop', () => this.shop());
     this.garageBtn = side(40 + 68, 1, 'garage', () => this.garage());
     this.questBtn = side(W - 40 - 68, 0, 'quests', () => this.quests());
-    side(W - 40 - 68, 2, 'gear', () => openAuthDialog(Account.user ? 'account' : 'login'));
+    side(W - 40 - 68, 2, 'gear', () => openSettings(this)).setName('gear');
     this.buildBtn = side(W - 40 - 68, 1, 'build', () => (this.mode === 'build' ? this.exitBuild() : this.enterBuild()));
 
     this.addRank(topY + 112);
@@ -206,6 +206,7 @@ export class FarmScene extends Phaser.Scene {
     this.time.delayedCall(450, () => {
       this.progress();
       this.settled = true;
+      if (data.gain) this.toBarn(data.gain);
     });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
@@ -343,7 +344,7 @@ export class FarmScene extends Phaser.Scene {
         let ok = false;
         SaveService.update((d) => void (ok = buyTractor(d, id)));
         if (!ok) return;
-        sfx('win');
+        sfx('buy');
         confetti(this, this.view.x + this.view.w / 2, this.view.y, this.view.w);
         track('tractor_unlock', { id, via: 'coins' });
         this.say(t('tractor_picked', { name: tractorName(id) }));
@@ -617,7 +618,7 @@ export class FarmScene extends Phaser.Scene {
         SaveService.update((d) => {
           for (const q of all ? F.emptyBeds(d) : [b]) if (F.plant(d, q.id, seed, farmNow())) questEvent(d, 'plant');
         });
-        sfx('pop');
+        sfx('place');
         track('farm_plant', { crop: seed, all });
       });
     }
@@ -694,7 +695,7 @@ export class FarmScene extends Phaser.Scene {
     });
     if (!ok || !b) return;
     this.puff(id, true);
-    sfx('win');
+    sfx('upgrade');
     track('farm_upgrade', { type: b.type, level: b.lv });
     this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
     this.cozyCheck();
@@ -725,7 +726,7 @@ export class FarmScene extends Phaser.Scene {
     const p = this.world.toScreen(root.x, root.y - (gold ? CELL : 20));
     (gold ? sparkles : dust)(this, p.x, p.y, HUD - 10);
     jump(this, root, 0.12);
-    if (!gold) sfx('pop');
+    if (!gold) sfx('place');
   }
 
   private openPlot(p: number) {
@@ -825,6 +826,7 @@ export class FarmScene extends Phaser.Scene {
     if (!put) return void sfx('error');
     this.puff(put.id);
     if (g.stock === undefined) {
+      sfx('buy');
       track('farm_buy', { type: g.type, level: this.save.level });
       if (currency(g.type) === 'harvest') sparkles(this, W / 2, this.view.y + this.view.h / 2, HUD - 9);
     }
@@ -965,6 +967,26 @@ export class FarmScene extends Phaser.Scene {
     });
     if (id) this.select(id);
     this.syncTools();
+  }
+
+  /** Урожай за победу летит от кнопки «Играть» в амбар, амбар подпрыгивает. */
+  private toBarn(gain: number) {
+    const barn = this.save.buildings.find((b) => b.type === 'barn');
+    const root = barn && this.world.sprite(barn.id);
+    if (!root || !motionOn() || !this.calm()) return;
+    const n = Math.min(8, Math.max(3, Math.round(gain / 6)));
+    const { x, y } = this.playBtn;
+    for (let i = 0; i < n; i++) {
+      const icon = addIcon(this, x, y, 'harvest', 78).setDepth(HUD + 5);
+      const to = this.world.toScreen(root.x, root.y - CELL * 0.8);
+      flyTo(this, icon, to, () => {
+        sfx('harvest');
+        if (i === n - 1) {
+          jump(this, root, 0.12);
+          dust(this, to.x, to.y + CELL * 0.6, HUD - 10);
+        }
+      }, i * 90, 620);
+    }
   }
 
   // ── Обучение (этап 7) ─────────────────────────────────────────────────────────────────────────────────────

@@ -1,15 +1,146 @@
-// Звуки (заглушка до этапа звука): имена событий уже расставлены по игре, проигрывания пока нет.
-// Включён ли звук — настройка устройства `settings.sound`.
+// Звуки игры (этап 8.5) — синтез через WebAudio, без файлов: 20 коротких звуков и к ним вибрация. Настройки —
+// `settings.sound`, `settings.music`, `settings.vibration` (окно настроек). Контекст один на звуки и музыку, его
+// жизнь (фон, звонок, реклама, первое касание) — engine.ts.
 
 import { SaveService } from '../state/save';
+import { AudioEngine, type HoldReason } from './engine';
+import { buzz, type Buzz } from './haptics';
+import { FarmBand, hz, type Mood } from './music';
 
-export type Sfx = 'tap' | 'pop' | 'coin' | 'harvest' | 'error' | 'win' | 'whoosh' | 'place';
+export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest'] as const;
+export type Sfx = (typeof SFX)[number];
 
-/** Последние звуки — для тестов и отладки (`?debug`). */
+/** Последние звуки — для тестов и отладки. */
 export const sfxLog: Sfx[] = [];
 
+/** Одинаковые звуки чаще этого не повторяем (мс): пачка грядок не превращается в треск. */
+const MIN_GAP = 45;
+const BUZZ: Partial<Record<Sfx, Buzz>> = { launch: 'light', place: 'light', full: 'light', blocked: 'error', error: 'error', win: 'win', chest: 'win', upgrade: 'medium', buy: 'medium', star: 'medium', tow: 'medium' };
+
+const band = new FarmBand();
+let bus: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+
+const engine = new AudioEngine<AudioContext>(
+  () => new (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(),
+  {
+    created(c) {
+      bus = c.createGain();
+      bus.connect(c.destination);
+      noise = null;
+    },
+    running: () => syncMusic(),
+    unlock(c) {
+      // iOS: короткий тихий буфер внутри жеста «будит» звук после прерывания.
+      const s = c.createBufferSource();
+      s.buffer = c.createBuffer(1, 1, 22050);
+      s.connect(c.destination);
+      s.start(0);
+    },
+  },
+);
+
+/** Первое касание разрешает звук. Вызвать один раз при запуске. */
+export function initAudio() {
+  for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, () => engine.gesture(), { capture: true, passive: true });
+}
+/** Звук молчит, пока есть причина: приложение в фоне, идёт ролик. */
+export const holdAudio = (why: HoldReason) => {
+  engine.hold(why);
+};
+export const releaseAudio = (why: HoldReason) => engine.release(why);
+
+export function setMusic(m: Mood) {
+  band.setMood(m);
+}
+/** Включить или выключить музыку по настройке. */
+export function syncMusic() {
+  const c = engine.context;
+  if (!SaveService.load().settings.music) return band.stop();
+  if (c && c.state === 'running' && !engine.held) band.start(c);
+}
+
+function tone(c: AudioContext, f: number, dur: number, vol: number, delay = 0, type: OscillatorType = 'triangle', to?: number) {
+  const t = c.currentTime + delay;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(bus!);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+  o.onended = () => g.disconnect();
+}
+
+/** Шум через полосу: стук, шорох, пыхтение. */
+function knock(c: AudioContext, f: number, dur: number, vol: number, delay = 0, q = 3) {
+  if (!noise) {
+    noise = c.createBuffer(1, c.sampleRate * 0.6, c.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = c.currentTime + delay;
+  const s = c.createBufferSource();
+  s.buffer = noise;
+  const b = c.createBiquadFilter();
+  b.type = 'bandpass';
+  b.frequency.value = f;
+  b.Q.value = q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(b).connect(g).connect(bus!);
+  s.start(t);
+  s.stop(t + dur + 0.02);
+  s.onended = () => g.disconnect();
+}
+
+/** Пентатоника до мажор — в ладу с обеими петлями. */
+const PENTA = [72, 74, 76, 79, 81, 84, 86, 88];
+/** Сбор подряд — нота выше; пауза — снова снизу. */
+let combo = 0;
+
+const PLAY: Record<Sfx, (c: AudioContext) => void> = {
+  tap: (c) => knock(c, 1800, 0.035, 0.22),
+  pop: (c) => tone(c, 420, 0.09, 0.1, 0, 'sine', 760),
+  place: (c) => (knock(c, 700, 0.08, 0.4), tone(c, 180, 0.1, 0.12, 0, 'sine', 120)),
+  coin: (c) => (tone(c, hz(88), 0.09, 0.07), tone(c, hz(93), 0.22, 0.07, 0.06)),
+  harvest: (c) => (tone(c, hz(PENTA[Math.min(combo, PENTA.length - 1)]), 0.13, 0.09), knock(c, 2600, 0.04, 0.12)),
+  full: (c) => [76, 79, 84].forEach((n, i) => tone(c, hz(n), 0.2, 0.09, i * 0.05)),
+  // Пыхтение мотора: три низких хлопка, всё чаще.
+  launch: (c) => [0, 0.09, 0.16, 0.22].forEach((d, i) => (knock(c, 160 + i * 30, 0.09, 0.5, d, 1.5), tone(c, 80 + i * 14, 0.09, 0.12, d, 'square'))),
+  blocked: (c) => (tone(c, 233, 0.12, 0.05, 0, 'square'), tone(c, 196, 0.16, 0.05, 0.13, 'square')),
+  park: (c) => (knock(c, 420, 0.1, 0.35), tone(c, 330, 0.18, 0.08, 0.02, 'triangle', 247)),
+  leave: (c) => (tone(c, hz(79), 0.12, 0.06, 0, 'square'), tone(c, hz(79), 0.18, 0.06, 0.16, 'square')),
+  tow: (c) => ([0, 0.07, 0.14, 0.21].forEach((d) => knock(c, 2400, 0.04, 0.25, d, 7)), tone(c, 160, 0.35, 0.1, 0.05, 'triangle', 420)),
+  reveal: (c) => (knock(c, 3200, 0.22, 0.2, 0, 0.8), tone(c, hz(81), 0.2, 0.07, 0.1)),
+  gate: (c) => (knock(c, 1500, 0.05, 0.3, 0, 8), tone(c, 392, 0.3, 0.08, 0.05, 'triangle', 784)),
+  error: (c) => (knock(c, 300, 0.09, 0.4, 0, 2), tone(c, 150, 0.14, 0.05, 0, 'square')),
+  win: (c) => ([72, 76, 79, 84].forEach((n, i) => tone(c, hz(n), 0.32, 0.12, i * 0.1)), [76, 79, 88].forEach((n) => tone(c, hz(n), 0.7, 0.06, 0.45))),
+  lose: (c) => [67, 64, 60].forEach((n, i) => tone(c, hz(n), 0.32, 0.1, i * 0.2, 'triangle', hz(n) * 0.96)),
+  star: (c) => (tone(c, hz(84), 0.3, 0.11), tone(c, hz(91), 0.4, 0.06, 0.05), knock(c, 5000, 0.05, 0.1)),
+  buy: (c) => (knock(c, 3000, 0.05, 0.2, 0, 8), tone(c, hz(83), 0.1, 0.08, 0.04), tone(c, hz(88), 0.3, 0.09, 0.12)),
+  upgrade: (c) => ([0, 0.12].forEach((d) => knock(c, 900, 0.06, 0.4, d, 6)), [72, 79, 84].forEach((n, i) => tone(c, hz(n), 0.25, 0.09, 0.24 + i * 0.07))),
+  chest: (c) => (knock(c, 500, 0.12, 0.35), [67, 72, 76, 79, 84, 88].forEach((n, i) => tone(c, hz(n), 0.3, 0.08, 0.1 + i * 0.06))),
+};
+
+const last = new Map<Sfx, number>();
+
 export function sfx(name: Sfx) {
+  const now = typeof performance === 'undefined' ? 0 : performance.now();
+  const before = last.get(name) ?? -Infinity;
+  if (now - before < MIN_GAP) return;
+  last.set(name, now);
+  if (name === 'harvest') combo = now - before < 700 ? combo + 1 : 0;
+  const kind = BUZZ[name];
+  if (kind) buzz(kind);
   if (!SaveService.load().settings.sound) return;
   sfxLog.push(name);
   if (sfxLog.length > 50) sfxLog.shift();
+  const c = typeof window === 'undefined' ? null : engine.acquire();
+  if (c && bus) PLAY[name](c);
 }

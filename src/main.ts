@@ -4,6 +4,7 @@ import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
 import { Preferences } from '@capacitor/preferences';
 import { SplashScreen } from '@capacitor/splash-screen';
+import { initAudio } from './audio/sfx';
 import { Account } from './cloud/account';
 import { LANGS, setLocale, systemLang, type Locale } from './i18n';
 import { initLifecycle } from './lifecycle';
@@ -80,6 +81,7 @@ async function boot() {
   refreshScaleOnRotate(game);
   // Свернули — сохранение на диск и в облако, цикл спит; «Назад» на Android.
   initLifecycle(game);
+  initAudio();
   // Пока открыто окно входа — игра не принимает нажатия.
   setGameInputHooks({
     pause: () => (game.input.enabled = false),

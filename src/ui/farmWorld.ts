@@ -414,6 +414,8 @@ export class FarmWorld {
       root.add(g);
     }
     if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
+    if (t === 'coop') this.hens(root, b);
+    if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
     if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return { root, sig, cropScale: 1 };
   }
@@ -501,6 +503,63 @@ export class FarmWorld {
         const puff = this.scene.add.circle(from.x, from.y, 16, 0xffffff, 0.75);
         root.add(puff);
         this.scene.tweens.add({ targets: puff, x: from.x + 20 + Math.random() * 20, y: from.y - 140, scale: 2.2, alpha: 0, duration: 2400, ease: 'Sine.Out', onComplete: () => puff.destroy() });
+      },
+    });
+    root.once('destroy', () => ev.remove());
+  }
+
+  /** Куры гуляют у курятника: перебежка, клюёт, снова перебежка. */
+  private hens(root: Phaser.GameObjects.Container, b: Building) {
+    if (!motionOn()) return;
+    const { scene: s } = this;
+    if (!s.textures.exists('fx:hen')) {
+      const g = s.make.graphics({}, false);
+      g.fillStyle(OUTLINE, 1).fillEllipse(34, 36, 48, 38).fillCircle(54, 20, 14).fillTriangle(4, 14, 22, 26, 12, 40);
+      g.fillStyle(0xfffaf0, 1).fillEllipse(34, 36, 41, 31).fillCircle(54, 20, 10.5).fillTriangle(9, 20, 22, 28, 14, 36);
+      g.fillStyle(0xe8d8c0, 1).fillEllipse(30, 38, 22, 15);
+      g.fillStyle(0xe0392e, 1).fillCircle(50, 8, 4.5).fillCircle(56, 7, 4.5);
+      g.fillStyle(0xf59a1f, 1).fillTriangle(63, 17, 74, 22, 63, 26);
+      g.fillStyle(OUTLINE, 1).fillCircle(57, 18, 2.6).fillRect(28, 52, 4, 12).fillRect(38, 52, 4, 12);
+      g.generateTexture('fx:hen', 76, 66);
+      g.destroy();
+    }
+    const rand = rng(b.x * 31 + b.y * 17 + 3);
+    for (let i = 0; i < 2 + (b.lv > 1 ? 1 : 0); i++) {
+      const hen = s.add.image((rand() - 0.5) * CELL * 1.6, 6 + rand() * 20, 'fx:hen').setOrigin(0.5, 1).setScale(0.62);
+      root.add(hen);
+      const walk = () => {
+        const x = (rand() - 0.5) * CELL * 1.7;
+        const y = 4 + rand() * 24;
+        hen.setFlipX(x < hen.x);
+        const ms = 300 + Math.abs(x - hen.x) * 9;
+        s.tweens.chain({
+          targets: hen,
+          tweens: [
+            { x, y, duration: ms },
+            { angle: hen.flipX ? -22 : 22, duration: 130, yoyo: true, repeat: 1 + Math.floor(rand() * 3), delay: 300 + rand() * 900 },
+          ],
+          onComplete: () => hen.active && walk(),
+        });
+      };
+      s.time.delayedCall(rand() * 1500, () => hen.active && walk());
+      root.once('destroy', () => s.tweens.killTweensOf(hen));
+    }
+  }
+
+  /** Капли фонтана: вверх и вниз по дуге. */
+  private drops(root: Phaser.GameObjects.Container, h: number) {
+    if (!motionOn()) return;
+    const s = this.scene;
+    const ev = s.time.addEvent({
+      delay: 160,
+      loop: true,
+      callback: () => {
+        if (!root.visible) return;
+        const drop = s.add.circle(0, -h * 0.8, 7, 0xbfeaff, 0.9);
+        root.add(drop);
+        const dx = (Math.random() - 0.5) * h * 0.6;
+        s.tweens.add({ targets: drop, x: dx, duration: 700 });
+        s.tweens.chain({ targets: drop, tweens: [{ y: -h * 0.95, duration: 240, ease: 'Quad.Out' }, { y: -h * 0.3, alpha: 0.2, duration: 460, ease: 'Quad.In' }], onComplete: () => drop.destroy() });
       },
     });
     root.once('destroy', () => ev.remove());

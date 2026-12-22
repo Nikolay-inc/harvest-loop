@@ -145,3 +145,9 @@
 - Новое для игрока — новый урок: тексты `coach_*` в i18n до 60 символов и проверка в `scripts/e2e-tutorial.ts` (`npm run e2e-tutorial [-- levels | farm]`, снимки `e2e-out/tut-*`).
 - 2-й уровень подбирается по `parkRate` (`SHED_LESSON`): под навес должен вставать кто-то почти в любой игре.
 - Браузерные прогоны (`e2e`, `e2e-farm`, `e2e-tutorial`) запускать не больше двух сразу: иначе страницы не успевают загрузиться и падают по таймауту.
+
+## Звук и настройки (этап 8.5)
+
+- `src/audio/sfx.ts` — `sfx(имя)`: 20 звуков (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
+- Окно настроек — `src/ui/settingsWindow.ts`; новая настройка — поле `Settings` и строка в `ROWS`.
+- `npm run perf` — обращения к видеокарте на кадр (до 60) и вес загрузки; вес считается по `dist/`, сначала `npm run build`.

@@ -90,7 +90,7 @@ export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: 
       pop(scene, o);
       const m = o.getWorldTransformMatrix();
       sparkles(scene, m.tx, m.ty, 20001);
-      sfx('win');
+      sfx('chest');
       show(120);
     };
     if (motionOn()) {
