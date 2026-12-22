@@ -10,7 +10,7 @@ import { track } from '../analytics';
 import { setMusic, sfx } from '../audio/sfx';
 import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
-import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
+import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
@@ -233,7 +233,7 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', back);
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
     setMusic('level');
-    track('level_start', { level: this.level });
+    track(this.daily ? 'daily_start' : 'level_start', { level: this.level });
   }
 
   update(_time: number, delta: number) {
@@ -963,7 +963,7 @@ export class LevelScene extends Phaser.Scene {
     this.over = true;
     this.endPicking();
     this.setHint('');
-    track('level_fail', { level: this.level, reason: why });
+    track(this.daily ? 'daily_fail' : 'level_fail', { level: this.level, reason: why });
     sfx('lose');
     const coins = SaveService.load().coins;
     if (why === 'stuck') {
@@ -993,12 +993,12 @@ export class LevelScene extends Phaser.Scene {
       this.over = false;
     };
     const ad = Ads.rewardedReady('continue');
-    const pay = addButton(this, ad ? -200 : 0, 40, t('buy_for', { n: CONTINUE_PRICE }), () => {
+    const pay = addButton(this, ad ? -200 : 0, 40, t('buy_for', { n: CONTINUE.price }), () => {
       let paid = false;
       SaveService.update((d) => void (paid = payContinue(d)));
       if (paid) resume('coins');
     }, { kind: 'orange', w: 340 });
-    pay.setEnabled(coins >= CONTINUE_PRICE);
+    pay.setEnabled(coins >= CONTINUE.price);
     c.add(pay);
     if (ad) {
       c.add(addButton(this, 200, 40, t('watch_ad'), () => {
@@ -1034,19 +1034,12 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
     // Картинка — по ширине экрана; если экран выше её (1080×1920 и длиннее), сверху и снизу продолжается луг —
-    // плитка травы, а стык прикрыт мягким переходом.
+    // плитка травы, а края картинки растворяются в ней.
     const img = this.add.image(view.x + view.w / 2, view.y + view.h / 2, artKey(ART.bgLevel)).setDepth(-10);
     img.setScale(view.w / img.width);
     if (img.displayHeight >= view.h) return;
     setDepth(addGrass(this, view, { seed: 3 }), -11);
-    const fade = this.add.graphics().setDepth(-9);
-    const top = img.y - img.displayHeight / 2;
-    const bottom = img.y + img.displayHeight / 2;
-    const band = 90;
-    for (let i = 0; i < band; i += 6) {
-      const a = 0.5 * (1 - i / band);
-      fade.fillStyle(0x86c04a, a).fillRect(view.x, top + i, view.w, 6).fillRect(view.x, bottom - i - 6, view.w, 6);
-    }
+    img.setTexture(softEdges(this, artKey(ART.bgLevel)));
   }
 
   /** gain — урожай за победу: на ферме он на глазах летит в амбар. */
@@ -1059,4 +1052,24 @@ export class LevelScene extends Phaser.Scene {
 function setDepth<T extends Phaser.GameObjects.GameObject>(o: T, depth: number): T {
   (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(depth);
   return o;
+}
+
+/** Копия картинки, у которой верхняя и нижняя шестая часть плавно становятся прозрачными. */
+function softEdges(scene: Phaser.Scene, key: string): string {
+  const soft = `${key}:soft`;
+  if (scene.textures.exists(soft)) return soft;
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const tex = scene.textures.createCanvas(soft, src.width, src.height)!;
+  const ctx = tex.getContext();
+  ctx.drawImage(src, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, src.height);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1 / 6, '#000');
+  g.addColorStop(5 / 6, '#000');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, src.width, src.height);
+  tex.refresh();
+  return soft;
 }

@@ -6,7 +6,7 @@ export const W = 1080;
 export const H = 1920;
 
 /** Заголовки, кнопки, цифры — жирный Nunito (лежит в бандле, см. main.ts). */
-export const FONT = 'Nunito, "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
+export const FONT = 'Nunito, "Noto Sans", "Noto Sans Georgian", "Noto Sans Armenian", "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
 
 export const C = {
   grass: 0x8cc84b,

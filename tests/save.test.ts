@@ -54,7 +54,7 @@ describe('формат сохранения', () => {
       tractorSkin: 'golden',
       quests: { day: '2026-12-20', list: [{ id: 'q1', goal: 2, progress: 3, claimed: true }, { id: 'q2', progress: 1 }], chestClaimed: 'yes' },
       flags: { tut_1: true, tut_2: 'yes' },
-      settings: { lang: 'de', sound: false },
+      settings: { lang: 'xx', sound: false },
       junk: 1,
     });
     expect(d.harvest).toBe(0);

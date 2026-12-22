@@ -8,8 +8,9 @@ import { join } from 'node:path';
 import { emptySave } from '../src/state/save';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const server = await createServer({ server: { port: 5195, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ server: { port: 5195 }, logLevel: 'error' });
 await server.listen();
+const PORT = (server.httpServer!.address() as { port: number }).port;
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 setTimeout(() => process.exit(1), 80_000).unref();
 const LIMIT = 60;
@@ -19,7 +20,7 @@ try {
     const ctx = await b.newContext({ viewport: { width: 375, height: 667 } });
     await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify({ ...emptySave(), level: 90 }));
     const page = await ctx.newPage();
-    await page.goto(`http://localhost:5195/?lang=ru&coach=off${query}`);
+    await page.goto(`http://localhost:${PORT}/?lang=ru&coach=off${query}`);
     await page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, key, { timeout: 40_000 });
     const r = await page.evaluate((key) => {
       const g = (window as any).game;

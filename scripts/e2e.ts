@@ -18,14 +18,15 @@ const shotsOnly = args.includes('--shots');
 const all = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
 const wanted = args.some((a) => !a.startsWith('-')) ? parseRange(args, [1, 1]) : all;
 const OUT = 'e2e-out';
-const PORT = 5199;
 const SIZES = [
   { width: 375, height: 667 },
   { width: 430, height: 932 },
 ];
 
-const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ server: { port: 5199 }, logLevel: 'error' });
 await server.listen();
+/** Порт занят другой программой — Vite берёт следующий свободный. */
+const PORT = (server.httpServer!.address() as { port: number }).port;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 /**
  * Уровни — на нескольких страницах сразу (не больше 5 и половины ядер). Страница грузит игру один раз, дальше уровни

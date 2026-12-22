@@ -30,7 +30,11 @@ jobs:
       - run: npm test
       - run: npm run i18n-check
       - run: npm run verify
+      # Облако: переменные репозитория (Settings → Secrets and variables → Actions → Variables). Нет — игра без входа.
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/configure-pages@v5
         if: github.ref == 'refs/heads/main'
       - uses: actions/upload-pages-artifact@v3

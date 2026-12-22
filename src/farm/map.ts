@@ -27,7 +27,7 @@ export const START_PLOTS = [3, 4, 6, 7];
 export const districtPlots = (d: District) => [d * PLOTS_PER_DISTRICT + 1, d * PLOTS_PER_DISTRICT + 4];
 
 /** Цена участка по счёту в районе (всего их 8 в Хуторе и по 10 дальше) и с какого уровня он продаётся. */
-export const PLOT_PRICES: readonly (readonly number[])[] = [
+export const PLOT_PRICES: number[][] = [
   [90, 140, 200, 270, 350, 440, 540, 650],
   [500, 600, 700, 820, 950, 1100, 1250, 1400, 1600, 1800],
   [1800, 2100, 2400, 2800, 3150, 3600, 4050, 4500, 5100, 5700],

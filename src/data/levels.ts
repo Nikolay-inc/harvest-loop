@@ -13,6 +13,10 @@ const files = import.meta.glob<LevelJson>('../../levels/*.json', { eager: true, 
 export const LEVELS: Record<number, LevelJson> = {};
 for (const [path, lv] of Object.entries(files)) LEVELS[Number(path.match(/(\d+)\.json$/)![1])] = lv;
 
+/** Добавка к лимиту ходов по уровням (Remote Config). */
+let movesExtra: Record<number, number> = {};
+export const setMovesExtra = (m: Record<number, number>) => void (movesExtra = m);
+
 export const fromJson = (j: LevelJson): LevelData => ({ ...j, moves: j.moves ?? Infinity });
 export const toJson = (d: LevelData & { rf?: number; gf?: number }): LevelJson => ({
   L: d.L, N: d.N, cols: d.cols, g: d.g, rows: d.rows, ...(d.yc ? { yc: d.yc } : {}), SL: d.SL, RC: d.RC,
@@ -37,6 +41,11 @@ export function cropsNear(L: number): string[] {
 /** Уровень по номеру: из набора, иначе генератор (и запасной — уровень Хутора по кругу). */
 export function levelData(L: number): LevelData {
   const j = LEVELS[L];
-  if (j) return fromJson(j);
+  if (j) {
+    const lv = fromJson(j);
+    // Меньше лучшего решения лимит не опускаем: уровень должен проходиться.
+    if (movesExtra[L]) lv.moves = Math.max(lv.best ?? 1, lv.moves + movesExtra[L]);
+    return lv;
+  }
   return genLevel(L) ?? fromJson(LEVELS[((L - 1) % 30) + 1]) ?? genLevel(((L - 1) % 30) + 1)!;
 }

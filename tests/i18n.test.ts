@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { allKeys, format, pseudo, setLocale, systemLang, table, tk, type Lang } from '../src/i18n';
+import names from '../src/data/languages.json';
+import { allKeys, format, LANGS, loadLang, pseudo, setLocale, systemLang, table, tk } from '../src/i18n';
 
 describe('i18n: шаблоны, множественное число, числа', () => {
   afterEach(() => setLocale('en'));
@@ -40,16 +41,20 @@ describe('i18n: шаблоны, множественное число, числ�
     expect(p.length).toBeGreaterThanOrEqual(Math.floor('Restore '.length * 1.4));
   });
 
-  it('язык системы: ru (и be/kk), остальное — en', () => {
+  it('язык системы: первый из игры, иначе en', () => {
     expect(systemLang(['ru-RU'])).toBe('ru');
-    expect(systemLang(['be-BY'])).toBe('ru');
-    expect(systemLang(['de-DE', 'ru'])).toBe('ru');
-    expect(systemLang(['uk-UA'])).toBe('en');
-    expect(systemLang(['pl-PL'])).toBe('en');
+    expect(systemLang(['be-BY'])).toBe('be');
+    expect(systemLang(['ja-JP', 'de-DE', 'ru'])).toBe('de');
+    expect(systemLang(['pt-AO'])).toBe('pt-PT');
+    expect(systemLang(['pt'])).toBe('pt-BR');
+    expect(systemLang(['no'])).toBe('nb');
+    expect(systemLang(['ja'])).toBe('en');
     expect(systemLang([])).toBe('en');
   });
 
-  it('все ключи во всех языках', () => {
-    for (const lang of ['en', 'ru'] as Lang[]) expect(Object.keys(table(lang)).sort()).toEqual([...allKeys()].sort());
+  it('все ключи во всех языках', async () => {
+    await Promise.all(LANGS.map(loadLang));
+    expect(Object.keys(names).sort()).toEqual([...LANGS].sort());
+    for (const lang of LANGS) expect(Object.keys(table(lang)).sort()).toEqual([...allKeys()].sort());
   });
 });

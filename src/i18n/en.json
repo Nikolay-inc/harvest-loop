@@ -360,5 +360,9 @@
   "note_quests": "New daily tasks are on the farm",
   "coach_login": "A gift every day! Missing one day is fine",
   "coach_daily": "Daily level: double harvest and a chest star",
-  "coach_market_farm": "The Market is open for three days! Come for gifts"
+  "coach_market_farm": "The Market is open for three days! Come for gifts",
+  "set_language": "Language",
+  "lang_system": "Same as device",
+  "set_privacy": "Privacy",
+  "set_terms": "Terms"
 }

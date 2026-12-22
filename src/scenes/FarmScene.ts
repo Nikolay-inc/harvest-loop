@@ -438,12 +438,12 @@ export class FarmScene extends Phaser.Scene {
     let models: TractorId[] = [];
     if (claimStarTractors(JSON.parse(JSON.stringify(this.save)) as SaveData).length) SaveService.update((d) => void (models = claimStarTractors(d)));
     for (const id of models) {
-      track('tractor_unlock', { id, via: 'stars' });
       this.reward(t('tractor_new'), { coins: 0, boosters: [], tractor: id });
     }
   }
 
   private reward(title: string, r: Reward, opts: { chest?: boolean; note?: string } = {}) {
+    if (r.tractor) track('tractor_unlock', { id: r.tractor, via: 'reward' });
     this.rewards.push(() => openReward(this, title, r, opts));
     this.nextReward();
   }
@@ -859,7 +859,7 @@ export class FarmScene extends Phaser.Scene {
     if (!ok || !b) return;
     this.puff(id, true);
     sfx('upgrade');
-    track('farm_upgrade', { type: b.type, level: b.lv });
+    track('building_upgrade', { type: b.type, level: b.lv });
     this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
     this.cozyCheck();
     this.progress();
@@ -901,7 +901,7 @@ export class FarmScene extends Phaser.Scene {
     sparkles(this, s.x, s.y, HUD - 10);
     dust(this, s.x, s.y, HUD - 11);
     sfx('win');
-    track('plot_open', { plot: p });
+    track('plot_unlock', { plot: p });
     this.say(t('plot_opened'));
   }
 
@@ -990,7 +990,7 @@ export class FarmScene extends Phaser.Scene {
     this.puff(put.id);
     if (g.stock === undefined) {
       sfx('buy');
-      track('farm_buy', { type: g.type, level: this.save.level });
+      track('building_buy', { type: g.type, level: this.save.level });
       if (currency(g.type) === 'harvest') sparkles(this, W / 2, this.view.y + this.view.h / 2, HUD - 9);
     }
     // Дорожки, заборы и грядки ставят рядами: следующая — сразу рядом.

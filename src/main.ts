@@ -2,11 +2,20 @@ import Phaser from 'phaser';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
+import '@fontsource/noto-sans/greek-700.css';
+import '@fontsource/noto-sans/greek-800.css';
+import '@fontsource/noto-sans/greek-900.css';
+import '@fontsource/noto-sans-georgian/georgian-700.css';
+import '@fontsource/noto-sans-georgian/georgian-800.css';
+import '@fontsource/noto-sans-georgian/georgian-900.css';
+import '@fontsource/noto-sans-armenian/armenian-700.css';
+import '@fontsource/noto-sans-armenian/armenian-800.css';
+import '@fontsource/noto-sans-armenian/armenian-900.css';
 import { Preferences } from '@capacitor/preferences';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { initAudio } from './audio/sfx';
 import { Account } from './cloud/account';
-import { LANGS, setLocale, systemLang, type Locale } from './i18n';
+import { isLang, loadLang, setLocale, systemLang, type Locale } from './i18n';
 import { initLifecycle } from './lifecycle';
 import { isNative } from './platform';
 import { ArtPreviewScene } from './scenes/ArtPreviewScene';
@@ -17,25 +26,19 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { createPreferencesBackend } from './state/preferencesBackend';
 import { SaveService } from './state/save';
 import { openAuthDialog, setGameInputHooks } from './ui/AuthDialog';
+import { loadFontsFor } from './ui/fonts';
 import { C, H, W } from './ui/theme';
 import { refreshScaleOnRotate } from './ui/viewport';
-import { track } from './analytics';
+import { sessionStart } from './analytics';
+import { initRemote } from './analytics/remoteConfig';
 
-/** Язык: ?lang=en|ru|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
-function initLocale() {
+/** Язык: ?lang=<язык>|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
+async function initLocale() {
   const urlLang = new URLSearchParams(location.search).get('lang') as Locale | null;
   const saved = SaveService.load().settings.lang;
-  setLocale(urlLang && ([...LANGS, 'qps'] as string[]).includes(urlLang) ? urlLang : saved || systemLang());
-}
-
-/** Образец для загрузки шрифта: латиница и кириллица (у Nunito это разные файлы). */
-const FONT_SAMPLE = 'Harvest \u0424\u0435\u0440\u043c\u0430';
-
-/** Холст рисует текст только загруженным шрифтом — ждём Nunito (не дольше 1,5 с, иначе запасной шрифт). */
-function fontsReady(): Promise<unknown> {
-  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
-  const load = Promise.all([document.fonts.load('900 48px Nunito', FONT_SAMPLE), document.fonts.load('800 48px Nunito', FONT_SAMPLE), document.fonts.load('700 48px Nunito', FONT_SAMPLE)]);
-  return Promise.race([load, new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
+  const lang = urlLang && (urlLang === 'qps' || isLang(urlLang)) ? urlLang : saved || systemLang();
+  await Promise.all([loadLang(lang).catch(() => undefined), loadFontsFor(lang)]);
+  setLocale(lang);
 }
 
 /** Нативный вызов на старте: ошибка или зависание (дольше ms) не останавливают запуск — вернётся fallback. */
@@ -63,8 +66,8 @@ async function boot() {
     const prefs = await safeNative('preferences', () => createPreferencesBackend(Preferences, { legacyLocalStorage: localStorage }), null, 5000);
     if (prefs) SaveService.setBackend(prefs);
   }
-  initLocale();
-  await fontsReady();
+  initRemote(location.search);
+  await initLocale();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -95,7 +98,7 @@ async function boot() {
     if (e.type === 'link_error') openAuthDialog('login', { message: { text: e.message } });
   });
   if (isNative()) game.events.once('poststep', hideSplash);
-  track('session_start');
+  sessionStart();
   // Для отладки в консоли браузера во время разработки.
   if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
 }

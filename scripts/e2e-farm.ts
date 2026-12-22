@@ -10,16 +10,19 @@ import { ITEM_TYPES } from '../src/data/buildings';
 import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
 import { emptySave, type SaveData } from '../src/state/save';
+import { LANGS } from '../src/i18n';
+import { richSave } from './richSave';
 
 const OUT = 'e2e-out';
-const PORT = 5198;
 const SIZES = [
   { width: 375, height: 667 },
   { width: 430, height: 932 },
 ];
 mkdirSync(OUT, { recursive: true });
-const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ server: { port: 5198 }, logLevel: 'error' });
 await server.listen();
+/** Порт занят другой программой — Vite берёт следующий свободный. */
+const PORT = (server.httpServer!.address() as { port: number }).port;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors: string[] = [];
 
@@ -97,7 +100,25 @@ const drag = async (page: Page, a: { x: number; y: number }, b: { x: number; y: 
   await page.mouse.up();
   await go(page, 400);
 };
-/** Часть прогона: `-- basic`, `developed`, `progress`, `store`, `daily`, `qps`; без имени — всё. */
+/** Объект открытого окна по имени (setName). */
+const named = (name: string) =>
+  `(() => { let hit = null; const walk = (o) => { if (o.name === ${JSON.stringify(name)}) hit = o; (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; })()`;
+/** Подписи окна, которые вышли за край экрана. */
+const outside = () => {
+  const s = (window as any).game.scene.getScene('Farm');
+  const hit: string[] = [];
+  const walk = (o: any, shown: boolean) => {
+    if (!shown || o.visible === false || o === s.world.root) return;
+    if (o.type === 'Text' && o.text.trim()) {
+      const b = o.getBounds();
+      if (b.left < s.view.x - 1 || b.right > s.view.x + s.view.w + 1) hit.push(o.text);
+    }
+    (o.list || []).forEach((c: any) => walk(c, shown));
+  };
+  s.children.list.forEach((o: any) => walk(o, true));
+  return hit;
+};
+/** Часть прогона: `-- basic`, `developed`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -110,37 +131,6 @@ const shot = async (page: Page, name: string) => {
   await draw(page);
   await page.screenshot({ path: `${OUT}/farm-${name}.png` });
 };
-
-/** Развитая ферма: много построек, оба новых района. */
-function richSave(): SaveData {
-  const d = emptySave();
-  Object.assign(d, { level: 66, harvest: 4000, coins: 9000, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
-  for (let i = 1; i <= 65; i++) d.stars[i] = 3;
-  d.plots = d.plots.map((_, p) => p < 11 || [13, 14, 16, 25, 28].includes(p));
-  const add = (type: string, x: number, y: number, lv = 1, t0 = 0) => d.buildings.push({ id: `b${d.buildings.length}`, type, x, y, lv, t0 });
-  add('coop', 6, 3, 3);
-  add('mill', 6, 6, 2);
-  add('garage', 3, 0);
-  add('cottage', 0, 0, 2);
-  add('well', 5, 1);
-  add('pond', 6, 0);
-  for (let x = 3; x < 8; x++) add('path', x, 8);
-  for (let x = 6; x < 9; x++) add('fence', x, 5);
-  add('fence', 8, 4);
-  add('fence', 8, 3);
-  add('bakery', 3, 13);
-  add('smithy', 6, 13);
-  add('birch', 5, 15);
-  add('gazebo', 3, 16);
-  add('cafe', 5, 17);
-  for (let x = 3; x < 6; x++) add('stonepath', x, 18);
-  add('cheese', 3, 26);
-  add('citylamp', 3, 29);
-  add('kiosk', 4, 29);
-  add('clock', 5, 29);
-  add('bigfountain', 3, 30);
-  return d;
-}
 
 try {
   if (process.argv.includes('--skins')) {
@@ -247,6 +237,11 @@ try {
       await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(4.5, 15, 540, 960));
       await go(rich, 150);
       await shot(rich, `village-${w}`);
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(3, 9.5, 540, 960));
+      await go(rich, 2600);
+      await shot(rich, `herd-${w}`);
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(4.5, 15, 540, 960));
+      await go(rich, 150);
       await click(rich, await cell(rich, 7.5, 16.5));
       await shot(rich, `plot-${w}`);
       await rich.keyboard.press('Escape');
@@ -486,6 +481,40 @@ try {
       await page.context().close();
     });
     await Promise.all(daily);
+    // Языки: выбрать каждый в настройках, открыть окна; подпись не выходит за экран, выбор сохраняется.
+    const langs = only('langs').map(async (size) => {
+      const w = size.width;
+      const page = await open(size, { ...emptySave(), level: 12, coins: 500 });
+      const f = `window.game.scene.getScene('Farm')`;
+      const settings = `import('/src/ui/settingsWindow.ts').then((m) => void m.openSettings(${f}))`;
+      for (const lang of LANGS) {
+        await page.evaluate(settings);
+        await go(page, 500);
+        if (lang === LANGS[0]) await shot(page, `lang-settings-${w}`);
+        await click(page, await ui(page, named('set_language')), 600);
+        if (lang === LANGS[0]) await shot(page, `lang-list-${w}`);
+        await draw(page);
+        const at = await ui(page, named(`lang_${lang}`));
+        await page.mouse.click(at.x, at.y);
+        await page.waitForFunction((l) => (window as any).game.scene.getScene('Farm').save.settings.lang === l, lang, { timeout: 20_000 });
+        await page.evaluate(() => (window as any).game.step(((window as any).hlNow += 16), 16));
+        await page.waitForFunction(() => (window as any).game.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').playBtn?.active, null, { timeout: 20_000 });
+        await page.evaluate(() => void ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 33));
+        await go(page, 400);
+        const bad: string[] = [];
+        for (const [name, open] of [['settings', settings], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`]]) {
+          await page.evaluate(open.startsWith('import') ? open : `void ${open}`);
+          await go(page, 500);
+          bad.push(...(await page.evaluate(outside)));
+          if (w === SIZES[0].width) await shot(page, `lang-${name}-${lang}`);
+          await page.keyboard.press('Escape');
+          await go(page, 400);
+        }
+        expect(!bad.length, `${w}: ${lang} — подписи в пределах экрана${bad.length ? `: ${bad.join(' | ')}` : ''}`);
+      }
+      await page.context().close();
+    });
+    await Promise.all(langs);
     if (part && part !== 'qps') throw 0;
     const q = await open(SIZES[0], { ...emptySave(), level: 12 }, 'qps');
     await q.evaluate(() => (window as any).game.scene.getScene('Farm').shop('deco'));

@@ -1,5 +1,6 @@
-// Аналитика — заглушка до этапа 11 (Firebase Analytics и Remote Config). События уже пишутся через track():
-// пока они копятся в памяти (последние 200, для отладки и тестов) и в разработке выводятся в консоль.
+// Аналитика (этап 11.1): события пишутся через track(); поставщик (Firebase) ставится `setAnalyticsProvider`, как только
+// появятся ключи. Без него события копятся в памяти (последние 200) и в разработке выводятся в консоль.
+// Имена — таблица EVENTS: новое событие сначала сюда (тест tests/remote.test.ts сверяет с кодом).
 
 export type Params = Record<string, string | number | boolean>;
 export interface TrackedEvent {
@@ -11,9 +12,50 @@ export interface TrackedEvent {
 const MAX = 200;
 const buffer: TrackedEvent[] = [];
 
-export function track(name: string, params: Params = {}) {
+export const EVENTS = [
+  // Запуск и дни
+  'session_start', 'session_day', 'art_fallback', 'signup', 'login', 'logout', 'language',
+  // Уровень
+  'level_start', 'level_win', 'level_fail', 'booster_use', 'booster_buy', 'continue_used', 'tutorial_step',
+  // Ферма и прокачка
+  'building_buy', 'building_upgrade', 'plot_unlock', 'district_open', 'farm_plant', 'farm_collect', 'cozy_step',
+  'chest_open', 'quest_done', 'farmer_level', 'tractor_unlock', 'tractor_pick',
+  // Ежедневное и «Рынок»
+  'login_reward', 'daily_start', 'daily_win', 'daily_fail', 'market_start', 'market_win', 'market_fail', 'market_help',
+  // Реклама и покупки
+  'ad_rewarded_start', 'ad_rewarded_done', 'ad_rewarded_skip', 'ad_interstitial', 'store_open', 'starter_show', 'noads_offer',
+  'iap_start', 'iap_done', 'iap_fail', 'iap_restore',
+] as const;
+export type EventName = (typeof EVENTS)[number];
+
+export type AnalyticsProvider = (name: EventName, params: Params) => void;
+let provider: AnalyticsProvider | null = null;
+export const setAnalyticsProvider = (p: AnalyticsProvider | null) => void (provider = p);
+
+const DAY_KEY = 'harvest-loop.days';
+
+/** Запуск игры; первый за день — ещё и session_day: какой это день от первого запуска на устройстве (0, 1, 2…). */
+export function sessionStart(now = new Date()) {
+  track('session_start');
+  try {
+    const today = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+    const [first, last] = (localStorage.getItem(DAY_KEY) ?? `${today},-1`).split(',').map(Number);
+    if (last === today) return;
+    localStorage.setItem(DAY_KEY, `${first},${today}`);
+    track('session_day', { day: Math.max(0, today - first) });
+  } catch {
+    // Хранилища нет — без дней.
+  }
+}
+
+export function track(name: EventName, params: Params = {}) {
   buffer.push({ name, params, t: Date.now() });
   if (buffer.length > MAX) buffer.splice(0, buffer.length - MAX);
+  try {
+    provider?.(name, params);
+  } catch {
+    // Аналитика не мешает игре.
+  }
   if (import.meta.env.DEV && import.meta.env.MODE !== 'test') console.debug('[analytics]', name, params);
 }
 

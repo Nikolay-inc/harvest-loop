@@ -136,7 +136,7 @@ export const SEEDS = {
   tomato: { time: 40 * MIN, coins: 6, xp: 2, level: 6 },
   eggplant: { time: 50 * MIN, coins: 7, xp: 2, level: 10 },
   blueberry: { time: 60 * MIN, coins: 8, xp: 2, level: 15 },
-} as const;
+};
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);
 

@@ -9,21 +9,22 @@ import { dayKey } from '../src/data/quests';
 import { emptySave, type SaveData } from '../src/state/save';
 
 const OUT = 'e2e-out';
-const PORT = 5197;
 const SIZES = [
   { width: 375, height: 667 },
   { width: 430, height: 932 },
 ];
 mkdirSync(OUT, { recursive: true });
-const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ server: { port: 5197 }, logLevel: 'error' });
 await server.listen();
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+/** Порт занят другой программой — Vite берёт следующий свободный. */
+const PORT = (server.httpServer!.address() as { port: number }).port;
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist'] });
 const errors: string[] = [];
-// Прогон короче минуты; дольше — значит, что-то зависло.
+// Прогон — около минуты (отрисовка на видеокарте: программная на загруженной машине не укладывалась); 5 минут — значит, завис.
 setTimeout(() => {
   console.error('ошибка: прогон завис');
   process.exit(1);
-}, 100_000).unref();
+}, 300_000).unref();
 let checks = 0;
 function expect(ok: boolean, what: string) {
   checks++;

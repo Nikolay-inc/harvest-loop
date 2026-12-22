@@ -3,11 +3,15 @@
 import type Phaser from 'phaser';
 import { sfx, syncMusic } from '../audio/sfx';
 import { Account } from '../cloud/account';
-import { t } from '../i18n';
+import { track } from '../analytics';
+import names from '../data/languages.json';
+import { LANGS, loadLang, setLocale, systemLang, t } from '../i18n';
+import { LEGAL_URL } from '../platform';
 import { askNotify, canNotify } from '../notify';
-import { SaveService } from '../state/save';
+import { SaveService, type SavedLang } from '../state/save';
 import { openAuthDialog } from './AuthDialog';
 import { button, fitText, openWindow, text } from './farmWindows';
+import { loadFontsFor } from './fonts';
 import { OUTLINE } from './icons';
 import { TYPE } from './typo';
 
@@ -18,9 +22,9 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
   // Напоминания — только в приложении.
   const ROWS = ALL.filter((k) => k !== 'notify' || canNotify());
   const extra = (ROWS.length - 4) * 66;
-  const win = openWindow(scene, { w: 860, h: 860 + 2 * extra, title: t('set_title') });
+  const win = openWindow(scene, { w: 860, h: 1260 + 2 * extra, title: t('set_title') });
   ROWS.forEach((key, i) => {
-    const y = -270 - extra + i * 132;
+    const y = -470 - extra + i * 132;
     const label = text(scene, -350, y, t(LABEL[key]), TYPE.body + 4).setOrigin(0, 0.5);
     fitText(label, 480);
     const sw = scene.add.container(270, y).setName(`set_${key}`);
@@ -48,6 +52,50 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
     });
     win.content.add([label, sw, zone]);
   });
-  win.content.add(button(scene, 0, 290 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 460, 'cream'));
+  const lang = SaveService.load().settings.lang;
+  win.content.add([
+    button(scene, 0, 80 + extra, `${t('set_language')}: ${lang ? names[lang] : t('lang_system')}`, () => (win.close(), openLanguages(scene)), 700, 'cream').setName('set_language'),
+    button(scene, 0, 220 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 700, 'cream'),
+    // Документы — на сайте студии.
+    button(scene, 0, 365 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
+    button(scene, 0, 490 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
+  ]);
+  return win;
+}
+
+/** Выбор языка: «как на устройстве» и 33 языка, каждый — своим именем. */
+function openLanguages(scene: Phaser.Scene) {
+  const win = openWindow(scene, { w: 960, h: 1700, title: t('set_language') });
+  const now = SaveService.load().settings.lang;
+  const list: [SavedLang, string][] = [['', t('lang_system')], ...LANGS.map((l): [SavedLang, string] => [l, names[l]])];
+  const rows = Math.ceil(list.length / 2);
+  let busy = false;
+  list.forEach(([lang, name], i) => {
+    const x = i < rows ? -222 : 222;
+    const y = -715 + (i % rows) * 89;
+    const g = scene.add.graphics();
+    const on = lang === now;
+    g.fillStyle(on ? 0x5cb531 : 0xe0c69a, 1).fillRoundedRect(x - 212, y - 39, 424, 78, 22);
+    g.fillStyle(on ? 0xeaf7d6 : 0xfffdf6, 1).fillRoundedRect(x - 208, y - 35, 416, 68, 18);
+    const zone = scene.add.zone(x, y, 424, 86).setInteractive({ useHandCursor: true }).setName(`lang_${lang}`);
+    zone.on('pointerup', async () => {
+      if (busy) return;
+      busy = true;
+      sfx('tap');
+      const next = lang || systemLang();
+      try {
+        await Promise.all([loadLang(next), loadFontsFor(next)]);
+      } catch {
+        // Кусок языка не загрузился (нет сети в браузере) — остаёмся на прежнем.
+        busy = false;
+        return;
+      }
+      SaveService.update((d) => void (d.settings.lang = lang));
+      track('language', { lang: next });
+      setLocale(next);
+      scene.scene.restart();
+    });
+    win.content.add([g, fitText(text(scene, x, y - 2, name, TYPE.body), 390), zone]);
+  });
   return win;
 }

@@ -1,7 +1,7 @@
 // Бустеры и продолжение (этап 2.3): покупка, расход, цены, «Разворот» с 71-го уровня.
 
 import { describe, expect, it } from 'vitest';
-import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_PRICE, payContinue, TURN_FROM, useBooster } from '../src/data/boosters';
+import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE, payContinue, TURN_FROM, useBooster } from '../src/data/boosters';
 import { normalize } from '../src/state/save';
 
 const fresh = (coins: number) => {
@@ -13,7 +13,7 @@ const fresh = (coins: number) => {
 describe('бустеры', () => {
   it('цены по плану: 60 / 50 / 70, продолжение — 60', () => {
     expect(BOOSTER_PRICE).toEqual({ tow: 60, shed: 50, turn: 70 });
-    expect(CONTINUE_PRICE).toBe(60);
+    expect(CONTINUE.price).toBe(60);
   });
 
   it('покупка списывает монеты и кладёт бустер в запас; денег мало — ничего не меняется', () => {

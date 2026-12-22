@@ -446,7 +446,9 @@ export function addRibbon(scene: Phaser.Scene, x: number, y: number, w: number, 
     g.lineStyle(5, OUTLINE, 1).strokePoints(main, true);
     c.add(g);
   }
-  c.add(scene.add.text(0, key ? -h * 0.06 : -h * 0.12, label, labelStyle(TYPE.title)).setOrigin(0.5));
+  const title = scene.add.text(0, key ? -h * 0.06 : -h * 0.12, label, labelStyle(TYPE.title)).setOrigin(0.5);
+  // Длинный заголовок (армянский, греческий) сжимается до лицевой части ленты, без хвостов.
+  c.add(title.setScale(Math.min(1, (w - h * 1.5) / title.width)));
   c.setSize(w, h);
   return c;
 }

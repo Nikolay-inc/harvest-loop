@@ -19,7 +19,7 @@ export const BOOSTER_ICON = { tow: 'tow', shed: 'shed_plus', turn: 'turn' } as c
 export const TURN_FROM = 71;
 
 /** Цена продолжения после проигрыша (монеты) и сколько ходов оно даёт. */
-export const CONTINUE_PRICE = 60;
+export const CONTINUE = { price: 60 };
 export const CONTINUE_MOVES = 5;
 
 /** Бустеры на экране уровня по порядку. */
@@ -44,7 +44,7 @@ export function useBooster(d: SaveData, k: BoosterKind): boolean {
 
 /** Заплатить за продолжение; false — не хватает монет. */
 export function payContinue(d: SaveData): boolean {
-  if (d.coins < CONTINUE_PRICE) return false;
-  d.coins -= CONTINUE_PRICE;
+  if (d.coins < CONTINUE.price) return false;
+  d.coins -= CONTINUE.price;
   return true;
 }

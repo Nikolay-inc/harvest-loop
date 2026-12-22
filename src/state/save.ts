@@ -3,6 +3,7 @@
 // src/cloud/sync.ts. Формат — по плану (шаг 1.2); поля этапов 2–10 пока пустые и заполняются своими шагами.
 // Логика без Phaser — покрыта тестами (tests/save.test.ts).
 
+import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
@@ -11,7 +12,8 @@ export const SAVE_VERSION = 5;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
-export type Lang = '' | 'en' | 'ru';
+/** '' — язык устройства. */
+export type SavedLang = '' | Lang;
 
 /** Постройка на карте фермы (этап 5): id — уникальный, type — из каталога, x/y — клетка, lv — 1–3, t0 — начало цикла, мс. */
 export interface Building {
@@ -45,7 +47,7 @@ export interface Quests {
 /** Настройки устройства: в облако не уходят и при слиянии не меняются. */
 export interface Settings {
   /** Язык интерфейса; пусто — как в системе. */
-  lang: Lang;
+  lang: SavedLang;
   sound: boolean;
   music: boolean;
   vibration: boolean;
@@ -217,7 +219,7 @@ function normalizeShop(raw: unknown): ShopState {
 function normalizeSettings(raw: unknown): Settings {
   const s = defaultSettings();
   if (!isObj(raw)) return s;
-  if (raw.lang === 'en' || raw.lang === 'ru' || raw.lang === '') s.lang = raw.lang;
+  if (isLang(raw.lang) || raw.lang === '') s.lang = raw.lang;
   for (const k of ['sound', 'music', 'vibration', 'reduceMotion', 'notify'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
   return s;
 }
