@@ -17,3 +17,6 @@ android/keystore.properties
 
 # Разметка нарезки картинок (npm run art)
 art-src/_debug/
+
+# Скриншоты проверки (npm run e2e)
+e2e-out/

@@ -167,7 +167,8 @@ export class LevelScene extends Phaser.Scene {
       this.syncBadge(k);
     });
 
-    if (import.meta.env.DEV) addButton(this, W - 40 - 120, rowY - 120, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
+    // Боту и снимкам (npm run e2e) кнопка не нужна.
+    if (import.meta.env.DEV && !navigator.webdriver) addButton(this, W - 40 - 120, rowY - 120, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
 
     this.G.on((e) => {
       if (e.type === 'launch') this.onLaunch(e.train, e.from);
