@@ -129,7 +129,6 @@
   "district_2": "Town",
   "district_1_note": "Land across the river: a bridge, new buildings and decor.",
   "district_2_note": "A square, a town hall and the finest buildings.",
-  "gate_short": "Level {level} · {stars}★",
   "open": "Open",
   "need_level": "Reach level {n}",
   "need_stars": "Stars: {have} of {n}",
@@ -364,5 +363,6 @@
   "set_language": "Language",
   "lang_system": "Same as device",
   "set_privacy": "Privacy",
-  "set_terms": "Terms"
+  "set_terms": "Terms",
+  "road_hint": "No road access: {n}.\nA path to the main road speeds up work by 10%"
 }

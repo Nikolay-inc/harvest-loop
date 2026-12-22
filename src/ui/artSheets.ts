@@ -22,6 +22,8 @@ export interface ArtSheet {
   shadow?: boolean;
   /** Лист на белом фоне: белые просветы внутри объектов (между стойками) — тоже фон. */
   holes?: boolean;
+  /** У этих объектов убрать траву под ними (машина ездит по дороге). */
+  noGrass?: string[];
 }
 
 export const ART_SHEETS: readonly ArtSheet[] = manifest.sheets as ArtSheet[];

@@ -111,7 +111,7 @@ try {
           // Камера плывёт от двора к деревне.
           const p = i / frames;
           const e = p * p * (3 - 2 * p);
-          s.world.centerOn(4.5, 4 + e * 11, s.view.x + s.view.w / 2, s.view.y + s.view.h / 2);
+          s.world.centerOn(4.5, 6 + e * 11, s.view.x + s.view.w / 2, s.view.y + s.view.h / 2);
         }
         w.hlRun(33, each);
         await w.hlFrame(c.text, i / frames, !!('end' in c && c.end));

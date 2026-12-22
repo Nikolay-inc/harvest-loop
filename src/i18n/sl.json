@@ -129,7 +129,6 @@
   "district_2": "Mestece",
   "district_1_note": "Zemlja čez reko: most, nove stavbe in okraski.",
   "district_2_note": "Trg, mestna hiša in najlepše stavbe.",
-  "gate_short": "Stopnja {level} · {stars}★",
   "open": "Odpri",
   "need_level": "Dosezi stopnjo {n}",
   "need_stars": "Zvezde: {have} od {n}",
@@ -364,5 +363,6 @@
   "set_language": "Jezik",
   "lang_system": "Kot na napravi",
   "set_privacy": "Zasebnost",
-  "set_terms": "Pogoji"
+  "set_terms": "Pogoji",
+  "road_hint": "Brez dostopa: {n}.\nPot do glavne ceste pospeši delo za 10 %"
 }

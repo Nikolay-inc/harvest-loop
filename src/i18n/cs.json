@@ -129,7 +129,6 @@
   "district_2": "Městečko",
   "district_1_note": "Půda za řekou: most, nové budovy a ozdoby.",
   "district_2_note": "Náměstí, radnice a ty nejkrásnější budovy.",
-  "gate_short": "Úroveň {level} · {stars}★",
   "open": "Otevřít",
   "need_level": "Dosáhni úrovně {n}",
   "need_stars": "Hvězdy: {have} z {n}",
@@ -364,5 +363,6 @@
   "set_language": "Jazyk",
   "lang_system": "Podle zařízení",
   "set_privacy": "Soukromí",
-  "set_terms": "Podmínky"
+  "set_terms": "Podmínky",
+  "road_hint": "Bez příjezdu: {n}.\nCestička k hlavní silnici zrychlí práci o 10 %"
 }

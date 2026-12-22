@@ -46,7 +46,7 @@ export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 /** Значки с листа icons.png. */
 export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
 /** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
-export const ICONS_TODO = ['build', 'store', 'undo', 'check', 'video', 'noads', 'gift', 'calendar', 'crate'] as const;
+export const ICONS_TODO = ['build', 'store', 'undo', 'check', 'video', 'noads', 'gift', 'calendar', 'crate', 'noroad'] as const;
 /** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
 export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
 export type IconName = (typeof ALL_ICONS)[number];
@@ -67,6 +67,9 @@ export const ART = {
   animal: (a: Animal, eat: boolean) => `animals/${a}${eat ? '_eat' : ''}`,
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
+
+/** Грузовик заказов (лист farm_animals): нарисован носом влево, вправо — отражение. */
+export const TRUCK_ART = 'buildings/truck';
 
 /** Предметы фермы, у которых картинка уже есть на листах farm_start, farm_land и beds. */
 const ITEM_NAMES: Partial<Record<ItemType, string>> = {

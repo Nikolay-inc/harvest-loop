@@ -273,6 +273,16 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       g.lineStyle(r * 0.42, OUTLINE, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
       return void g.lineStyle(r * 0.26, 0xe8423f, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
     }
+    case 'noroad': {
+      // Дорожка, перечёркнутая красным: к постройке нет подъезда.
+      g.fillStyle(OUTLINE, 1).fillCircle(x, y, r * 0.98);
+      g.fillStyle(0xfff6e4, 1).fillCircle(x, y, r * 0.86);
+      g.fillStyle(0xe2bd82, 1).fillTriangle(x - r * 0.5, y + r * 0.66, x + r * 0.5, y + r * 0.66, x + r * 0.16, y - r * 0.66).fillTriangle(x - r * 0.5, y + r * 0.66, x - r * 0.16, y - r * 0.66, x + r * 0.16, y - r * 0.66);
+      g.lineStyle(r * 0.12, 0x9a7442, 1).lineBetween(x, y + r * 0.56, x, y + r * 0.24).lineBetween(x, y + r * 0.02, x, y - r * 0.22);
+      g.lineStyle(r * 0.34, OUTLINE, 1).lineBetween(x - r * 0.56, y - r * 0.56, x + r * 0.56, y + r * 0.56);
+      g.lineStyle(r * 0.2, 0xe8423f, 1).lineBetween(x - r * 0.56, y - r * 0.56, x + r * 0.56, y + r * 0.56);
+      break;
+    }
     case 'calendar': {
       // Листок календаря со звездой — уровень дня.
       g.fillStyle(0xfffaf0, 1).fillRoundedRect(x - r * 0.75, y - r * 0.62, r * 1.5, r * 1.42, r * 0.2);

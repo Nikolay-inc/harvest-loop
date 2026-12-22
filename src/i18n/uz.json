@@ -129,7 +129,6 @@
   "district_2": "Shaharcha",
   "district_1_note": "Daryoning narigi yogʻi: koʻprik, yangi binolar va bezaklar.",
   "district_2_note": "Maydon, ratusha va eng chiroyli binolar.",
-  "gate_short": "{level}-daraja · {stars}★",
   "open": "Ochish",
   "need_level": "Kerakli daraja: {n}",
   "need_stars": "Yulduzlar: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Til",
   "lang_system": "Qurilmadagidek",
   "set_privacy": "Maxfiylik",
-  "set_terms": "Shartlar"
+  "set_terms": "Shartlar",
+  "road_hint": "Yoʻlsiz: {n}.\nAsosiy yoʻlga boradigan yoʻlak ishni 10% tezlashtiradi"
 }

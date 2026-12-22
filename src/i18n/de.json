@@ -129,7 +129,6 @@
   "district_2": "Städtchen",
   "district_1_note": "Land überm Fluss: eine Brücke, neue Gebäude und Deko.",
   "district_2_note": "Ein Platz, ein Rathaus und die schönsten Gebäude.",
-  "gate_short": "Level {level} · {stars}★",
   "open": "Öffnen",
   "need_level": "Erreiche Level {n}",
   "need_stars": "Sterne: {have} von {n}",
@@ -364,5 +363,6 @@
   "set_language": "Sprache",
   "lang_system": "Wie am Gerät",
   "set_privacy": "Datenschutz",
-  "set_terms": "Bedingungen"
+  "set_terms": "Bedingungen",
+  "road_hint": "Ohne Zufahrt: {n}.\nEin Weg zur Hauptstraße beschleunigt die Arbeit um 10 %"
 }

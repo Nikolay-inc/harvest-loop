@@ -459,6 +459,51 @@ function nearOwn(labels: Int32Array, w: number, h: number, p: number, id: number
   return false;
 }
 
+/**
+ * Срезать траву под объектом (машина ездит по дороге): зелёное снимается только снаружи — от краёв рамки, поэтому
+ * отсветы в стёклах целы; из остатка берётся самый крупный кусок без нитей травы тоньше 5 px.
+ */
+export function cutGrass(img: Img): Img {
+  const { width: w, height: h } = img;
+  const data = new Uint8Array(img.data);
+  const loose = (p: number) => {
+    const [r, g, b, a] = data.subarray(p * 4, p * 4 + 4);
+    return a < 128 || (g > r - 12 && g > b + 22);
+  };
+  const out0 = new Uint8Array(w * h);
+  const queue: number[] = [];
+  const add = (p: number) => void (!out0[p] && loose(p) && ((out0[p] = 1), queue.push(p)));
+  for (let x = 0; x < w; x++) (add(x), add((h - 1) * w + x));
+  for (let y = 0; y < h; y++) (add(y * w), add(y * w + w - 1));
+  for (let p = queue.pop(); p !== undefined; p = queue.pop()) {
+    if (p % w) add(p - 1);
+    if (p % w < w - 1) add(p + 1);
+    if (p >= w) add(p - w);
+    if (p < w * (h - 1)) add(p + w);
+  }
+  // Сжать на 2 px, взять крупнейший кусок и вернуть размер — но не дальше прежних границ.
+  const thin = dilate(out0, w, h, 2).map((v) => 1 - v) as Uint8Array;
+  const core = label(thin, w, h);
+  const size = new Array<number>(core.count + 1).fill(0);
+  for (const l of core.labels) if (l) size[l]++;
+  const best = size.indexOf(Math.max(...size.slice(1)));
+  const back = dilate(core.labels.reduce((m, l, p) => ((m[p] = l === best ? 1 : 0), m), new Uint8Array(w * h)), w, h, 2);
+  const main = 1;
+  const labels = back.map((v, p) => (v && !out0[p] ? 1 : 0));
+  let [x0, y0, x1, y1] = [w, h, 0, 0];
+  for (let p = 0; p < w * h; p++) {
+    if (labels[p] !== main) {
+      data[p * 4 + 3] = 0;
+      continue;
+    }
+    [x0, x1] = [Math.min(x0, p % w), Math.max(x1, p % w)];
+    [y0, y1] = [Math.min(y0, Math.floor(p / w)), Math.max(y1, Math.floor(p / w))];
+  }
+  const out = new Uint8Array((x1 - x0 + 1) * (y1 - y0 + 1) * 4);
+  for (let y = y0; y <= y1; y++) out.set(data.subarray((y * w + x0) * 4, (y * w + x1 + 1) * 4), (y - y0) * (x1 - x0 + 1) * 4);
+  return { data: out, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
 /** Один масштаб на лист: наибольшая сторона самого крупного объекта становится `size` (не увеличиваем). */
 export function sheetScale(objs: readonly Box[], size: number): number {
   const max = Math.max(...objs.map((o) => Math.max(o.w, o.h)));

@@ -182,7 +182,7 @@ try {
       const date = new Date(2027, 0, 2, 12);
       const save = done(20, { flags: flags('shop', 'chest', 'beds', 'quests', 'garage', 'plot', 'build'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
       save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
-      save.buildings.push({ id: 'b1', type: 'market', x: 3, y: 17, lv: 1, t0: 0 });
+      save.buildings.push({ id: 'b1', type: 'market', x: 3, y: 18, lv: 1, t0: 0 });
       const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);
       const ids = await follow(page, w, 3000);
       expect(ids.join() === 'login', `${w}: вход — ${ids}`);

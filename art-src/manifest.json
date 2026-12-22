@@ -310,13 +310,16 @@
         "sheepfold_1",
         "pigsty_1",
         "apiary_1",
-        "knitting_1",
+        "weaving_1",
         "stall_1",
-        "order_board",
+        "orders_1",
         "truck"
       ],
       "size": 448,
-      "holes": true
+      "holes": true,
+      "noGrass": [
+        "truck"
+      ]
     },
     {
       "file": "animals.png",

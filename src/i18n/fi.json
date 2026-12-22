@@ -129,7 +129,6 @@
   "district_2": "Kaupunki",
   "district_1_note": "Maata joen takana: silta, uusia taloja ja koristeita.",
   "district_2_note": "Tori, raatihuone ja hienoimmat rakennukset.",
-  "gate_short": "Taso {level} · {stars}★",
   "open": "Avaa",
   "need_level": "Pääse tasolle {n}",
   "need_stars": "Tähdet: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Kieli",
   "lang_system": "Sama kuin laitteessa",
   "set_privacy": "Tietosuoja",
-  "set_terms": "Ehdot"
+  "set_terms": "Ehdot",
+  "road_hint": "Ilman tietä: {n}.\nPolku päätielle nopeuttaa työtä 10 %"
 }

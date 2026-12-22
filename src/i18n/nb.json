@@ -129,7 +129,6 @@
   "district_2": "Småbyen",
   "district_1_note": "Land over elva: ei bru, nye bygninger og pynt.",
   "district_2_note": "Et torg, et rådhus og de fineste bygningene.",
-  "gate_short": "Brett {level} · {stars}★",
   "open": "Åpne",
   "need_level": "Nå brett {n}",
   "need_stars": "Stjerner: {have} av {n}",
@@ -364,5 +363,6 @@
   "set_language": "Språk",
   "lang_system": "Samme som enheten",
   "set_privacy": "Personvern",
-  "set_terms": "Vilkår"
+  "set_terms": "Vilkår",
+  "road_hint": "Uten vei: {n}.\nEn sti til hovedveien gjør arbeidet 10 % raskere"
 }

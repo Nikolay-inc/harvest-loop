@@ -129,7 +129,6 @@
   "district_2": "Şəhərcik",
   "district_1_note": "Çayın o tayı: körpü, yeni binalar və bəzəklər.",
   "district_2_note": "Meydan, bələdiyyə və ən gözəl binalar.",
-  "gate_short": "Səviyyə {level} · {stars}★",
   "open": "Aç",
   "need_level": "Lazım olan səviyyə: {n}",
   "need_stars": "Ulduzlar: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Dil",
   "lang_system": "Cihazdakı kimi",
   "set_privacy": "Məxfilik",
-  "set_terms": "Şərtlər"
+  "set_terms": "Şərtlər",
+  "road_hint": "Yolu olmayan: {n}.\nAna yola gedən cığır işi 10% sürətləndirir"
 }

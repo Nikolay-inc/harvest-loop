@@ -16,11 +16,12 @@
 | `icons/noads` | icons.png | 128 | the same blue video screen crossed out by a thick glossy red diagonal bar |
 | `icons/calendar` | icons.png | 128 | cream calendar page with a red top and a big golden star |
 | `icons/crate` | icons.png | 128 | wooden crate full of colorful vegetables |
+| `icons/noroad` | icons.png | 128 | round cream badge with a small sandy dirt road going into the distance, crossed out by a thick glossy red diagonal bar |
 | `icons/gift` | icons.png | 128 | red gift box with a yellow ribbon and a big yellow bow |
 
 ## Новые листы для фермы (этап 5)
 
-Декор трёх этапов и площадь (постройки, мост и вода уже нарисованы). Генерировать в том же чате, где делали `farm_start.png`, — тогда стиль совпадёт. Готовые файлы — в `art-src/` под именами из заголовков; порядок объектов на листе — ровно как в промпте (слева направо, сверху вниз). Нарезку и подключение делает Claude. Порядок важности: `decor_farm.png` → `decor_village.png` → `decor_town.png` → `tex_plaza.png` → `decor_event.png`.
+Декор трёх этапов (постройки, мост и вода уже нарисованы). Генерировать в том же чате, где делали `farm_start.png`, — тогда стиль совпадёт. Готовые файлы — в `art-src/` под именами из заголовков; порядок объектов на листе — ровно как в промпте (слева направо, сверху вниз). Нарезку и подключение делает Claude. Порядок важности: `decor_farm.png` → `decor_village.png` → `decor_town.png` → `tex_plaza.png` → `decor_event.png`.
 
 **decor_farm.png** · 1536×1024 · декор Хутора (`decor/`): `scarecrow`, `lamp`, `well`, `bench`, `hay`, `beehive`, `mailbox`, `woodpile`, `cart`, `swing`, `pond`, `fountain`
 
@@ -38,12 +39,6 @@ Same style as the farm decorations you just drew. Sprite sheet, transparent back
 
 ```text
 Same style as the farm decorations you just drew. Sprite sheet, transparent background, 4×3 grid of 12 separate small-town decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) street clock on a dark green iron post, 2) stone bust of a farmer in a straw hat on a pedestal, 3) elegant black iron street lamp with three glowing globes, 4) iron park bench with wooden seat, 5) green topiary bush trimmed into a ball on a ball, 6) small striped ice cream kiosk, 7) round poster column with a green dome, 8) white iron arch with red roses, 9) cafe table under a yellow parasol, 10) large stone planter with colorful flowers, 11) grand three-tier marble fountain, 12) small striped hot-air balloon tied to the ground with a basket.
-```
-
-**tex_plaza.png** · 1024×1024 · плитка площади (`tiles/tex_plaza`)
-
-```text
-Same style as the road texture you drew. Seamless tileable square texture of warm light-beige cobblestone town square seen strictly from above, hand-painted cartoon style, rounded stones with thin darker gaps, no objects, no text. Edges must tile perfectly on all four sides.
 ```
 
 **decor_event.png** · 1024×1024 · награды «Рынка» (`decor/`): `fairtent`, `garland`, `giantpumpkin`

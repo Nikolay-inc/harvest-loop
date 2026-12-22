@@ -129,7 +129,6 @@
   "district_2": "Kisváros",
   "district_1_note": "Föld a folyón túl: híd, új épületek és díszek.",
   "district_2_note": "Főtér, városháza és a legszebb épületek.",
-  "gate_short": "{level}. pálya · {stars}★",
   "open": "Megnyit",
   "need_level": "Szükséges szint: {n}",
   "need_stars": "Csillag: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Nyelv",
   "lang_system": "Mint az eszközön",
   "set_privacy": "Adatvédelem",
-  "set_terms": "Feltételek"
+  "set_terms": "Feltételek",
+  "road_hint": "Bekötőút nélkül: {n}.\nA főúthoz vezető ösvény 10%-kal gyorsítja a munkát"
 }

@@ -129,7 +129,6 @@
   "district_2": "Miestelis",
   "district_1_note": "Žemė už upės: tiltas, nauji pastatai ir puošmenos.",
   "district_2_note": "Aikštė, rotušė ir gražiausi pastatai.",
-  "gate_short": "{level} lygis · {stars}★",
   "open": "Atverti",
   "need_level": "Pasiek {n} lygį",
   "need_stars": "Žvaigždės: {have} iš {n}",
@@ -364,5 +363,6 @@
   "set_language": "Kalba",
   "lang_system": "Kaip įrenginyje",
   "set_privacy": "Privatumas",
-  "set_terms": "Sąlygos"
+  "set_terms": "Sąlygos",
+  "road_hint": "Be privažiavimo: {n}.\nTakas iki pagrindinio kelio pagreitina darbą 10 %"
 }

@@ -129,7 +129,6 @@
   "district_2": "Staden",
   "district_1_note": "Mark över ån: en bro, nya byggen och dekor.",
   "district_2_note": "Ett torg, ett rådhus och de finaste byggena.",
-  "gate_short": "Nivå {level} · {stars}★",
   "open": "Öppna",
   "need_level": "Nå nivå {n}",
   "need_stars": "Stjärnor: {have} av {n}",
@@ -364,5 +363,6 @@
   "set_language": "Språk",
   "lang_system": "Samma som enheten",
   "set_privacy": "Integritet",
-  "set_terms": "Villkor"
+  "set_terms": "Villkor",
+  "road_hint": "Utan väg: {n}.\nEn stig till huvudvägen gör arbetet 10 % snabbare"
 }

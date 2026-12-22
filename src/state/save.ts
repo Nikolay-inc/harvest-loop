@@ -6,9 +6,9 @@
 import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
 import { PLOT_COUNT, startPlots } from '../farm/map';
-import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
+import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings, toRoad } from '../farm/start';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -290,6 +290,7 @@ export type Migration = (data: Raw) => Raw;
  * v3 — прокачка (этап 6): `farmerSeen`, `chests`, у заданий — `goal`; новых полей нет — значения по умолчанию.
  * v4 — покупки и реклама (этап 9): `shop`.
  * v5 — ежедневное и «Рынок» (этап 10): `daily`, `market`.
+ * v6 — главная дорога (задание 2): граница районов стала на ряд шире, старая ферма получает подъезд.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -307,6 +308,10 @@ export const MIGRATIONS: Record<number, Migration> = {
   2: (d) => d,
   3: (d) => d,
   4: (d) => d,
+  5: (d) => {
+    const buildings = Array.isArray(d.buildings) ? d.buildings.map((b: unknown) => (isObj(b) && Number.isInteger(b.y) ? { ...b, y: (b.y as number) + Math.floor((b.y as number) / 13) } : b)) : d.buildings;
+    return { ...d, ...toRoad(buildings, d.plots) };
+  },
 };
 
 /**

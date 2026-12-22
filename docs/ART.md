@@ -47,7 +47,7 @@ Reply only with the image.
 | 16 | farm\_start.png | 1536×1024 | sprites 3×2 | buildings | house\_1, barn\_1, coop\_1, mill\_1, tree\_apple, flowerbed | 384 |
 | 17 | farm\_land.png | 1536×1024 | sprites 3×2 | map | forest\_plot, sign\_wood, bush, rock, fence\_h, fence\_v | 400 |
 | 18 | farm\_village.png | 2512×1680 | sprites 3×3 | buildings | cottage\_1, garage\_1, smithy\_1, bakery\_1, dairy\_1, market\_1, workshop\_1, cheese\_1, townhall\_1 | 448 |
-| 19 | farm\_animals.png | 2512×1680 | sprites 4×2 | buildings | cowshed\_1, sheepfold\_1, pigsty\_1, apiary\_1, knitting\_1, stall\_1, order\_board, truck | 448 |
+| 19 | farm\_animals.png | 2512×1680 | sprites 4×2 | buildings | cowshed\_1, sheepfold\_1, pigsty\_1, apiary\_1, weaving\_1, stall\_1, orders\_1, truck | 448 |
 | 20 | animals.png | 2512×1680 | sprites 4×2 | animals | hen, cow, sheep, pig, hen\_eat, cow\_eat, sheep\_eat, pig\_eat | 220 |
 | 21 | goods.png | 2048×2048 | sprites 4×4 | goods | egg, milk, wool, bread, honey, truffle, flour, pie, cake, milk\_bottle, butter, cheese, sweater, crate, barn\_full, order\_note | 128 |
 | 22 | bridge.png | 1536×2736 | sprites 1×1 | map | bridge | 420 |

@@ -129,7 +129,6 @@
   "district_2": "Gradić",
   "district_1_note": "Zemlja preko rijeke: most, nove zgrade i ukrasi.",
   "district_2_note": "Trg, vijećnica i najljepše zgrade.",
-  "gate_short": "Razina {level} · {stars}★",
   "open": "Otvori",
   "need_level": "Dođi do razine {n}",
   "need_stars": "Zvjezdice: {have} od {n}",
@@ -364,5 +363,6 @@
   "set_language": "Jezik",
   "lang_system": "Kao na uređaju",
   "set_privacy": "Privatnost",
-  "set_terms": "Uvjeti"
+  "set_terms": "Uvjeti",
+  "road_hint": "Bez prilaza: {n}.\nStaza do glavne ceste ubrzava rad za 10 %"
 }

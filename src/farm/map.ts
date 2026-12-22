@@ -1,5 +1,6 @@
 // Карта фермы (этап 5): одна сетка клеток, на ней три района один под другим — Хутор, Деревня, Городок. Район —
-// 3×4 участка по 3×3 клетки (портрет, как в прототипе), между районами ряд-граница: река с мостом и площадь.
+// 3×4 участка по 3×3 клетки (портрет, как в прототипе). Между районами граница в два ряда: главная дорога на северном
+// берегу (на всю ширину, часть карты) и река; по мосту дорога идёт в следующий район.
 // Без Phaser — тест tests/farm.test.ts.
 
 export const PLOT_COLS = 3;
@@ -10,11 +11,22 @@ export const DISTRICTS = 3;
 export const MAP_COLS = PLOT_COLS * PLOT_CELLS;
 /** Рядов клеток в районе и вместе с границей под ним. */
 export const DISTRICT_ROWS = PLOT_ROWS * PLOT_CELLS;
-export const DISTRICT_STEP = DISTRICT_ROWS + 1;
-export const MAP_ROWS = DISTRICTS * DISTRICT_STEP - 1;
+export const BORDER_ROWS = 2;
+export const DISTRICT_STEP = DISTRICT_ROWS + BORDER_ROWS;
+export const MAP_ROWS = DISTRICTS * DISTRICT_STEP - BORDER_ROWS;
 export const PLOT_COUNT = DISTRICTS * PLOTS_PER_DISTRICT;
 
 export type District = 0 | 1 | 2;
+
+/** Ряд главной дороги под районом k (река — следующий ряд); под последним районом дороги нет. */
+export const roadRow = (k: number) => k * DISTRICT_STEP + DISTRICT_ROWS;
+export const ROADS = Array.from({ length: DISTRICTS - 1 }, (_, k) => roadRow(k));
+/** Столбец моста: дорожка с этой клетки первого ряда района за рекой связана с дорогой. */
+export const BRIDGE_X = Math.floor(MAP_COLS / 2);
+/** Клетка дорожки касается главной дороги или съезда с моста. */
+export const touchesRoad = (x: number, y: number) => ROADS.includes(y + 1) || (x === BRIDGE_X && y > 0 && y % DISTRICT_STEP === 0);
+/** Дорога, к которой ближе всего ряд y: у Городка своей нет — та, что за мостом. */
+export const nearestRoad = (y: number) => ROADS[Math.min(ROADS.length - 1, Math.floor(y / DISTRICT_STEP))];
 /** Условия района: номер уровня игрока и звёзды (план, шаг 5.3). */
 export const DISTRICT_RULES = [
   { level: 1, stars: 0 },
@@ -22,8 +34,8 @@ export const DISTRICT_RULES = [
   { level: 61, stars: 150 },
 ] as const;
 
-/** Открытые на старте участки (дом, амбар, грядки) и два первых участка нового района — у моста. */
-export const START_PLOTS = [3, 4, 6, 7];
+/** Открытые на старте участки (дом, амбар, грядки) — у самой дороги; два первых участка нового района — у моста. */
+export const START_PLOTS = [6, 7, 9, 10];
 export const districtPlots = (d: District) => [d * PLOTS_PER_DISTRICT + 1, d * PLOTS_PER_DISTRICT + 4];
 
 /** Цена участка по счёту в районе (всего их 8 в Хуторе и по 10 дальше) и с какого уровня он продаётся. */

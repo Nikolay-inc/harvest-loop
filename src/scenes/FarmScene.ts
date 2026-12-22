@@ -21,7 +21,7 @@ import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
 import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
 import { farmNow } from '../farm/clock';
 import * as F from '../farm/farm';
-import { DISTRICT_RULES, DISTRICT_STEP, districtOpen, districtPlots, MAP_COLS, plotCell, plotOf, plotOffer, type District } from '../farm/map';
+import { DISTRICT_STEP, districtOpen, districtPlots, MAP_COLS, plotCell, plotOf, plotOffer, ROADS, type District } from '../farm/map';
 import { t } from '../i18n';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
@@ -32,7 +32,7 @@ import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../u
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
-import { addBadge, addButton, addCounter, addIcon, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
+import { addBadge, addButton, addCounter, addIcon, addNote, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
 import { motionOn } from '../ui/motion';
 import { claimLogin, dailyOpen, loginReady } from '../data/daily';
 import { enterMarket, hasMarket, marketBed, marketEvent, marketOpen } from '../data/market';
@@ -115,6 +115,7 @@ export class FarmScene extends Phaser.Scene {
   private rewarding = false;
   private shopBtn!: RoundButton;
   private garageBtn!: RoundButton;
+  private gearBtn!: RoundButton;
   private coach: Coach | null = null;
   private gift: RoundButton | null = null;
   private extra = new Map<string, RoundButton>();
@@ -141,6 +142,7 @@ export class FarmScene extends Phaser.Scene {
   private toast: Phaser.GameObjects.Container | null = null;
   private toastY = 0;
   private rowY = 0;
+  private roadHint: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('Farm');
@@ -159,7 +161,7 @@ export class FarmScene extends Phaser.Scene {
     this.brief = this.rewarding = false;
     this.rewards = [];
     this.badges = [];
-    this.coach = this.gift = null;
+    this.coach = this.gift = this.roadHint = null;
     this.extra = new Map();
     this.askNotes = false;
     this.lessons = 2;
@@ -177,7 +179,11 @@ export class FarmScene extends Phaser.Scene {
     this.world.sync(this.save, farmNow());
     this.signs();
     if (lastCam) this.world.moveTo(lastCam.x, lastCam.y, lastCam.scale);
-    else this.world.centerOn(3, 6, W / 2, (topY + 50 + rowY - 120) / 2);
+    // Стартовая ферма целиком между боковыми кнопками, под ней видны дорога и мост.
+    else {
+      this.world.scale = 0.86;
+      this.world.centerOn(3.8, 9.3, W / 2, (topY + 50 + rowY - 120) / 2);
+    }
     this.listen();
 
     // Шапка: урожай, монеты, уют.
@@ -201,7 +207,7 @@ export class FarmScene extends Phaser.Scene {
     this.shopBtn = side(40 + 68, 0, 'shop', () => this.shop());
     this.garageBtn = side(40 + 68, 1, 'garage', () => this.garage());
     this.questBtn = side(W - 40 - 68, 0, 'quests', () => this.quests());
-    side(W - 40 - 68, 2, 'gear', () => openSettings(this)).setName('gear');
+    this.gearBtn = side(W - 40 - 68, 2, 'gear', () => openSettings(this)).setName('gear') as RoundButton;
     this.buildBtn = side(W - 40 - 68, 1, 'build', () => (this.mode === 'build' ? this.exitBuild() : this.enterBuild()));
 
     this.addRank(topY + 112);
@@ -214,6 +220,7 @@ export class FarmScene extends Phaser.Scene {
     const version = this.add.text(660, rowY + 95, versionLabel(), { fontFamily: FONT, fontSize: `${TYPE.caption}px`, color: C.text }).setOrigin(0.5).setAlpha(0.75).setDepth(HUD);
     this.playUi = [this.playBtn, version];
     this.makeBuildUi();
+    this.world.setCover(() => this.covered());
 
     this.input.keyboard?.on('keydown-ENTER', () => this.mode === 'play' && this.startLevel());
     this.input.keyboard?.on('keydown-ESC', () => popBack());
@@ -526,6 +533,33 @@ export class FarmScene extends Phaser.Scene {
     this.world.sync(d, farmNow(), this.heldId());
     this.signs();
     this.world.setQuiet(this.mode === 'build');
+    this.syncRoad();
+  }
+
+  /** Стройка: над производством без подъезда — значок, у «Готово» — сколько таких и чем поможет дорожка. */
+  private syncRoad() {
+    const list = this.mode === 'build' ? F.roadless(this.save) : [];
+    this.world.setRoadless(list);
+    const show = list.length > 0 && !this.ghost;
+    if (this.roadHint?.getData('n') === (show ? list.length : 0)) return;
+    this.roadHint?.destroy();
+    this.roadHint = null;
+    if (!show) return;
+    const note = addNote(this, W / 2, this.rowY - 178, t('road_hint', { n: list.length })).setDepth(HUD).setData('n', list.length);
+    if (note.width > W - 60) note.setScale((W - 60) / note.width);
+    this.roadHint = note;
+  }
+
+  /** Что закрывает карту: шапка, боковые кнопки, «Играть» и пёс. */
+  private covered(): Rect[] {
+    const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
+    const v = this.view;
+    return [
+      { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
+      ...round.map((b) => around(b)!),
+      around(this.playBtn)!,
+      { x: this.dog.x - 130, y: this.dogY - 330, w: 260, h: 400 },
+    ];
   }
 
   private signs() {
@@ -537,7 +571,7 @@ export class FarmScene extends Phaser.Scene {
         if (d.level < o.level) return { icon: 'lock', text: t('level_title', { n: o.level }), dim: true };
         return { icon: 'coin', text: String(o.price), dim: d.coins < o.price };
       },
-      (k) => ({ text: `${t(k === 1 ? 'district_1' : 'district_2')}\n${t('gate_short', { level: DISTRICT_RULES[k].level, stars: DISTRICT_RULES[k].stars })}`, ready: F.canOpenDistrict(d, k) }),
+      (k) => F.canOpenDistrict(d, k),
     );
   }
 
@@ -743,7 +777,7 @@ export class FarmScene extends Phaser.Scene {
     const p = plotOf(Math.floor(c.x), Math.floor(c.y));
     for (const k of [1, 2] as District[]) {
       if (districtOpen(d.plots, k) || !districtOpen(d.plots, (k - 1) as District)) continue;
-      if (c.y > k * DISTRICT_STEP - 0.5 && c.y < k * DISTRICT_STEP + 4.5) return void openDistrictWindow(this, d, k, F.canOpenDistrict(d, k), () => this.openDistrict(k));
+      if (c.y > ROADS[k - 1] + 0.7 && c.y < k * DISTRICT_STEP + 4.5) return void openDistrictWindow(this, d, k, F.canOpenDistrict(d, k), () => this.openDistrict(k));
     }
     if (p < 0 || d.plots[p]) return;
     const why = F.plotWhyNot(d, p);
@@ -942,6 +976,7 @@ export class FarmScene extends Phaser.Scene {
     this.setGhost(at.x, at.y);
     this.buildUi.setVisible(false);
     this.placeUi.setVisible(true);
+    this.syncRoad();
     // Место за краем экрана — подвинуть карту к нему.
     const s = this.world.toScreen((at.x + def(type).size / 2) * CELL, (at.y + def(type).size / 2) * CELL);
     if (s.x < this.view.x + 120 || s.x > this.view.x + this.view.w - 120 || s.y < this.view.y + 300 || s.y > this.rowY - 180) this.world.centerOn(at.x + def(type).size / 2, at.y + def(type).size / 2, W / 2, (this.view.y + this.rowY) / 2);
@@ -974,6 +1009,7 @@ export class FarmScene extends Phaser.Scene {
     this.placeUi.setVisible(false);
     this.buildUi.setVisible(true);
     this.syncTools();
+    this.syncRoad();
     if (this.brief) this.exitBuild();
   }
 
@@ -1041,6 +1077,7 @@ export class FarmScene extends Phaser.Scene {
     this.playBtn.disableInteractive();
     this.buildUi.setVisible(true);
     this.syncTools();
+    this.syncRoad();
     this.offBack = pushBack(() => (this.ghost ? this.endGhost() : this.exitBuild()));
   }
 
@@ -1055,6 +1092,7 @@ export class FarmScene extends Phaser.Scene {
     this.buildBtn.setScale(1);
     this.world.showGrid(false);
     this.world.setQuiet(false);
+    this.syncRoad();
     this.buildUi.setVisible(false);
     this.placeUi.setVisible(false);
     this.tweens.killTweensOf([this.dog, ...this.playUi]);

@@ -2,7 +2,7 @@
 // соринки, фон без прозрачности и «шахматка», один масштаб на лист.
 
 import { describe, expect, it } from 'vitest';
-import { cropObject, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
+import { cropObject, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
 
 type RGBA = [number, number, number, number];
 
@@ -198,5 +198,17 @@ describe('лист на белом фоне', () => {
   it('соседи, которые касаются краями, делятся по узкому месту', () => {
     const img = sheet(300, 100, [[10, 10, 60, 60, 70, 40, 20], [70, 40, 8, 4, 70, 40, 20], [78, 10, 60, 60, 70, 40, 20], [180, 10, 60, 60, 70, 40, 20]]);
     expect(findObjects(ensureAlpha(img).img, { expected: 3 }).objects.map((o) => o.w > 55 && o.w < 72)).toEqual([true, true, true]);
+  });
+});
+
+describe('трава под машиной', () => {
+  it('зелёное и оторвавшиеся цветы срезаны, машина цела', () => {
+    const img = sheet(60, 40);
+    rect(img, 0, 25, 60, 15, [110, 180, 60, 255]);
+    rect(img, 4, 30, 4, 4, [255, 255, 255, 255]);
+    rect(img, 15, 5, 30, 25, [220, 50, 40, 255]);
+    const cut = cutGrass(img);
+    expect([cut.width, cut.height]).toEqual([30, 25]);
+    expect([...cut.data.subarray(0, 4)]).toEqual([220, 50, 40, 255]);
   });
 });

@@ -1,3 +1,4 @@
+import { hasAccess } from '../src/farm/farm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptySave, memoryBackend, migrate, SAVE_KEY, SAVE_VERSION, SaveService, type Migration } from '../src/state/save';
 import { createPreferencesBackend, type PrefsApi } from '../src/state/preferencesBackend';
@@ -87,6 +88,26 @@ describe('формат сохранения', () => {
     expect(d.level).toBe(3);
     // С середины цепочки — только оставшиеся шаги.
     expect(migrate({ version: 2, coins: 7 }, steps, 3).harvest).toBe(14);
+  });
+
+  it('v5 → v6: за рекой всё сдвигается на ряд дороги, старая ферма получает подъезд', () => {
+    const d = migrate({
+      version: 5,
+      level: 35,
+      plots: Array.from({ length: 36 }, (_, i) => [3, 4, 6, 7, 13].includes(i)),
+      buildings: [
+        { id: 's1', type: 'house', x: 1, y: 4, lv: 1, t0: 0 },
+        { id: 's14', type: 'path', x: 2, y: 6, lv: 1, t0: 0 },
+        { id: 's15', type: 'path', x: 2, y: 7, lv: 1, t0: 0 },
+        { id: 's16', type: 'path', x: 2, y: 8, lv: 1, t0: 0 },
+        { id: 'b1', type: 'bakery', x: 3, y: 13, lv: 2, t0: 0 },
+        { id: 'b2', type: 'clock', x: 3, y: 28, lv: 1, t0: 0 },
+      ],
+    });
+    const at = (id: string) => d.buildings.find((b) => b.id === id)!.y;
+    expect([at('s1'), at('b1'), at('b2')]).toEqual([4, 14, 30]);
+    expect([9, 10, 11].map((p) => d.plots[p])).toEqual([true, true, false]);
+    expect(hasAccess(d, d.buildings[0])).toBe(true);
   });
 
   it('нет шага миграции — ошибка, а не тихая потеря данных', () => {

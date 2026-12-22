@@ -5,7 +5,7 @@
 import type { BoosterKind } from '../data/boosters';
 import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, lastPlotCozy, MAX_CYCLES, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
 import type { Building, SaveData } from '../state/save';
-import { DISTRICT_RULES, districtOf, districtOpen, districtPlots, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotOffer, type District } from './map';
+import { DISTRICT_RULES, districtOf, districtOpen, districtPlots, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotOffer, ROADS, touchesRoad, type District } from './map';
 
 export const typeOf = (b: { type: string }): ItemType => (isItem(b.type) ? b.type : 'rock');
 export const sizeOf = (b: { type: string }) => def(typeOf(b)).size;
@@ -37,6 +37,47 @@ export function findSpot(d: SaveData, type: ItemType, cx: number, cy: number): {
     }
   }
   return best && { x: best.x, y: best.y };
+}
+
+// ── Дорога и подъезд ─────────────────────────────────────────────────────────
+
+const NEAR = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+const at = (x: number, y: number) => `${x}:${y}`;
+const isPath = (b: { type: string }) => def(typeOf(b)).kind === 'path';
+
+/** Клетки дорожек, связанных с главной дорогой. Любые дорожки соединяются друг с другом. */
+export function roadNet(d: SaveData): Set<string> {
+  const cells = new Set(d.buildings.filter(isPath).map((b) => at(b.x, b.y)));
+  const net = new Set<string>();
+  const queue = d.buildings.filter((b) => isPath(b) && touchesRoad(b.x, b.y)).map((b) => [b.x, b.y]);
+  for (let c = queue.pop(); c; c = queue.pop()) {
+    if (net.has(at(c[0], c[1]))) continue;
+    net.add(at(c[0], c[1]));
+    for (const [dx, dy] of NEAR) if (cells.has(at(c[0] + dx, c[1] + dy))) queue.push([c[0] + dx, c[1] + dy]);
+  }
+  return net;
+}
+
+/** С подъездом: сбоку от постройки — связанная с дорогой дорожка или сама дорога. */
+export function hasAccess(d: SaveData, b: { type: string; x: number; y: number }, net = roadNet(d)): boolean {
+  const n = sizeOf(b);
+  if (ROADS.includes(b.y + n)) return true;
+  for (let i = 0; i < n; i++) if (net.has(at(b.x + i, b.y - 1)) || net.has(at(b.x + i, b.y + n)) || net.has(at(b.x - 1, b.y + i)) || net.has(at(b.x + n, b.y + i))) return true;
+  return false;
+}
+
+/** Подъезд ускоряет производство — остальным он не нужен. */
+export const needsRoad = (t: ItemType) => def(t).kind === 'prod';
+export const roadless = (d: SaveData, net = roadNet(d)) => d.buildings.filter((b) => needsRoad(typeOf(b)) && !hasAccess(d, b, net));
+
+/** Соседи дорожки или забора для рисунка: бит 1 — сверху, 2 — справа, 4 — снизу, 8 — слева; дорожка тянется и к дороге. */
+export function joinMask(d: SaveData, b: { type: string; x: number; y: number }): number {
+  const kind = def(typeOf(b)).kind;
+  const same = (x: number, y: number) => d.buildings.some((q) => q.x === x && q.y === y && def(typeOf(q)).kind === kind);
+  return NEAR.reduce((m, [dx, dy], i) => {
+    const road = kind === 'path' && touchesRoad(b.x, b.y) && dy === (ROADS.includes(b.y + 1) ? 1 : -1);
+    return m | (road || same(b.x + dx, b.y + dy) ? 1 << i : 0);
+  }, 0);
 }
 
 const nextId = (d: SaveData) => {

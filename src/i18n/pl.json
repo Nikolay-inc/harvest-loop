@@ -129,7 +129,6 @@
   "district_2": "Miasteczko",
   "district_1_note": "Ziemia za rzeką: most, nowe budynki i ozdoby.",
   "district_2_note": "Rynek, ratusz i najokazalsze budynki.",
-  "gate_short": "Poziom {level} · {stars}★",
   "open": "Otwórz",
   "need_level": "Dojdź do poziomu {n}",
   "need_stars": "Gwiazdki: {have} z {n}",
@@ -364,5 +363,6 @@
   "set_language": "Język",
   "lang_system": "Jak w urządzeniu",
   "set_privacy": "Prywatność",
-  "set_terms": "Regulamin"
+  "set_terms": "Regulamin",
+  "road_hint": "Bez dojazdu: {n}.\nŚcieżka do głównej drogi przyspieszy pracę o 10%"
 }

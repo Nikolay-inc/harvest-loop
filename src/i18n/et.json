@@ -129,7 +129,6 @@
   "district_2": "Alev",
   "district_1_note": "Maa teisel pool jõge: sild, uued hooned ja kaunistused.",
   "district_2_note": "Väljak, raekoda ja kõige uhkemad hooned.",
-  "gate_short": "Tase {level} · {stars}★",
   "open": "Ava",
   "need_level": "Jõua tasemele {n}",
   "need_stars": "Tähti: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Keel",
   "lang_system": "Nagu seadmes",
   "set_privacy": "Privaatsus",
-  "set_terms": "Tingimused"
+  "set_terms": "Tingimused",
+  "road_hint": "Ilma teeta: {n}.\nRada peateeni kiirendab tööd 10%"
 }

@@ -129,7 +129,6 @@
   "district_2": "Bourg",
   "district_1_note": "Des terres après la rivière : un pont, des bâtiments et de la déco.",
   "district_2_note": "Une place, une mairie et les plus beaux bâtiments.",
-  "gate_short": "Niveau {level} · {stars}★",
   "open": "Ouvrir",
   "need_level": "Atteins le niveau {n}",
   "need_stars": "Étoiles : {have} sur {n}",
@@ -364,5 +363,6 @@
   "set_language": "Langue",
   "lang_system": "Comme l’appareil",
   "set_privacy": "Confidentialité",
-  "set_terms": "Conditions"
+  "set_terms": "Conditions",
+  "road_hint": "Sans accès : {n}.\nUn chemin vers la route principale accélère le travail de 10 %"
 }

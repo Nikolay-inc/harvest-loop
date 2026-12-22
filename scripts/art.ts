@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { ART_SHEETS, type ArtSheet } from '../src/ui/artSheets';
-import { cropObject, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, type Found, type Img } from './art/slice';
+import { cropObject, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, type Found, type Img } from './art/slice';
 
 const WEBP = { quality: 86, alphaQuality: 100, effort: 5 } as const;
 /** Шов плитки, после которого она укладывается зеркально (seamScore). */
@@ -139,7 +139,10 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   clearOld(dir, names);
   const scale = sheetScale(objects, size);
   let bytes = 0;
-  for (let i = 0; i < objects.length; i++) bytes += await writeWebp(join(dir, `${names[i]}.webp`), cropObject(img, labels, objects[i]), scale);
+  for (let i = 0; i < objects.length; i++) {
+    const cut = cropObject(img, labels, objects[i]);
+    bytes += await writeWebp(join(dir, `${names[i]}.webp`), sheet.noGrass?.includes(names[i]) ? cutGrass(cut) : cut, scale);
+  }
   const big = Math.max(...objects.map((o) => Math.max(o.w, o.h)));
   console.log(`  ✓ ${sheet.file}: ${objects.length} шт. → ${sheet.folder}/, масштаб ${scale.toFixed(2)} (крупнейший ${Math.round(big * scale)} px), ${kb(bytes)}`);
   return { ok: true, bytes };

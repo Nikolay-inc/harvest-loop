@@ -1,17 +1,17 @@
-// Мир фермы (этап 5): всё, что двигается вместе с картой, — земля, река и площадь, лес закрытых участков, предметы,
+// Мир фермы (этап 5): всё, что двигается вместе с картой, — земля, дороги и реки, лес закрытых участков, предметы,
 // пузыри готового, таблички участков. Лежит в одном контейнере: прокрутка и зум — его сдвиг и масштаб, интерфейс
 // остаётся на месте. Правила (что где стоит) — src/farm/, здесь только рисование и перевод координат.
 
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { def, isSeed, SEEDS } from '../data/buildings';
-import { cycles, ready, sizeOf, typeOf } from '../farm/farm';
-import { DISTRICT_ROWS, DISTRICT_STEP, DISTRICTS, districtOpen, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotCell, PLOT_CELLS, PLOT_COUNT, type District } from '../farm/map';
+import { cycles, joinMask, ready, sizeOf, typeOf } from '../farm/farm';
+import { BRIDGE_X, DISTRICT_ROWS, DISTRICT_STEP, DISTRICTS, districtOpen, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotCell, PLOT_CELLS, PLOT_COUNT, ROADS, type District } from '../farm/map';
 import type { Building, SaveData } from '../state/save';
-import { ART, artKey, hasArt, type IconName, type Animal } from './art';
+import { ART, artKey, hasArt, TRUCK_ART, type IconName, type Animal } from './art';
 import { drawForestTree, houseChimney } from './farmArt';
 import { OUTLINE } from './icons';
-import { CELL, itemLook, JOIN, tileKey } from './itemArt';
+import { CELL, itemLook, tileKey } from './itemArt';
 import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawBed, drawCrop } from './levelArt';
 import { motionOn } from './motion';
@@ -50,9 +50,11 @@ export class FarmWorld {
   private decals: Obj[] = [];
   private sprites = new Map<string, Sprite>();
   private bubbles = new Map<string, Phaser.GameObjects.Container>();
+  private noRoad = new Map<string, Phaser.GameObjects.Container>();
   private signs: Phaser.GameObjects.Container[] = [];
   private grid: Phaser.GameObjects.Graphics;
   private cells: Phaser.GameObjects.Graphics;
+  private quiet = false;
   private plotsSig = '';
   private view: ViewRect;
   scale = 1;
@@ -66,6 +68,7 @@ export class FarmWorld {
     this.cells = this.put(scene.add.graphics(), Z.cells);
     this.bands();
     this.clouds();
+    this.traffic();
   }
 
   private put<T extends Obj>(o: T, depth: number): T {
@@ -127,48 +130,82 @@ export class FarmWorld {
     this.forest.forEach(see);
     this.decals.forEach(see);
     for (const s of this.sprites.values()) see(s.root as unknown as Obj);
+    this.cover();
+  }
+
+  /** Кнопки интерфейса на экране: табличка под кнопкой прячется — иначе тап по ней попал бы в кнопку. */
+  private under: () => { x: number; y: number; w: number; h: number }[] = () => [];
+  setCover(rects: () => { x: number; y: number; w: number; h: number }[]) {
+    this.under = rects;
+    this.cover();
+  }
+  private cover() {
+    if (!this.signs.length) return;
+    const list = this.quiet ? [] : this.under();
+    for (const s of this.signs) {
+      const p = this.toScreen(s.x, s.y);
+      const [w, h] = [(s.width / 2) * this.scale, (s.height / 2) * this.scale];
+      s.setVisible(!this.quiet && !list.some((r) => p.x + w > r.x && p.x - w < r.x + r.w && p.y + h > r.y && p.y - h < r.y + r.h));
+    }
   }
 
   // ── Земля ───────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** Река с мостом между Хутором и Деревней, мощёная улица между Деревней и Городком — через всю ширину экрана. */
+  /** Границы районов через всю ширину экрана: главная дорога на северном берегу, река и мост дальше на юг. */
   private bands() {
+    for (const y of ROADS) {
+      this.road(y * CELL);
+      this.river((y + 1) * CELL);
+      this.bridge((BRIDGE_X + 0.5) * CELL, (y + 1) * CELL);
+    }
+  }
+
+  /** Дорога: полотно с тёмной кромкой, поверх края — неровная трава, посередине — следы колёс. */
+  private road(y: number) {
+    const s = this.scene;
     const x0 = -9 * CELL;
     const w = (MAP_COLS + 18) * CELL;
-    const s = this.scene;
-    const river = DISTRICT_ROWS * CELL;
+    const [top, h] = [y + 12, CELL - 16];
     const g = this.put(s.add.graphics(), Z.band);
-    g.fillStyle(0xd9c28a, 1).fillRect(x0, river + 2, w, CELL - 4);
-    g.fillStyle(0x2f86b8, 1).fillRect(x0, river + 14, w, CELL - 28);
+    g.fillStyle(0x8a7a5c, 1).fillRect(x0, top - 5, w, h + 10);
+    g.fillStyle(0xb9ab92, 1).fillRect(x0, top, w, h);
+    if (hasArt(s, ART.tex('road'))) this.put(s.add.tileSprite(x0 + w / 2, top + h / 2, w, h, artKey(ART.tex('road'))).setTileScale(0.45), Z.band + 1);
+    const over = this.put(s.add.graphics(), Z.band + 2);
+    over.fillStyle(0x6b5a44, 0.16).fillRect(x0, top + h * 0.24, w, h * 0.14).fillRect(x0, top + h * 0.62, w, h * 0.14);
+    const r = rng(17);
+    for (let i = 0; i < 40; i++) over.fillStyle(r() < 0.5 ? 0x8f8069 : 0xe2d7c2, 0.7).fillEllipse(x0 + r() * w, top + 14 + r() * (h - 28), 9 + r() * 9, 6 + r() * 5);
+    for (const edge of [top - 3, top + h + 3]) {
+      for (let x = x0; x < x0 + w; x += 24 + r() * 20) over.fillStyle(r() < 0.5 ? C.grass : C.grassDark, 1).fillEllipse(x, edge + (r() - 0.5) * 6, 30 + r() * 26, 13 + r() * 9);
+    }
+  }
+
+  private river(y: number) {
+    const s = this.scene;
+    const x0 = -9 * CELL;
+    const w = (MAP_COLS + 18) * CELL;
+    const g = this.put(s.add.graphics(), Z.band);
+    g.fillStyle(0xd9c28a, 1).fillRect(x0, y + 6, w, CELL - 8);
+    g.fillStyle(0x2f86b8, 1).fillRect(x0, y + 18, w, CELL - 32);
     if (hasArt(s, 'tiles/tex_water')) {
-      const water = this.put(s.add.tileSprite(x0 + w / 2, river + CELL / 2, w, CELL - 34, artKey('tiles/tex_water')).setTileScale(1.1), Z.band + 1);
+      const water = this.put(s.add.tileSprite(x0 + w / 2, y + CELL / 2 + 2, w, CELL - 38, artKey('tiles/tex_water')).setTileScale(1.1), Z.band + 1);
       // Течение: плитка 512 px уходит ровно на свою ширину — повтора не видно.
       if (motionOn()) s.tweens.add({ targets: water, tilePositionX: -512, duration: 60_000, repeat: -1 });
     } else {
-      g.fillStyle(0x4fb4e0, 1).fillRect(x0, river + 20, w, CELL - 38);
+      g.fillStyle(0x4fb4e0, 1).fillRect(x0, y + 24, w, CELL - 42);
       const r = rng(9);
-      for (let i = 0; i < 70; i++) g.fillStyle(0xbfeaff, 0.7).fillEllipse(x0 + r() * w, river + 32 + r() * (CELL - 64), 30 + r() * 46, 6);
-    }
-    this.bridge((MAP_COLS / 2) * CELL, river);
-    const road = (DISTRICT_STEP + DISTRICT_ROWS) * CELL;
-    g.fillStyle(0x9a8e7d, 1).fillRect(x0, road + 6, w, CELL - 12);
-    if (hasArt(s, 'tiles/tex_plaza')) this.put(s.add.tileSprite(x0 + w / 2, road + CELL / 2, w, CELL - 24, artKey('tiles/tex_plaza')).setTileScale(0.5), Z.band + 1);
-    else {
-      g.fillStyle(0xcfc2ab, 1).fillRect(x0, road + 12, w, CELL - 24);
-      const r = rng(4);
-      for (let y = 0; y < 3; y++) for (let x = 0; x < w / 48; x++) g.fillStyle([0xe3d8c4, 0xdacdb6, 0xe9e0cf][Math.floor(r() * 3)], 1).fillRoundedRect(x0 + x * 48 + (y % 2) * 24, road + 16 + y * 34, 43, 29, 10);
+      for (let i = 0; i < 70; i++) g.fillStyle(0xbfeaff, 0.7).fillEllipse(x0 + r() * w, y + 34 + r() * (CELL - 68), 30 + r() * 46, 6);
     }
   }
 
   private bridge(x: number, y: number) {
     const s = this.scene;
     if (hasArt(s, 'map/bridge')) {
-      const img = this.put(s.add.image(x, y + CELL / 2, artKey('map/bridge')), Z.band + 2);
+      const img = this.put(s.add.image(x, y + CELL / 2, artKey('map/bridge')), Z.band + 4);
       // Картинка вытянута вверх (2,4 : 1), а река — в одну клетку: сжимаем по высоте, берега с запасом под опоры.
       img.setDisplaySize(CELL * 1.25, CELL * 1.62);
       return;
     }
-    const g = this.put(s.add.graphics(), Z.band + 2);
+    const g = this.put(s.add.graphics(), Z.band + 4);
     const w = CELL * 1.05;
     const [t, h] = [y - 14, CELL + 28];
     g.fillStyle(0x1d3a12, 0.25).fillRect(x - w / 2 + 6, t + 10, w, h);
@@ -232,8 +269,8 @@ export class FarmWorld {
     const step = art ? 1.5 : 0.95;
     const reach = art ? 1 : 0.55;
     if (!art) this.treeTextures();
-    /** Полосы реки и улицы остаются чистыми. */
-    const onBand = (y: number) => [DISTRICT_ROWS, DISTRICT_STEP + DISTRICT_ROWS].some((b) => y > b - (art ? 1 : 0.1) && y < b + (art ? 2.1 : 1.5));
+    /** Дорога и река остаются чистыми. */
+    const onBand = (y: number) => ROADS.some((b) => y > b - (art ? 1 : 0.1) && y < b + (art ? 3.1 : 2.5));
     const nearOpen = (x: number, y: number) => {
       for (let yy = Math.floor(y - 1); yy <= Math.floor(y + 1); yy++) {
         for (let xx = Math.floor(x - 1); xx <= Math.floor(x + 1); xx++) {
@@ -298,10 +335,11 @@ export class FarmWorld {
   }
 
   /**
-   * Таблички: у каждого участка рядом с открытыми — цена или уровень, на закрытом районе — его условия.
+   * Таблички: у каждого участка рядом с открытыми — цена или уровень, на мосту в закрытый район — замок (gate — уже
+   * можно открыть).
    * Тап по табличке ловит сцена (по клетке участка).
    */
-  setSigns(d: SaveData, plotLabel: (p: number) => { icon: IconName; text: string; dim: boolean } | null, gate: (k: District) => { text: string; ready: boolean } | null) {
+  setSigns(d: SaveData, plotLabel: (p: number) => { icon: IconName; text: string; dim: boolean } | null, gate: (k: District) => boolean) {
     for (const s of this.signs) s.destroy();
     this.signs = [];
     for (let p = 0; p < PLOT_COUNT; p++) {
@@ -315,12 +353,13 @@ export class FarmWorld {
     }
     for (const k of [1, 2] as District[]) {
       if (districtOpen(d.plots, k) || !districtOpen(d.plots, (k - 1) as District)) continue;
-      const l = gate(k);
-      if (!l) continue;
-      const board = this.board((MAP_COLS / 2) * CELL, (k * DISTRICT_STEP + 2) * CELL, l.ready ? 'star' : 'lock', l.text, 1.25);
-      if (l.ready && motionOn()) this.scene.tweens.add({ targets: board, scale: 1.35, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      const open = gate(k);
+      // Замок висит на мосту; что нужно, чтобы открыть, — в окне по тапу.
+      const board = this.board((BRIDGE_X + 0.5) * CELL, (ROADS[k - 1] + 1.4) * CELL, open ? 'star' : 'lock', '', 1.1);
+      if (open && motionOn()) this.scene.tweens.add({ targets: board, scale: 1.25, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       this.signs.push(board);
     }
+    this.cover();
     this.sort();
   }
 
@@ -329,7 +368,7 @@ export class FarmWorld {
     const s = this.scene;
     const c = s.add.container(x, y);
     const label = s.add.text(0, 0, text, labelStyle(TYPE.body)).setOrigin(0, 0.5).setAlign('center');
-    const w = label.width + 118;
+    const w = label.width + (text ? 118 : 100);
     const h = Math.max(84, label.height + 34);
     label.setX(-w / 2 + 84);
     const g = s.add.graphics();
@@ -340,8 +379,8 @@ export class FarmWorld {
     g.fillStyle(0xa8642c, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 16);
     g.fillStyle(0xe2ad6b, 1).fillRoundedRect(-w / 2 + 10, -h / 2 + 9, w - 20, h - 24, 12);
     g.fillStyle(0xffffff, 0.25).fillRoundedRect(-w / 2 + 20, -h / 2 + 12, w - 40, 9, 4);
-    c.add([g, addIcon(s, -w / 2 + 46, -2, icon, 66), label]);
-    c.setScale(k);
+    c.add([g, addIcon(s, text ? -w / 2 + 46 : 0, -2, icon, 66), label]);
+    c.setScale(k).setSize(w, h);
     return this.put(c, Z.top);
   }
 
@@ -356,10 +395,9 @@ export class FarmWorld {
       s.root.destroy();
       this.sprites.delete(id);
     }
-    const joined = new Set(d.buildings.filter((b) => def(typeOf(b)).kind === 'path' || def(typeOf(b)).kind === 'fence').map((b) => `${b.type}:${b.x}:${b.y}`));
     for (const b of d.buildings) {
       const kind = def(typeOf(b)).kind;
-      const mask = kind === 'path' || kind === 'fence' ? JOIN.reduce((m, [dx, dy], i) => m | (joined.has(`${b.type}:${b.x + dx}:${b.y + dy}`) ? 1 << i : 0), 0) : 0;
+      const mask = kind === 'path' || kind === 'fence' ? joinMask(d, b) : 0;
       const sig = `${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}`;
       let s = this.sprites.get(b.id);
       if (!s || s.sig !== sig) {
@@ -488,7 +526,113 @@ export class FarmWorld {
   }
   /** Пузыри и таблички мешают строить. */
   setQuiet(on: boolean) {
-    for (const c of [...this.bubbles.values(), ...this.signs]) c.setVisible(!on);
+    this.quiet = on;
+    for (const c of this.bubbles.values()) c.setVisible(!on);
+    this.cover();
+  }
+
+  /** Стройка: значки «нет дороги» над производством без подъезда. */
+  setRoadless(list: readonly Building[]) {
+    const want = new Map(list.map((b) => [b.id, b]));
+    for (const [id, c] of this.noRoad) {
+      if (want.has(id)) continue;
+      c.destroy();
+      this.noRoad.delete(id);
+    }
+    for (const [id, b] of want) {
+      let c = this.noRoad.get(id);
+      if (!c) {
+        c = this.put(this.scene.add.container(0, 0, [addIcon(this.scene, 0, 0, 'noroad', 84)]), Z.top - 5);
+        this.noRoad.set(id, c);
+      }
+      const n = sizeOf(b);
+      c.setPosition((b.x + n / 2) * CELL, (b.y + n * 0.12) * CELL);
+    }
+    this.sort();
+  }
+
+  // ── Жизнь на дороге ─────────────────────────────────────────────────────────────────────────────────────
+
+  /** Раз в 1–2 минуты по дороге проезжает грузовик или пробегает пёс. */
+  private traffic() {
+    if (!motionOn()) return;
+    const next = () =>
+      this.scene.time.delayedCall(60_000 + Math.random() * 60_000, () => {
+        const y = ROADS[Math.floor(Math.random() * ROADS.length)];
+        if (Math.random() < 0.6) this.drive(y);
+        else this.stroll(y);
+        next();
+      });
+    next();
+  }
+
+  private readonly ends = [-3.4, MAP_COLS + 3.4] as const;
+
+  private truck(): Phaser.GameObjects.Container {
+    const s = this.scene;
+    const c = s.add.container(0, 0);
+    const shade = s.add.graphics();
+    shade.fillStyle(0x1d2a12, 0.28).fillEllipse(0, -10, CELL * 1.45, 34);
+    c.add(shade);
+    if (hasArt(s, TRUCK_ART)) {
+      const img = s.add.image(0, 0, artKey(TRUCK_ART)).setOrigin(0.5, 0.97);
+      c.add(img.setScale((CELL * 1.6) / img.width));
+    } else {
+      const g = s.add.graphics();
+      g.fillStyle(OUTLINE, 1).fillRoundedRect(-100, -96, 92, 78, 16).fillRoundedRect(-14, -66, 112, 48, 8);
+      g.fillStyle(0xe8423f, 1).fillRoundedRect(-95, -91, 82, 68, 12).fillRoundedRect(-9, -61, 102, 38, 6);
+      g.fillStyle(0xbfe6f5, 1).fillRoundedRect(-84, -82, 44, 30, 8);
+      g.fillStyle(OUTLINE, 1).fillRect(6, -100, 40, 38).fillRect(48, -92, 34, 30);
+      g.fillStyle(0xd99b55, 1).fillRect(10, -96, 32, 32).fillRect(52, -88, 26, 24);
+      for (const x of [-62, 56]) g.fillStyle(0x3a3029, 1).fillCircle(x, -16, 22).fillStyle(0xd5cbbd, 1).fillCircle(x, -16, 10);
+      c.add(g);
+    }
+    return this.put(c, 0);
+  }
+
+  /**
+   * Грузовик проезжает по дороге (ряд road). Есть stop — останавливается у столбца stop, ждёт, пока погрузят
+   * (onStop → готово по done), и уезжает.
+   */
+  drive(road: number, stop?: number, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
+    if (!motionOn()) return void onStop?.({ x: (stop ?? 0) * CELL, y: road * CELL }, () => {});
+    const { scene: s } = this;
+    const c = this.truck();
+    const left = Math.random() < 0.5;
+    const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
+    const y = (road + 0.86) * CELL;
+    const body = c.list[1] as Phaser.GameObjects.Image;
+    c.setPosition(from * CELL, y).setDepth(y);
+    c.setScale(left ? 1 : -1, 1);
+    this.sort();
+    const bump = s.tweens.add({ targets: body, y: -5, duration: 130, yoyo: true, repeat: -1 });
+    const go = (x: number, ease: string, then: () => void) => s.tweens.add({ targets: c, x: x * CELL, duration: Math.abs(x * CELL - c.x) * 3.2, ease, onComplete: then });
+    const off = () => go(to, stop === undefined ? 'Linear' : 'Quad.In', () => c.destroy());
+    c.once('destroy', () => s.tweens.killTweensOf([c, body]));
+    if (stop === undefined) return void off();
+    go(stop, 'Quad.Out', () => {
+      bump.pause();
+      let gone = false;
+      onStop?.({ x: c.x, y: y - CELL * 0.6 }, () => {
+        if (gone || !c.active) return;
+        gone = true;
+        bump.resume();
+        off();
+      });
+    });
+  }
+
+  private stroll(road: number) {
+    const s = this.scene;
+    if (!hasArt(s, ART.dog('happy'))) return this.drive(road);
+    const left = Math.random() < 0.5;
+    const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
+    const y = (road + 0.82) * CELL;
+    const dog = this.put(s.add.image(from * CELL, y, artKey(ART.dog('happy'))).setOrigin(0.5, 1), y);
+    dog.setScale((CELL * 1.05) / dog.height).setFlipX(left);
+    this.sort();
+    const hop = s.tweens.add({ targets: dog, y: y - 16, angle: left ? -4 : 4, duration: 190, ease: 'Sine.Out', yoyo: true, repeat: -1 });
+    s.tweens.add({ targets: dog, x: to * CELL, duration: Math.abs(to - from) * CELL * 8, onComplete: () => (hop.stop(), dog.destroy()) });
   }
 
   private sort() {

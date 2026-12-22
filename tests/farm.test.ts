@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
-import { MAP_COLS, MAP_ROWS, neighbours, PLOT_COUNT, plotCell, plotOf, plotOffer, type District } from '../src/farm/map';
+import { BRIDGE_X, MAP_COLS, MAP_ROWS, neighbours, PLOT_COUNT, plotCell, plotOf, plotOffer, roadRow, type District } from '../src/farm/map';
 import { START_FARM } from '../src/farm/start';
 import { emptySave, type SaveData } from '../src/state/save';
 
@@ -20,7 +20,7 @@ describe('карта', () => {
       const c = plotCell(p);
       expect(plotOf(c.x, c.y)).toBe(p);
     }
-    expect(n.get(-1)).toBe(2 * MAP_COLS);
+    expect(n.get(-1)).toBe(2 * 2 * MAP_COLS); // дорога и река на двух границах
     expect(plotOf(-1, 0)).toBe(-1);
   });
   it('соседи — только в своём районе', () => {
@@ -41,6 +41,42 @@ describe('стартовая ферма', () => {
     expect(d.buildings.filter((b) => F.ready(b, Date.now()))).toHaveLength(4);
     expect(F.whyNot(d, 'coop')).toBeNull();
     expect(F.findSpot(d, 'coop', 3, 6)).toBeTruthy();
+  });
+});
+
+describe('главная дорога', () => {
+  const put = (d: SaveData, type: string, x: number, y: number) => void d.buildings.push({ id: `p${d.buildings.length}`, type, x, y, lv: 1, t0: 0 });
+  it('идёт под районом и не застраивается; дорожка от крыльца с ней связана', () => {
+    const d = emptySave();
+    expect(roadRow(0)).toBe(12);
+    d.plots.fill(true);
+    for (const y of [12, 13]) expect(F.cellFree(d, 4, y)).toBe(false);
+    expect([...F.roadNet(d)].sort()).toEqual(['2:10', '2:11', '2:8', '2:9']);
+    expect(F.hasAccess(d, { type: 'house', x: 1, y: 6 })).toBe(true);
+  });
+  it('подъезд — только по связанной дорожке; земляная и каменная соединяются', () => {
+    const d = rich();
+    d.plots.fill(true);
+    put(d, 'coop', 6, 6);
+    const coop = d.buildings.at(-1)!;
+    expect(F.hasAccess(d, coop)).toBe(false);
+    for (const y of [8, 9, 10]) put(d, 'path', 6, y);
+    expect(F.hasAccess(d, coop)).toBe(false); // тропинка ни к чему не ведёт
+    expect(F.roadless(d).map((b) => b.id)).toEqual([coop.id]);
+    put(d, 'stonepath', 6, 11);
+    expect(F.hasAccess(d, coop)).toBe(true);
+    expect(F.hasAccess(d, { type: 'mill', x: 7, y: 10 })).toBe(true); // стоит у самой дороги
+    expect(F.joinMask(d, d.buildings.at(-1)!)).toBe(1 | 4);
+  });
+  it('за рекой дорога — от моста', () => {
+    const d = rich();
+    d.plots.fill(true);
+    const top = roadRow(0) + 2;
+    put(d, 'path', 0, top);
+    expect(F.roadNet(d).has(`0:${top}`)).toBe(false);
+    put(d, 'path', BRIDGE_X, top);
+    expect(F.roadNet(d).has(`${BRIDGE_X}:${top}`)).toBe(true);
+    expect(F.joinMask(d, d.buildings.at(-1)!)).toBe(1);
   });
 });
 
@@ -81,7 +117,7 @@ describe('покупки и расстановка', () => {
     const { x, y } = F.findSpot(d, 'coop', 3, 6)!;
     const b = F.buy(d, 'coop', x, y, 0)!;
     b.lv = 2;
-    expect(F.move(d, b.id, 1, 4)).toBe(false); // там дом
+    expect(F.move(d, b.id, 1, 6)).toBe(false); // там дом
     expect(F.move(d, 's1', 0, 0)).toBe(false); // закрытый участок
     expect(F.store(d, b.id)).toBe(true);
     expect(F.store(d, 's1')).toBe(false); // дом
@@ -105,11 +141,11 @@ describe('покупки и расстановка', () => {
 describe('участки и районы', () => {
   it('открываются только соседние, за монеты и по уровню', () => {
     const d = rich({ level: 2, coins: 100 });
-    expect(F.plotWhyNot(d, 2)).toBe('neighbour');
-    expect(F.openPlot(d, 1)).toBe(true);
+    expect(F.plotWhyNot(d, 1)).toBe('neighbour');
+    expect(F.openPlot(d, 4)).toBe(true);
     expect(d.coins).toBe(10);
-    expect(F.plotWhyNot(d, 2)).toBe('level');
-    expect(F.plotWhyNot({ ...d, level: 30 }, 2)).toBe('money');
+    expect(F.plotWhyNot(d, 1)).toBe('level');
+    expect(F.plotWhyNot({ ...d, level: 30 }, 1)).toBe('money');
   });
   it('последний участок района ждёт уюта', () => {
     const d = rich();
@@ -156,7 +192,7 @@ describe('производство', () => {
       const s = F.findSpot(d, 'coop', 3, 6)!;
       return F.buy(d, 'coop', s.x, s.y, 10 * H)!;
     };
-    d.plots[1] = d.plots[2] = d.plots[5] = true;
+    d.plots[3] = d.plots[4] = true;
     expect(F.waitLeft(put(), 10 * H)).toBe(30_000);
     expect(F.waitLeft(put(), 10 * H)).toBe(600_000);
   });

@@ -129,7 +129,6 @@
   "district_2": "Pueblo",
   "district_1_note": "Tierra al otro lado del río: un puente, edificios y adornos.",
   "district_2_note": "Una plaza, un ayuntamiento y los mejores edificios.",
-  "gate_short": "Nivel {level} · {stars}★",
   "open": "Abrir",
   "need_level": "Llega al nivel {n}",
   "need_stars": "Estrellas: {have} de {n}",
@@ -364,5 +363,6 @@
   "set_language": "Idioma",
   "lang_system": "El del dispositivo",
   "set_privacy": "Privacidad",
-  "set_terms": "Condiciones"
+  "set_terms": "Condiciones",
+  "road_hint": "Sin acceso: {n}.\nUn camino a la carretera principal acelera el trabajo un 10 %"
 }

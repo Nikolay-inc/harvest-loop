@@ -129,7 +129,6 @@
   "district_2": "Vila",
   "district_1_note": "Terra do outro lado do rio: uma ponte, edifícios e enfeites.",
   "district_2_note": "Uma praça, a câmara e os edifícios mais bonitos.",
-  "gate_short": "Nível {level} · {stars}★",
   "open": "Abrir",
   "need_level": "Chega ao nível {n}",
   "need_stars": "Estrelas: {have} de {n}",
@@ -364,5 +363,6 @@
   "set_language": "Idioma",
   "lang_system": "Igual ao dispositivo",
   "set_privacy": "Privacidade",
-  "set_terms": "Termos"
+  "set_terms": "Termos",
+  "road_hint": "Sem acesso: {n}.\nUm caminho até à estrada principal acelera o trabalho em 10%"
 }

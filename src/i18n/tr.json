@@ -129,7 +129,6 @@
   "district_2": "Kasaba",
   "district_1_note": "Nehrin karşısı: köprü, yeni binalar ve süsler.",
   "district_2_note": "Meydan, belediye ve en güzel binalar.",
-  "gate_short": "Bölüm {level} · {stars}★",
   "open": "Aç",
   "need_level": "{n}. seviyeye ulaş",
   "need_stars": "Yıldız: {have}/{n}",
@@ -364,5 +363,6 @@
   "set_language": "Dil",
   "lang_system": "Cihazla aynı",
   "set_privacy": "Gizlilik",
-  "set_terms": "Koşullar"
+  "set_terms": "Koşullar",
+  "road_hint": "Yolu olmayan: {n}.\nAna yola giden bir patika işi %10 hızlandırır"
 }

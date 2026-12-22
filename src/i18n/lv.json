@@ -129,7 +129,6 @@
   "district_2": "Pilsētiņa",
   "district_1_note": "Zeme aiz upes: tilts, jaunas ēkas un dekori.",
   "district_2_note": "Laukums, rātsnams un greznākās ēkas.",
-  "gate_short": "{level}. līmenis · {stars}★",
   "open": "Atvērt",
   "need_level": "Sasniedz {n}. līmeni",
   "need_stars": "Zvaigznes: {have} no {n}",
@@ -364,5 +363,6 @@
   "set_language": "Valoda",
   "lang_system": "Kā ierīcē",
   "set_privacy": "Privātums",
-  "set_terms": "Noteikumi"
+  "set_terms": "Noteikumi",
+  "road_hint": "Bez piebrauktuves: {n}.\nTaka līdz galvenajam ceļam paātrina darbu par 10 %"
 }

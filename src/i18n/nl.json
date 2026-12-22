@@ -129,7 +129,6 @@
   "district_2": "Stadje",
   "district_1_note": "Land over de rivier: een brug, nieuwe gebouwen en decor.",
   "district_2_note": "Een plein, een stadhuis en de mooiste gebouwen.",
-  "gate_short": "Level {level} · {stars}★",
   "open": "Openen",
   "need_level": "Haal level {n}",
   "need_stars": "Sterren: {have} van {n}",
@@ -364,5 +363,6 @@
   "set_language": "Taal",
   "lang_system": "Zoals apparaat",
   "set_privacy": "Privacy",
-  "set_terms": "Voorwaarden"
+  "set_terms": "Voorwaarden",
+  "road_hint": "Zonder toegangsweg: {n}.\nEen pad naar de hoofdweg versnelt het werk met 10%"
 }

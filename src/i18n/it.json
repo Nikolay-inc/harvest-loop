@@ -129,7 +129,6 @@
   "district_2": "Paese",
   "district_1_note": "Terra oltre il fiume: un ponte, nuovi edifici e decori.",
   "district_2_note": "Una piazza, il municipio e gli edifici più belli.",
-  "gate_short": "Livello {level} · {stars}★",
   "open": "Apri",
   "need_level": "Arriva al livello {n}",
   "need_stars": "Stelle: {have} di {n}",
@@ -364,5 +363,6 @@
   "set_language": "Lingua",
   "lang_system": "Come il dispositivo",
   "set_privacy": "Privacy",
-  "set_terms": "Condizioni"
+  "set_terms": "Condizioni",
+  "road_hint": "Senza accesso: {n}.\nUn sentiero fino alla strada principale velocizza il lavoro del 10%"
 }

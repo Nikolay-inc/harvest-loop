@@ -129,7 +129,6 @@
   "district_2": "Orășel",
   "district_1_note": "Pământ peste râu: un pod, clădiri noi și decor.",
   "district_2_note": "O piață, o primărie și cele mai frumoase clădiri.",
-  "gate_short": "Nivelul {level} · {stars}★",
   "open": "Deschide",
   "need_level": "Ajungi la nivelul {n}",
   "need_stars": "Stele: {have} din {n}",
@@ -364,5 +363,6 @@
   "set_language": "Limbă",
   "lang_system": "Ca pe dispozitiv",
   "set_privacy": "Confidențialitate",
-  "set_terms": "Termeni"
+  "set_terms": "Termeni",
+  "road_hint": "Fără acces: {n}.\nO potecă până la drumul principal grăbește munca cu 10%"
 }

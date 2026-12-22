@@ -129,7 +129,6 @@
   "district_2": "Cidadezinha",
   "district_1_note": "Terra do outro lado do rio: uma ponte, prédios e enfeites.",
   "district_2_note": "Uma praça, a prefeitura e os prédios mais bonitos.",
-  "gate_short": "Fase {level} · {stars}★",
   "open": "Abrir",
   "need_level": "Chegue ao nível {n}",
   "need_stars": "Estrelas: {have} de {n}",
@@ -364,5 +363,6 @@
   "set_language": "Idioma",
   "lang_system": "O do aparelho",
   "set_privacy": "Privacidade",
-  "set_terms": "Termos"
+  "set_terms": "Termos",
+  "road_hint": "Sem acesso: {n}.\nUm caminho até a estrada principal acelera o trabalho em 10%"
 }

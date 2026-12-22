@@ -129,7 +129,6 @@
   "district_2": "Mestečko",
   "district_1_note": "Pôda za riekou: most, nové budovy a ozdoby.",
   "district_2_note": "Námestie, radnica a tie najkrajšie budovy.",
-  "gate_short": "Úroveň {level} · {stars}★",
   "open": "Otvoriť",
   "need_level": "Dosiahni úroveň {n}",
   "need_stars": "Hviezdy: {have} z {n}",
@@ -364,5 +363,6 @@
   "set_language": "Jazyk",
   "lang_system": "Podľa zariadenia",
   "set_privacy": "Súkromie",
-  "set_terms": "Podmienky"
+  "set_terms": "Podmienky",
+  "road_hint": "Bez príjazdu: {n}.\nChodník k hlavnej ceste zrýchli prácu o 10 %"
 }
