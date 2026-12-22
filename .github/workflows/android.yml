@@ -1,0 +1,45 @@
+name: Android release (AAB)
+# Запуск руками: Actions → Android release → Run workflow. Секреты репозитория — docs/release-checklist.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # versionCode — число коммитов
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm test
+      - run: npm run i18n-check
+      - run: npm run verify
+      - name: Upload key and app env
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+          APP_ENV: ${{ secrets.APP_ENV }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Нет секрета ANDROID_KEYSTORE_BASE64"; exit 1; }
+          mkdir -p android/keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/keystore/harvestloop-upload.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > android/keystore.properties
+          printf '%s\n' "$APP_ENV" > .env.app
+      - run: npm run android:bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harvest-loop-aab
+          path: artifacts/android/*.aab
+          if-no-files-found: error

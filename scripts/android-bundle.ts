@@ -1,0 +1,28 @@
+// npm run android:bundle — подписанный AAB для Google Play: тесты типов → веб-часть (режим app) → cap sync android →
+// gradlew bundleRelease. versionCode — число коммитов, versionName — package.json (android/app/build.gradle). Подпись —
+// upload key из android/keystore.properties (не в git). Готовый файл — artifacts/android/. Флаг --apk — ещё и APK.
+import { execSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { androidEnv } from './android-env';
+
+const { env, missing } = androidEnv();
+const props = existsSync('android/keystore.properties') ? readFileSync('android/keystore.properties', 'utf8') : '';
+const key = /^storeFile=(.+)$/m.exec(props)?.[1]?.trim() ?? '';
+if (!key || !existsSync(`android/${key}`)) missing.push('upload key: android/keystore.properties и файл из storeFile — как создать, см. docs/release-checklist.md');
+if (missing.length) {
+  console.error(`Не хватает:\n- ${missing.join('\n- ')}`);
+  process.exit(1);
+}
+const run = (cmd: string, cwd = '.') => execSync(cmd, { stdio: 'inherit', cwd, env });
+if (execSync('git status --porcelain').toString().trim()) console.warn('Есть незакоммиченные правки: номер сборки — число коммитов, закоммитьте перед загрузкой в Play.');
+const version = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
+const build = execSync('git rev-list --count HEAD').toString().trim();
+run('npm run build:app');
+run('npx cap sync android');
+const apk = process.argv.includes('--apk');
+run(`./gradlew --no-daemon bundleRelease${apk ? ' assembleRelease' : ''}`, 'android');
+mkdirSync('artifacts/android', { recursive: true });
+const out = `artifacts/android/harvest-loop-${version}-${build}`;
+copyFileSync('android/app/build/outputs/bundle/release/app-release.aab', `${out}.aab`);
+if (apk) copyFileSync('android/app/build/outputs/apk/release/app-release.apk', `${out}.apk`);
+console.log(`\n✓ ${out}.aab (versionCode ${build}, versionName ${version})`);
