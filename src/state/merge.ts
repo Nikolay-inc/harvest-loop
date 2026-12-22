@@ -45,6 +45,14 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
     cozyClaimed: Math.max(local.cozyClaimed, remote.cozyClaimed),
     tractorsOwned,
     tractorSkin: base.tractorSkin,
+    // Купленное за деньги не теряется; таймер набора на втором устройстве не начинается заново.
+    shop: {
+      ...base.shop,
+      noAds: local.shop.noAds || remote.shop.noAds,
+      starter: local.shop.starter || remote.shop.starter,
+      starterUntil: local.shop.starterUntil && remote.shop.starterUntil ? Math.min(local.shop.starterUntil, remote.shop.starterUntil) : local.shop.starterUntil || remote.shop.starterUntil,
+      tx: [...new Set([...remote.shop.tx, ...local.shop.tx])].slice(-100),
+    },
     flags: { ...remote.flags, ...local.flags },
     settings: { ...local.settings },
   };

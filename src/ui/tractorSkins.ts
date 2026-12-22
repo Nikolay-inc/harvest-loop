@@ -233,6 +233,36 @@ const SKINS: Record<Exclude<TractorId, 'classic'>, Skin> = {
       corners(c, '#ffffff', '#cfd6de');
     },
   },
+  // Красный (стартовый набор): алые крылья и крыша с золотой звездой, хромированная решётка и трубы.
+  red: {
+    over: (c) => {
+      both(c, 169, (c) => {
+        box(c, -3, 100, 44, 98, 14, '#ff7a66', '#b81d1d');
+        gloss(c, 4, 108, 8, 74, 0.45);
+        box(c, 12, 30, 29, 50, 10, '#ff7a66', '#b81d1d');
+        box(c, 44, 44, 11, 46, 5, '#ffffff', '#9aa4ae', 3);
+        lamp(c, 40, 17, 14);
+      });
+      for (let i = 0; i < 4; i++) box(c, 62 + i * 12, 10, 8, 26, 3, '#ffffff', '#a9b3bd', 2.5);
+      roof(c, '#ff6a55', '#b81d1d', 16);
+      gloss(c, 55, 101, 58, 7, 0.55);
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 ? 12 : 27;
+        c.lineTo(84.5 + Math.cos(a) * r, 136 + Math.sin(a) * r);
+      }
+      c.closePath();
+      paint(c, 58, 108, 54, 54, '#fff0a0', '#f2a516');
+    },
+    trailer: (c) => {
+      wheels(c, (c) => {
+        box(c, -2, 74, 30, 100, 12, '#ff7a66', '#b81d1d');
+        gloss(c, 3, 84, 6, 76, 0.4);
+      });
+      corners(c, '#fff0a0', '#f2a516');
+    },
+  },
   // Электро: солнечная панель, молнии на крыльях, зелёные огни.
   electro: {
     over: (c) => {

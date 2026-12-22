@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES } from '../src/data/buildings';
 import { CHEST, chestsReady, claimFarmer, farmerUnlocks, openStarChest, rollChest } from '../src/data/chests';
 import { claimQuest, claimQuestChest, dayKey, QUEST_IDS, questEvent, QUESTS, questsReady, rollQuests } from '../src/data/quests';
-import { buyTractor, claimStarTractors, pickTractor, TRACTOR_IDS, wayOf } from '../src/data/tractors';
+import { buyTractor, claimStarTractors, COLLECTION, pickTractor, wayOf } from '../src/data/tractors';
 import { whyNot, xpFor } from '../src/farm/farm';
 import { emptySave, type SaveData } from '../src/state/save';
 import { levelReward } from '../src/data/rewards';
@@ -52,9 +52,9 @@ describe('уровень фермера', () => {
 });
 
 describe('коллекция тракторов', () => {
-  it('12 моделей: за звёзды, монеты и из сундуков', () => {
-    expect(TRACTOR_IDS).toHaveLength(12);
-    expect(new Set(TRACTOR_IDS.map((id) => wayOf(id).by))).toEqual(new Set(['start', 'stars', 'coins', 'chest']));
+  it('12 моделей коллекции: за звёзды, монеты и из сундуков', () => {
+    expect(COLLECTION).toHaveLength(12);
+    expect(new Set(COLLECTION.map((id) => wayOf(id).by))).toEqual(new Set(['start', 'stars', 'coins', 'chest']));
   });
   it('звёзды выдают сами, за монеты — покупка, выбрать можно только свою', () => {
     const d = withStars(48);

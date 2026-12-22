@@ -34,7 +34,11 @@ import { CELL, itemLook } from '../ui/itemArt';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
 import { addBadge, addButton, addCounter, addIcon, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
 import { motionOn } from '../ui/motion';
+import { Ads } from '../monetization/ads';
+import { Store } from '../monetization/iap';
+import { noAdsOfferDue, onSale, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
+import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
 import { openFarmer, openGarage, openQuests, openReward, openStars, tractorName } from '../ui/progressWindows';
 import { C, FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
@@ -108,6 +112,7 @@ export class FarmScene extends Phaser.Scene {
   private shopBtn!: RoundButton;
   private garageBtn!: RoundButton;
   private coach: Coach | null = null;
+  private gift: RoundButton | null = null;
   /** Сколько обучений ещё можно показать за этот заход — чтобы не читать лекцию. */
   private lessons = 2;
   /** Награды за вход показаны — можно учить. */
@@ -147,7 +152,7 @@ export class FarmScene extends Phaser.Scene {
     this.brief = this.rewarding = false;
     this.rewards = [];
     this.badges = [];
-    this.coach = null;
+    this.coach = this.gift = null;
     this.lessons = 2;
     this.got = { coop: 0, bed: 0 };
     this.newDay();
@@ -170,9 +175,13 @@ export class FarmScene extends Phaser.Scene {
     const cw = (W - 80 - 2 * 20) / 3;
     this.counters = {
       harvest: addCounter(this, 40, topY, 'harvest', this.save.harvest, cw).setDepth(HUD),
-      coins: addCounter(this, 40 + cw + 20, topY, 'coin', this.save.coins, cw).setDepth(HUD),
+      coins: addCounter(this, 40 + cw + 20, topY, 'coin', this.save.coins, cw, 96, Store.available() ? 72 : 22).setDepth(HUD),
       cozy: addCounter(this, 40 + 2 * (cw + 20), topY, 'heart', F.cozy(this.save), cw).setDepth(HUD),
     };
+    if (Store.available()) {
+      this.counters.coins.add(addBadge(this, cw / 2 - 34, -2, '+', 30));
+      this.counters.coins.setInteractive({ useHandCursor: true }).setName('coins').on('pointerup', () => this.openStore());
+    }
     this.counters.cozy.setInteractive({ useHandCursor: true }).on('pointerup', () => {
       const next = COZY_STEPS[this.save.cozyClaimed];
       this.say(next ? t('cozy_next', { n: next[0], coins: next[1] }) : t('cozy_done'));
@@ -201,12 +210,13 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.syncStarter()) });
     this.settled = false;
     this.time.delayedCall(450, () => {
       this.progress();
       this.settled = true;
       if (data.gain) this.toBarn(data.gain);
+      this.offers();
     });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
@@ -266,6 +276,65 @@ export class FarmScene extends Phaser.Scene {
       this.questBtn.add(b);
       this.badges.push(b);
     }
+  }
+
+  // ── Покупки (этап 9) ──────────────────────────────────────────────────────────────────────────────────────────
+
+  private starterOn() {
+    return Store.available() && onSale(this.save, 'starter', farmNow());
+  }
+
+  private readonly storeHooks: StoreHooks = {
+    bought: (key, r) => {
+      if (!this.sys.isActive()) return;
+      sfx('win');
+      confetti(this, this.view.x + this.view.w / 2, this.view.y, this.view.w);
+      if (r.coins || r.boosters.length || r.tractor) this.reward(t('buy_done'), r);
+      else this.say(t('buy_done'));
+      if (key === 'starter' || key === 'noads') this.syncStarter();
+    },
+    say: (s) => this.sys.isActive() && this.say(s),
+  };
+
+  private openStore() {
+    track('store_open');
+    openStore(this, farmNow(), this.storeHooks);
+  }
+
+  private starter() {
+    if (this.starterOn()) openStarter(this, farmNow(), this.storeHooks);
+  }
+
+  /** Кнопка набора с таймером под магазином и гаражом — пока набор продаётся. */
+  private syncStarter() {
+    const on = this.starterOn();
+    if (!on) {
+      this.gift?.destroy();
+      this.gift = null;
+      return;
+    }
+    const left = timeText(this.save.shop.starterUntil - farmNow());
+    if (this.gift) return void (this.gift.getData('time') as Phaser.GameObjects.Text).setText(left);
+    const b = addRoundButton(this, 40 + 68, this.shopBtn.y + 320, 'gift', () => this.starter(), 68).setDepth(HUD).setName('gift');
+    const time = this.add.text(0, 78, left, labelStyle(TYPE.caption)).setOrigin(0.5);
+    b.add(time);
+    b.setData('time', time);
+    this.gift = b as RoundButton;
+    this.playUi.push(b as unknown as Faded);
+  }
+
+  /** Вход на ферму: запустить набор, показать его один раз; иначе — мягкое предложение «Без рекламы». */
+  private offers() {
+    if (!Store.available()) return;
+    const now = farmNow();
+    let started = false;
+    SaveService.update((d) => void (started = startStarter(d, now)));
+    this.syncStarter();
+    if (started && this.calm()) return void (track('starter_show'), this.starter());
+    if (!noAdsOfferDue(this.save, now) || !this.calm()) return;
+    SaveService.update((d) => void (d.shop.offerAt = now));
+    track('noads_offer');
+    openNoAds(this, this.storeHooks);
   }
 
   /** Наступил новый день — новые задания. */
@@ -350,6 +419,8 @@ export class FarmScene extends Phaser.Scene {
         this.say(t('tractor_picked', { name: tractorName(id) }));
       },
       how: (s) => this.say(s),
+      special: (id) => id === STARTER_TRACTOR && this.starterOn(),
+      shop: () => this.starter(),
     });
   }
 
@@ -634,6 +705,17 @@ export class FarmScene extends Phaser.Scene {
         this.select(b.id);
       },
       store: () => this.store(b.id),
+      hurry: Ads.rewardedReady('speed_up') ? () => this.hurry(b.id) : undefined,
+    });
+  }
+
+  /** Ролик: текущий цикл постройки готов сразу. */
+  private hurry(id: string) {
+    void Ads.showRewarded('speed_up').then((ok) => {
+      if (!ok || !this.sys.isActive()) return;
+      SaveService.update((d) => void F.hurry(d, id, farmNow()));
+      this.puff(id, true);
+      sfx('full');
     });
   }
 

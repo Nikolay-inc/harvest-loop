@@ -12,6 +12,9 @@
 | `icons/store` | icons.png | 128 | small closed wooden storage crate with metal corners |
 | `icons/undo` | icons.png | 128 | thick curved yellow arrow pointing back (counter-clockwise), like an undo symbol |
 | `icons/check` | icons.png | 128 | bold white check mark with a dark brown outline |
+| `icons/video` | icons.png | 128 | chunky blue rounded video screen with a big white play triangle |
+| `icons/noads` | icons.png | 128 | the same blue video screen crossed out by a thick glossy red diagonal bar |
+| `icons/gift` | icons.png | 128 | red gift box with a yellow ribbon and a big yellow bow |
 
 ## Новые листы для фермы (этап 5)
 

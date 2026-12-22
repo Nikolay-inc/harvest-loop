@@ -260,6 +260,34 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       g.fillStyle(0xfffdf5, 1).fillPoints(pts, true);
       return void line().strokePoints(pts, true);
     }
+    case 'video':
+    case 'noads': {
+      // Экран с треугольником «смотреть»; «без рекламы» — он же, перечёркнут.
+      g.fillStyle(0x5b7fd6, 1).fillRoundedRect(x - r * 0.85, y - r * 0.62, r * 1.7, r * 1.24, r * 0.26);
+      g.fillStyle(0x86a6f0, 1).fillRoundedRect(x - r * 0.78, y - r * 0.55, r * 1.56, r * 0.42, r * 0.2);
+      line().strokeRoundedRect(x - r * 0.85, y - r * 0.62, r * 1.7, r * 1.24, r * 0.26);
+      const tri = [new Phaser.Math.Vector2(x - r * 0.24, y - r * 0.36), new Phaser.Math.Vector2(x + r * 0.42, y), new Phaser.Math.Vector2(x - r * 0.24, y + r * 0.36)];
+      g.fillStyle(0xffffff, 1).fillPoints(tri, true);
+      line().strokePoints(tri, true);
+      if (name === 'video') return;
+      g.lineStyle(r * 0.42, OUTLINE, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
+      return void g.lineStyle(r * 0.26, 0xe8423f, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
+    }
+    case 'gift': {
+      // Подарок: красная коробка, жёлтая лента с бантом.
+      g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.68, y - r * 0.12, r * 1.36, r * 0.95, r * 0.1);
+      g.fillStyle(0xc92f2f, 1).fillRect(x - r * 0.68, y + r * 0.02, r * 1.36, r * 0.14);
+      g.fillStyle(0xffd23f, 1).fillRect(x - r * 0.15, y - r * 0.1, r * 0.3, r * 0.92);
+      line().strokeRoundedRect(x - r * 0.68, y - r * 0.12, r * 1.36, r * 0.95, r * 0.1);
+      g.fillStyle(0xff6a55, 1).fillRoundedRect(x - r * 0.8, y - r * 0.42, r * 1.6, r * 0.38, r * 0.1);
+      g.fillStyle(0xffd23f, 1).fillRect(x - r * 0.17, y - r * 0.42, r * 0.34, r * 0.38);
+      line().strokeRoundedRect(x - r * 0.8, y - r * 0.42, r * 1.6, r * 0.38, r * 0.1);
+      for (const k of [-1, 1]) {
+        g.fillStyle(0xffd23f, 1).fillEllipse(x + k * r * 0.3, y - r * 0.64, r * 0.54, r * 0.34);
+        line().strokeEllipse(x + k * r * 0.3, y - r * 0.64, r * 0.54, r * 0.34);
+      }
+      return;
+    }
     default: {
       // Новый значок в ALL_ICONS (art.ts) — нужна и его графика кодом.
       const missing: never = name;

@@ -1,22 +1,74 @@
-// Реклама — заглушка до этапа 9 (AdMob: ролики за награду и межуровневая с 15-го уровня, флаг Remote Config).
-// Интерфейс уже тот, которым будут пользоваться сцены: ролик вернёт true, если игрок досмотрел до награды.
-// В разработке ?ads=fake даёт «ролик», который сразу награждает, — чтобы проверять кнопки без SDK.
+// Реклама (этап 9.1). Сцены знают только `Ads`; показывает её «поставщик» — AdMob в приложении. Пока ключей AdMob
+// нет, поставщика нет: кнопок роликов игрок не видит, межуровневой рекламы не бывает. В разработке `?ads=fake` —
+// поставщик-заглушка: ролик сразу «досмотрен». Правила частоты и лимиты — rules.ts.
+//
+// Подключить AdMob: пакет @capacitor-community/admob, ID приложения в AndroidManifest и Info.plist (без него Android
+// падает при запуске), адаптер `AdProvider` (до первой загрузки — GDPR-сообщение UMP) и `setAdProvider` в main.ts.
 
-export type RewardPlace = 'double_harvest' | 'continue' | 'speed_up' | 'free_booster';
+import { track } from '../analytics';
+import { holdAudio, releaseAudio } from '../audio/sfx';
+import { dayKey } from '../data/quests';
+import { SaveService } from '../state/save';
+import { interstitialDue, recordInterstitial, recordRewarded, recordWin, rewardedLeft, type RewardPlace } from './rules';
 
-export interface AdsApi {
-  /** Можно ли сейчас показать ролик за награду (кнопку без ролика не показываем). */
-  rewardedReady(): boolean;
-  /** Показать ролик; true — награда положена. */
-  showRewarded(place: RewardPlace): Promise<boolean>;
-  /** Межуровневая реклама (правила частоты — этап 9.1). */
-  showInterstitial(): Promise<void>;
+export type { RewardPlace } from './rules';
+
+export interface AdProvider {
+  rewardedLoaded(): boolean;
+  /** true — досмотрен до награды. */
+  showRewarded(): Promise<boolean>;
+  interstitialLoaded(): boolean;
+  showInterstitial(): Promise<boolean>;
 }
 
-const fake = (): boolean => import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('ads') === 'fake';
+const FAKE: AdProvider = { rewardedLoaded: () => true, showRewarded: async () => true, interstitialLoaded: () => true, showInterstitial: async () => true };
+const fake = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('ads') === 'fake';
 
-export const Ads: AdsApi = {
-  rewardedReady: () => fake(),
-  showRewarded: async () => fake(),
-  showInterstitial: async () => undefined,
+let provider: AdProvider | null = fake ? FAKE : null;
+export const setAdProvider = (p: AdProvider | null) => void (provider = p);
+
+const sessionStart = Date.now();
+let busy = false;
+
+/** Показ со звуком на паузе; ошибка SDK — как «не показали». */
+async function show(run: () => Promise<boolean>): Promise<boolean> {
+  if (busy) return false;
+  busy = true;
+  holdAudio('ad');
+  try {
+    return await run();
+  } catch {
+    return false;
+  } finally {
+    busy = false;
+    releaseAudio('ad');
+  }
+}
+
+export const Ads = {
+  /** Есть ли ролик для этого места (загружен и дневной лимит не вышел); нет — кнопку не показываем. */
+  rewardedReady: (place: RewardPlace): boolean => !!provider?.rewardedLoaded() && rewardedLeft(SaveService.load(), place, dayKey(Date.now())) > 0,
+
+  /** Показать ролик; true — награда положена. */
+  async showRewarded(place: RewardPlace): Promise<boolean> {
+    if (!Ads.rewardedReady(place)) return false;
+    track('ad_rewarded_start', { place });
+    const ok = await show(() => provider!.showRewarded());
+    if (ok) SaveService.update((d) => recordRewarded(d, place, dayKey(Date.now()), Date.now()));
+    track(ok ? 'ad_rewarded_done' : 'ad_rewarded_skip', { place });
+    return ok;
+  },
+
+  /** После победы, на выходе из уровня: показать межуровневую, если пора. */
+  async afterWin(level: number, now = Date.now()): Promise<boolean> {
+    if (!provider) return false;
+    SaveService.update(recordWin);
+    if (!interstitialDue(SaveService.load(), level, now, sessionStart) || !provider.interstitialLoaded()) return false;
+    const ok = await show(() => provider!.showInterstitial());
+    if (ok) {
+      SaveService.update((d) => recordInterstitial(d, now));
+      track('ad_interstitial', { level });
+    }
+    return ok;
+  },
 };

@@ -194,6 +194,15 @@ export function waitLeft(b: Timed, now: number): number {
   return n >= MAX_CYCLES[k] ? 0 : b.t0 + (n + 1) * period(b) - now;
 }
 
+/** Ускорить: текущий цикл готов сейчас (ролик за награду). */
+export function hurry(d: SaveData, id: string, now: number): boolean {
+  const b = d.buildings.find((q) => q.id === id);
+  const left = b ? waitLeft(b, now) : 0;
+  if (!b || !left) return false;
+  b.t0 -= left;
+  return true;
+}
+
 export interface Collected {
   coins: number;
   xp: number;

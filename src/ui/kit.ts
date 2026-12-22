@@ -379,7 +379,7 @@ export interface Counter extends Phaser.GameObjects.Container {
 }
 
 /** Счётчик в шапке: плашка, значок у левого края, число. x — левый край, y — середина. */
-export function addCounter(scene: Phaser.Scene, x: number, y: number, icon: IconName, value: number, w = 300, h = 96): Counter {
+export function addCounter(scene: Phaser.Scene, x: number, y: number, icon: IconName, value: number, w = 300, h = 96, padRight = 22): Counter {
   const c = scene.add.container(x + w / 2, y) as Counter;
   c.add(addPlaque(scene, 0, 0, w, h));
   const ico = addIcon(scene, -w / 2 + h * 0.42, -2, icon, h * 1.05);
@@ -388,14 +388,20 @@ export function addCounter(scene: Phaser.Scene, x: number, y: number, icon: Icon
   c.add(text);
   const fmt = new Intl.NumberFormat();
   let shown = value;
+  // Длинное число сжимается, чтобы не вылезти за плашку (padRight — место справа, например под «+»).
+  const room = w - h * 0.98 - padRight;
+  const put = (n: number) => {
+    text.setScale(1).setText(fmt.format(n));
+    if (text.width > room) text.setScale(room / text.width);
+  };
   c.setValue = (n: number, animate = false) => {
     if (!animate) {
       shown = n;
-      text.setText(fmt.format(n));
+      put(n);
       return;
     }
     bounce(scene, ico, 0.25);
-    countTo(scene, shown, n, (v) => void text.setText(fmt.format(v)));
+    countTo(scene, shown, n, (v) => put(v));
     shown = n;
   };
   c.iconPoint = () => {

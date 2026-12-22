@@ -7,7 +7,7 @@ import { isSeed, type Seed } from '../data/buildings';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -53,6 +53,19 @@ export interface Settings {
   reduceMotion: boolean;
 }
 
+/** Покупки и реклама (этап 9): правила — src/monetization/rules.ts. */
+export interface ShopState {
+  noAds: boolean;
+  starter: boolean;
+  /** До какого времени продаётся стартовый набор, мс; 0 — ещё не предлагали. */
+  starterUntil: number;
+  /** Когда последний раз предлагали «Без рекламы». */
+  offerAt: number;
+  /** Выданные операции магазина (последние 100). */
+  tx: string[];
+  ads: { day: string; places: Record<string, number>; wins: number; shown: number; lastInter: number; lastRewarded: number };
+}
+
 export interface SaveData {
   version: number;
   /** Время последнего изменения (ISO) — по нему сливаются устройство и облако (merge.ts). */
@@ -81,6 +94,7 @@ export interface SaveData {
   tractorsOwned: string[];
   tractorSkin: string;
   quests: Quests;
+  shop: ShopState;
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
   flags: Record<string, boolean>;
   settings: Settings;
@@ -89,6 +103,8 @@ export interface SaveData {
 export const DEFAULT_TRACTOR = 'classic';
 
 export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false });
+
+export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
@@ -108,6 +124,7 @@ export const emptySave = (now = new Date()): SaveData => ({
   tractorsOwned: [DEFAULT_TRACTOR],
   tractorSkin: DEFAULT_TRACTOR,
   quests: { day: '', list: [], chestClaimed: false },
+  shop: emptyShop(),
   flags: {},
   settings: defaultSettings(),
 });
@@ -153,6 +170,23 @@ function normalizeQuests(raw: unknown): Quests {
   }
   q.chestClaimed = raw.chestClaimed === true;
   return q;
+}
+
+function normalizeShop(raw: unknown): ShopState {
+  const s = emptyShop();
+  if (!isObj(raw)) return s;
+  s.noAds = raw.noAds === true;
+  s.starter = raw.starter === true;
+  s.starterUntil = count(raw.starterUntil);
+  s.offerAt = count(raw.offerAt);
+  if (Array.isArray(raw.tx)) s.tx = raw.tx.map((x) => str(x, 200)).filter((x): x is string => !!x).slice(-100);
+  if (isObj(raw.ads)) {
+    const a = raw.ads;
+    if (typeof a.day === 'string') s.ads.day = a.day.slice(0, 10);
+    if (isObj(a.places)) for (const [k, v] of Object.entries(a.places)) s.ads.places[k] = count(v);
+    for (const k of ['wins', 'shown', 'lastInter', 'lastRewarded'] as const) s.ads[k] = count(a[k]);
+  }
+  return s;
 }
 
 function normalizeSettings(raw: unknown): Settings {
@@ -201,6 +235,7 @@ export function normalize(raw: Raw): SaveData {
   const skin = str(raw.tractorSkin);
   d.tractorSkin = skin && d.tractorsOwned.includes(skin) ? skin : DEFAULT_TRACTOR;
   d.quests = normalizeQuests(raw.quests);
+  d.shop = normalizeShop(raw.shop);
   if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
   d.settings = normalizeSettings(raw.settings);
   return d;
@@ -218,6 +253,7 @@ export type Migration = (data: Raw) => Raw;
  * v1 — первый формат (шаг 1.2), фермы в нём ещё не было.
  * v2 — ферма в сохранении (этап 5): стартовая расстановка, участки и запас нового игрока сверх накопленного.
  * v3 — прокачка (этап 6): `farmerSeen`, `chests`, у заданий — `goal`; новых полей нет — значения по умолчанию.
+ * v4 — покупки и реклама (этап 9): `shop`.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -233,6 +269,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     };
   },
   2: (d) => d,
+  3: (d) => d,
 };
 
 /**

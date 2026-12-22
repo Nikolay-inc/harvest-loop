@@ -20,7 +20,8 @@ import { levelReward } from '../data/rewards';
 import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
-import { flyTo, pop, pulse, shake } from '../ui/juice';
+import { button, pair } from '../ui/farmWindows';
+import { countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
   addBadge,
   addButton,
@@ -636,7 +637,22 @@ export class LevelScene extends Phaser.Scene {
     const note = this.add.text(0, -20, t(`booster_${k}_note`), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(700);
     c.add(note);
     c.add(this.coinLine(0, 90, t('have_coins', { n: coins })));
-    const buy = addButton(this, 0, 210, t('buy_for', { n: price }), () => {
+    // Раз в день бустер можно получить за ролик.
+    const free = Ads.rewardedReady('free_booster');
+    if (free) {
+      const b = button(this, 200, 210, '', () => {
+        void Ads.showRewarded('free_booster').then((ok) => {
+          if (!ok) return;
+          SaveService.update((d) => void d.boosters[k]++);
+          sfx('buy');
+          this.syncBadge(k);
+          win.close();
+        });
+      }, 360, 'orange').setName('ad_free');
+      pair(this, b, 0, -4, 'video', t('ad_free'), TYPE.body, 320, true);
+      c.add(b);
+    }
+    const buy = addButton(this, free ? -200 : 0, 210, t('buy_for', { n: price }), () => {
       let ok = false;
       SaveService.update((d) => void (ok = buyBooster(d, k)));
       if (!ok) return;
@@ -861,7 +877,17 @@ export class LevelScene extends Phaser.Scene {
     });
     track('level_win', { level: n, stars, moves_left: left });
     sfx('win');
-    const c = addWindow(this, { w: 880, h: 900, title: t('win_title'), closable: false }).content;
+    const ad = Ads.rewardedReady('double_harvest');
+    const c = addWindow(this, { w: 880, h: ad ? 1060 : 900, title: t('win_title'), closable: false }).content;
+    if (ad) c.setY(c.y - 80);
+    // Уходим с победы: иногда — межуровневая реклама (правила — monetization/rules.ts).
+    let leaving = false;
+    let gained = harvest;
+    const leave = (go: () => void) => () => {
+      if (leaving) return;
+      leaving = true;
+      void Ads.afterWin(n).then(go);
+    };
     [-1, 0, 1].forEach((k, i) => {
       // Пустая звезда на месте сразу, заслуженная влетает сверху с искрами.
       const [x, y, size] = [k * 200, -230 + (k === 0 ? -30 : 0), k === 0 ? 210 : 170];
@@ -883,17 +909,35 @@ export class LevelScene extends Phaser.Scene {
     });
     const row = (y: number, icon: IconName, text: string) => {
       c.add(addIcon(this, -150, y, icon, 110));
-      c.add(this.add.text(-80, y - 4, text, labelStyle(TYPE.bonus, false)).setOrigin(0, 0.5));
+      const o = this.add.text(-80, y - 4, text, labelStyle(TYPE.bonus, false)).setOrigin(0, 0.5);
+      c.add(o);
+      return o;
     };
-    row(-20, 'harvest', `+${harvest}`);
+    const gain = row(-20, 'harvest', `+${harvest}`);
     row(110, 'coin', `+${coins}`);
     if (bonus > 0) {
       const note = this.add.text(0, 200, t('win_bonus', { coins: bonus, n: left }), labelStyle(TYPE.body, false)).setOrigin(0.5);
       if (note.width > 760) note.setScale(760 / note.width);
       c.add(note);
     }
-    c.add(addButton(this, -200, 330, t('to_farm'), () => this.toFarm(harvest), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, 330, t('next'), () => this.scene.restart({ level: n + 1 }), { kind: 'green', w: 340 }));
+    const low = ad ? 490 : 330;
+    if (ad) {
+      const double = button(this, 0, 325, '', () => {
+        double.setEnabled(false);
+        void Ads.showRewarded('double_harvest').then((ok) => {
+          if (!ok) return void double.setEnabled(true);
+          SaveService.update((d) => void (d.harvest += harvest));
+          gained = harvest * 2;
+          double.setVisible(false);
+          countTo(this, harvest, gained, (v) => void gain.setText(`+${v}`));
+          sfx('full');
+        });
+      }, 560, 'orange', 124).setName('ad_double');
+      pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
+      c.add(double);
+    }
+    c.add(addButton(this, -200, low, t('to_farm'), leave(() => this.toFarm(gained)), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
@@ -932,7 +976,7 @@ export class LevelScene extends Phaser.Scene {
       this.shedDirty = true;
       this.over = false;
     };
-    const ad = Ads.rewardedReady();
+    const ad = Ads.rewardedReady('continue');
     const pay = addButton(this, ad ? -200 : 0, 40, t('buy_for', { n: CONTINUE_PRICE }), () => {
       let paid = false;
       SaveService.update((d) => void (paid = payContinue(d)));

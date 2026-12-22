@@ -1,0 +1,136 @@
+// Правила рекламы и покупок без SDK и без Phaser (этап 9) — чистые функции над SaveData, тест tests/monetization.test.ts.
+// Числа — AD_RULES и SHOP_RULES (этап 11 подменит их из Remote Config).
+
+import type { Reward } from '../data/chests';
+import type { TractorId } from '../data/tractors';
+import type { SaveData } from '../state/save';
+import type { ProductKey } from './iap';
+
+export type RewardPlace = 'double_harvest' | 'continue' | 'speed_up' | 'free_booster';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+export const AD_RULES = {
+  /** Флаг Remote Config: межуровневую рекламу можно выключить без обновления. */
+  interstitials_enabled: true,
+  fromLevel: 15,
+  /** Не чаще раза в столько побед и столько времени. */
+  everyWins: 3,
+  gapMs: 3 * MIN,
+  /** После ролика за награду и в начале захода — без рекламы. */
+  afterRewardedMs: 2 * MIN,
+  graceMs: 3 * MIN,
+  /** Роликов за награду в день: всего и по местам. */
+  daily: 12,
+  places: { double_harvest: 5, continue: 5, speed_up: 5, free_booster: 1 } as Record<RewardPlace, number>,
+};
+
+export const SHOP_RULES = {
+  /** Стартовый набор: после 5-го уровня, на 48 часов. */
+  starterLevel: 6,
+  starterMs: 48 * HOUR,
+  /** «Без рекламы» — мягкое предложение после 3-й межуровневой, не чаще раза в 2 дня. */
+  offerAfter: 3,
+  offerEveryMs: 48 * HOUR,
+};
+
+// ── Ролики за награду ─────────────────────────────────────────────────────────────────────────────────────────
+
+const used = (d: SaveData, day: string) => (d.shop.ads.day === day ? d.shop.ads.places : {});
+
+/** Сколько роликов ещё можно сегодня в этом месте. */
+export function rewardedLeft(d: SaveData, place: RewardPlace, day: string): number {
+  const u = used(d, day);
+  const all = Object.values(u).reduce((s, n) => s + n, 0);
+  return Math.max(0, Math.min(AD_RULES.daily - all, AD_RULES.places[place] - (u[place] ?? 0)));
+}
+
+export function recordRewarded(d: SaveData, place: RewardPlace, day: string, now: number) {
+  const u = { ...used(d, day) };
+  u[place] = (u[place] ?? 0) + 1;
+  Object.assign(d.shop.ads, { day, places: u, lastRewarded: now });
+}
+
+// ── Межуровневая ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export const adsRemoved = (d: SaveData) => d.shop.noAds || d.shop.starter;
+
+/** Уровень пройден (проигрыши не считаются — после них рекламы не бывает). */
+export function recordWin(d: SaveData) {
+  d.shop.ads.wins++;
+}
+
+export function interstitialDue(d: SaveData, level: number, now: number, sessionStart: number): boolean {
+  const a = d.shop.ads;
+  if (!AD_RULES.interstitials_enabled || adsRemoved(d) || level < AD_RULES.fromLevel || a.wins < AD_RULES.everyWins) return false;
+  return now - a.lastInter >= AD_RULES.gapMs && now - a.lastRewarded >= AD_RULES.afterRewardedMs && now - sessionStart >= AD_RULES.graceMs;
+}
+
+export function recordInterstitial(d: SaveData, now: number) {
+  Object.assign(d.shop.ads, { wins: 0, lastInter: now, shown: d.shop.ads.shown + 1 });
+}
+
+/** Пора ли мягко предложить «Без рекламы». */
+export const noAdsOfferDue = (d: SaveData, now: number) => !adsRemoved(d) && d.shop.ads.shown >= SHOP_RULES.offerAfter && now - d.shop.offerAt >= SHOP_RULES.offerEveryMs;
+
+// ── Покупки ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const boosters = (n: number): Reward['boosters'] => [...Array<'tow'>(n).fill('tow'), ...Array<'shed'>(n).fill('shed')];
+
+export const STARTER_TRACTOR: TractorId = 'red';
+/** Что внутри покупки. */
+export const PRODUCTS: Record<ProductKey, { price: string; once: boolean; reward: Reward; noAds?: boolean }> = {
+  starter: { price: '$3.99', once: true, noAds: true, reward: { coins: 500, boosters: boosters(3), tractor: STARTER_TRACTOR } },
+  noads: { price: '$4.99', once: true, noAds: true, reward: { coins: 0, boosters: [] } },
+  boosts_s: { price: '$1.99', once: false, reward: { coins: 0, boosters: boosters(5) } },
+  boosts_l: { price: '$4.99', once: false, reward: { coins: 0, boosters: boosters(15) } },
+  coins_s: { price: '$1.99', once: false, reward: { coins: 1200, boosters: [] } },
+  coins_l: { price: '$4.99', once: false, reward: { coins: 4000, boosters: [] } },
+};
+
+const owns = (d: SaveData, key: ProductKey) => (key === 'starter' ? d.shop.starter : key === 'noads' ? d.shop.noAds : false);
+
+/** Продаётся ли сейчас: разовые — один раз, «Без рекламы» не нужна владельцу набора, набор — пока идёт таймер. */
+export function onSale(d: SaveData, key: ProductKey, now: number): boolean {
+  if (key === 'starter') return !d.shop.starter && d.shop.starterUntil > now;
+  if (key === 'noads') return !adsRemoved(d);
+  return true;
+}
+
+/**
+ * Выдать подтверждённую магазином покупку. Одна и та же операция (tx) выдаётся один раз — даже если подтверждение
+ * пришло дважды или на другом устройстве. null — уже выдана.
+ */
+export function applyPurchase(d: SaveData, key: ProductKey, tx: string): Reward | null {
+  if (d.shop.tx.includes(tx) || owns(d, key)) return null;
+  d.shop.tx = [...d.shop.tx, tx].slice(-100);
+  const { reward } = PRODUCTS[key];
+  if (key === 'starter') d.shop.starter = true;
+  if (key === 'noads') d.shop.noAds = true;
+  d.coins += reward.coins;
+  for (const b of reward.boosters) d.boosters[b]++;
+  if (reward.tractor && !d.tractorsOwned.includes(reward.tractor)) d.tractorsOwned.push(reward.tractor);
+  return reward;
+}
+
+/** Восстановление разовых покупок: права и модель возвращаются, монеты и бустеры — нет. Сколько вернулось нового. */
+export function applyRestore(d: SaveData, keys: ProductKey[]): number {
+  let n = 0;
+  for (const key of keys) {
+    if (!PRODUCTS[key].once || owns(d, key)) continue;
+    n++;
+    if (key === 'starter') {
+      d.shop.starter = true;
+      if (!d.tractorsOwned.includes(STARTER_TRACTOR)) d.tractorsOwned.push(STARTER_TRACTOR);
+    } else d.shop.noAds = true;
+  }
+  return n;
+}
+
+/** Запустить таймер стартового набора; true — запущен сейчас. */
+export function startStarter(d: SaveData, now: number): boolean {
+  if (d.shop.starterUntil || adsRemoved(d) || d.level < SHOP_RULES.starterLevel) return false;
+  d.shop.starterUntil = now + SHOP_RULES.starterMs;
+  return true;
+}

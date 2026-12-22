@@ -178,7 +178,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
 
 // ── Панель постройки ──────────────────────────────────────────────────────────────────────────────────────────
 
-export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: number, on: { collect(): void; upgrade(): void; move(): void; store(): void }): Window {
+export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: number, on: { collect(): void; upgrade(): void; move(): void; store(): void; /** Ролик: цикл готов сейчас; нет — кнопки нет. */ hurry?: () => void }): Window {
   const type = typeOf(b);
   const it = def(type);
   const price = upgradePrice(b);
@@ -220,6 +220,11 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   }
   const y = h / 2 - 175;
   if (ready(b, now)) c.add(button(scene, 0, y - 125, t('collect'), () => (win.close(), on.collect()), 620, 'orange'));
+  else if (on.hurry && waitLeft(b, now)) {
+    const go = button(scene, 0, y - 125, '', () => (win.close(), on.hurry!()), 620, 'orange').setName('ad_hurry');
+    pair(scene, go, 0, -4, 'video', t('ad_hurry'), TYPE.body + 4, 560, true);
+    c.add(go);
+  }
   if (it.fixed) c.add(button(scene, 0, y, t('move'), () => (win.close(), on.move()), 620));
   else {
     c.add(button(scene, -200, y, t('move'), () => (win.close(), on.move()), 380));

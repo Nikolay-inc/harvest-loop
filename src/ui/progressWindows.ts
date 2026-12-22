@@ -7,7 +7,7 @@ import { BOOSTER_ICON } from '../data/boosters';
 import { def, type ItemType } from '../data/buildings';
 import { CHEST, chestsReady, farmerReward, farmerUnlocks, type Reward } from '../data/chests';
 import { claimQuest, claimQuestChest, questChestReady, questDone, questReward, QUESTS } from '../data/quests';
-import { TRACTOR_IDS, wayOf, type TractorId } from '../data/tractors';
+import { COLLECTION, TRACTOR_IDS, wayOf, type TractorId } from '../data/tractors';
 import { FARMER_MAX, farmerLevel, totalStars, xpFor } from '../farm/farm';
 import { t, tk } from '../i18n';
 import { SaveService, type SaveData } from '../state/save';
@@ -260,7 +260,8 @@ export const questText = (q: { id: string; goal: number }) => {
 
 let lookCrop = 0;
 /** Коллекция тракторов: тап — выбрать свою, купить за монеты или узнать, где взять. */
-export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void; buy(id: TractorId): void; how(text: string): void }): Window {
+let garagePage = 0;
+export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void; buy(id: TractorId): void; how(text: string): void; /** Показывать ли особую модель, которой ещё нет. */ special(id: TractorId): boolean; shop(): void }): Window {
   const view = currentView(scene);
   const h = Math.min(1560, view.h - 240);
   const win = openWindow(scene, { w: 1010, h, title: t('garage_title') });
@@ -270,12 +271,17 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
   const crop = CROPS[lookCrop++ % CROPS.length];
   const top = -h / 2 + 70;
   const cw = 298;
-  const ch = Math.min(335, (h - 260) / 4 - 14);
+  const ch = Math.min(335, (h - 330) / 4 - 14);
   const draw = () => {
     body.removeAll(true);
     const d = SaveService.load();
-    body.add(fitText(text(scene, 0, top + 45, t('garage_note', { n: d.tractorsOwned.length, all: TRACTOR_IDS.length }), TYPE.caption + 4), 880));
-    TRACTOR_IDS.forEach((id, i) => {
+    body.add(fitText(text(scene, 0, top + 45, t('garage_note', { n: d.tractorsOwned.filter((id) => COLLECTION.includes(id as TractorId)).length, all: COLLECTION.length }), TYPE.caption + 4), 880));
+    // Обычные модели — первой страницей; особые (набор, события) — отдельной, если такая есть или продаётся.
+    const special = TRACTOR_IDS.filter((id) => !COLLECTION.includes(id) && (d.tractorsOwned.includes(id) || on.special(id)));
+    const pages = special.length ? 2 : 1;
+    const page = Math.min(garagePage, pages - 1);
+    if (pages > 1) pager(scene, body, h / 2 - 125, page, pages, (n) => ((garagePage = n), draw()));
+    (page ? special : COLLECTION).forEach((id, i) => {
       const own = d.tractorsOwned.includes(id);
       const used = d.tractorSkin === id;
       const way = wayOf(id);
@@ -288,6 +294,7 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
       else if (own) card.add(fitText(text(scene, 0, y, t('tractor_pick'), TYPE.caption + 4), cw - 40));
       else if (way.by === 'coins') pair(scene, card, 0, y, 'coin', String(way.n), TYPE.body, cw - 40);
       else if (way.by === 'stars') pair(scene, card, 0, y, 'star', `${Math.min(totalStars(d), way.n)}/${way.n}`, TYPE.body, cw - 40);
+      else if (way.by === 'shop') pair(scene, card, 0, y, 'gift', t('prod_starter'), TYPE.caption + 4, cw - 40);
       else pair(scene, card, 0, y, 'chest', t('tractor_chest'), TYPE.caption + 4, cw - 40);
       card.setSize(cw, ch).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         if (used) return;
@@ -300,6 +307,7 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
           win.close();
           return void openTractor(scene, id, way.n, d.coins, () => on.buy(id));
         }
+        if (way.by === 'shop') return void (win.close(), on.shop());
         sfx('error');
         shake(scene, card, 8);
         on.how(way.by === 'stars' ? t('tractor_need_stars', { n: way.n }) : t('tractor_need_chest'));
