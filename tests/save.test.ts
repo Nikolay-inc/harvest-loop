@@ -70,7 +70,7 @@ describe('формат сохранения', () => {
     expect(d.tractorSkin).toBe('classic'); // golden не куплен
     expect(d.quests).toEqual({ day: '2026-12-20', list: [{ id: 'q1', goal: 2, progress: 2, claimed: true }], chestClaimed: false });
     expect(d.flags).toEqual({ tut_1: true });
-    expect(d.settings).toEqual({ lang: '', sound: false, music: true, vibration: true, reduceMotion: false });
+    expect(d.settings).toEqual({ lang: '', sound: false, music: true, vibration: true, reduceMotion: false, notify: false });
     expect('junk' in d).toBe(false);
     expect(Date.parse(d.updatedAt)).not.toBeNaN();
   });

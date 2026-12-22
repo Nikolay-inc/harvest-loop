@@ -8,7 +8,8 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
 import { setMusic, sfx } from '../audio/sfx';
-import { levelData } from '../data/levels';
+import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
+import { DAILY, fromJson, levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
@@ -76,6 +77,8 @@ export const MECHANIC_INTRO = 'mechanicIntro';
 
 export class LevelScene extends Phaser.Scene {
   private level = 1;
+  /** День уровня дня; '' — обычный уровень. */
+  private daily = '';
   private G!: LevelGame;
   private lv!: LevelData;
   private L!: LevelLayout;
@@ -117,7 +120,13 @@ export class LevelScene extends Phaser.Scene {
     super('Level');
   }
 
-  init(data: { level?: number }) {
+  /** Данные для «Заново» и поворота экрана. */
+  private again() {
+    return this.daily ? { daily: this.daily } : { level: this.level };
+  }
+
+  init(data: { level?: number; daily?: string }) {
+    this.daily = data.daily ?? '';
     this.level = Math.max(1, Math.floor(data.level ?? SaveService.load().level));
     this.yardViews = new Map();
     this.moving = new Map();
@@ -142,16 +151,16 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create() {
-    this.lv = levelData(this.level);
+    this.lv = this.daily ? fromJson(DAILY[dailyIndex(this.daily)]) : levelData(this.level);
     this.G = new LevelGame(this.lv);
     setTractorModel(SaveService.load().tractorSkin);
-    const bounds = stretchLayout(this, 320, { restartData: () => ({ level: this.level }) });
+    const bounds = stretchLayout(this, 320, { restartData: () => this.again() });
     const { topY, rowY } = edgeRows(bounds);
     this.background(currentView(this));
 
     // Шапка: «назад» значком, номер уровня на плашке, собранный урожай.
     addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62).setDepth(Z.hud);
-    const title = this.add.text(W / 2, topY - 5, t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(Z.hud + 1);
+    const title = this.add.text(W / 2, topY - 5, this.daily ? t('daily_title') : t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(Z.hud + 1);
     const room = W - 2 * 300;
     if (title.width > room - 60) title.setScale((room - 60) / title.width);
     addPlaque(this, W / 2, topY, Math.min(room, Math.max(400, title.displayWidth + 80)), 104).setDepth(Z.hud);
@@ -729,7 +738,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** Сценарий уровня: 1 — выезд и сбор, 2 — навес, 3 — ходы, 4 — буксир, дальше — первая встреча с механикой. */
   private startCoach() {
-    if (!coachOn()) return;
+    if (!coachOn() || this.daily) return;
     const save = SaveService.load();
     // Уровни 1–4 учат только при первом прохождении; навес — на первом уровне, где поезд под него встал.
     const first = save.level <= this.level;
@@ -866,16 +875,23 @@ export class LevelScene extends Phaser.Scene {
     const left = Number.isFinite(G.MV) ? Math.max(0, G.movesLeft()) : 0;
     const stars = G.stars();
     const save = SaveService.load();
-    const { harvest, coins, bonus } = levelReward(n, G.total, left, barnBonus(save), n < save.level);
+    // Уровень дня: награда текущего уровня, урожай двойной; второй раз сегодня — как повтор.
+    const again = this.daily ? save.daily.level >= this.daily : n < save.level;
+    const base = levelReward(n, G.total, left, barnBonus(save), again);
+    const { coins, bonus } = base;
+    const harvest = base.harvest * (this.daily ? DAILY_HARVEST : 1);
     SaveService.update((d) => {
-      d.stars[n] = Math.max(d.stars[n] ?? 0, stars) as Stars;
-      d.level = Math.max(d.level, n + 1);
+      if (this.daily) winDaily(d, this.daily);
+      else {
+        d.stars[n] = Math.max(d.stars[n] ?? 0, stars) as Stars;
+        d.level = Math.max(d.level, n + 1);
+      }
       d.harvest += harvest;
       d.coins += coins;
       d.farmerXp += harvest;
       this.questProgress(d, harvest, left, stars);
     });
-    track('level_win', { level: n, stars, moves_left: left });
+    track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left });
     sfx('win');
     const ad = Ads.rewardedReady('double_harvest');
     const c = addWindow(this, { w: 880, h: ad ? 1060 : 900, title: t('win_title'), closable: false }).content;
@@ -936,8 +952,8 @@ export class LevelScene extends Phaser.Scene {
       pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
       c.add(double);
     }
-    c.add(addButton(this, -200, low, t('to_farm'), leave(() => this.toFarm(gained)), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
+    c.add(addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }));
+    if (!this.daily) c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
@@ -957,7 +973,7 @@ export class LevelScene extends Phaser.Scene {
       const text = this.add.text(0, 20, t('fail_stuck_note'), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(740);
       box.add(text);
       box.add(addButton(this, -200, 210, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-      box.add(addButton(this, 200, 210, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'green', w: 340 }));
+      box.add(addButton(this, 200, 210, t('retry'), () => this.scene.restart(this.again()), { kind: 'green', w: 340 }));
       return;
     }
     const win = addWindow(this, { w: 880, h: 980, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false });
@@ -991,7 +1007,7 @@ export class LevelScene extends Phaser.Scene {
     }
     c.add(this.coinLine(0, 150, t('have_coins', { n: coins })));
     c.add(addButton(this, -200, 320, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, 320, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, 320, t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
   }
 
   // ---------- общее ----------

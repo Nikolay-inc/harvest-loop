@@ -38,6 +38,6 @@ export function backAction(active: string[], windows: number, html: boolean): Ba
   if (html) return { kind: 'html' };
   if (windows > 0) return { kind: 'window' };
   if (active.includes('Boot') || active.includes('Preload')) return { kind: 'ignore' };
-  if (active.includes('Level')) return { kind: 'level' };
+  if (active.includes('Level') || active.includes('Market')) return { kind: 'level' };
   return { kind: 'exit' };
 }

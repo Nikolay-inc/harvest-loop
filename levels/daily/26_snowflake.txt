@@ -1,0 +1,8 @@
+B..BB..B
+.B.BB.B.
+..BPPB..
+BBPPPPBB
+BBPPPPBB
+..BPPB..
+.B.BB.B.
+B..BB..B

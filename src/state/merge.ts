@@ -53,9 +53,22 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
       starterUntil: local.shop.starterUntil && remote.shop.starterUntil ? Math.min(local.shop.starterUntil, remote.shop.starterUntil) : local.shop.starterUntil || remote.shop.starterUntil,
       tx: [...new Set([...remote.shop.tx, ...local.shop.tx])].slice(-100),
     },
+    // Награды дня и этапы события второй раз на другом устройстве не выдаются.
+    daily: mergeDaily(local, remote),
+    market: mergeMarket(local, remote, base),
     flags: { ...remote.flags, ...local.flags },
     settings: { ...local.settings },
   };
+}
+
+function mergeDaily(a: SaveData, b: SaveData): SaveData['daily'] {
+  const last = a.daily.day >= b.daily.day ? a.daily : b.daily;
+  const max = (k: 'level' | 'note') => (a.daily[k] > b.daily[k] ? a.daily[k] : b.daily[k]);
+  return { ...last, level: max('level'), note: max('note'), stars: Math.max(a.daily.stars, b.daily.stars) };
+}
+function mergeMarket(a: SaveData, b: SaveData, base: SaveData): SaveData['market'] {
+  if (a.market.event !== b.market.event) return { ...(a.market.event > b.market.event ? a.market : b.market) };
+  return { ...base.market, stage: Math.max(a.market.stage, b.market.stage) };
 }
 
 /** Есть ли у гостя что терять (чтобы предложить войти и не потерять прогресс). */

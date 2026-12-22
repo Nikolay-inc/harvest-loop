@@ -28,6 +28,8 @@ export interface ItemDef {
   period?: number;
   /** Сколько таких можно иметь (со складом); нет — сколько угодно. */
   max?: number;
+  /** Только награда события «Рынок», не продаётся. */
+  event?: boolean;
   /** Нельзя убрать на склад и купить (дом, амбар). */
   fixed?: boolean;
 }
@@ -102,6 +104,10 @@ export const ITEMS = {
   kiosk: deco(3, 240, 13, 61, 1, 23),
   balloon: deco(3, 280, 15, 61, 1, 24),
   bigfountain: deco(3, 300, 16, 61, 2, 26),
+  // Награды события «Рынок»
+  fairtent: { ...deco(2, 300, 15, 31), event: true },
+  garland: { ...deco(2, 300, 15, 31), event: true },
+  giantpumpkin: { ...deco(2, 300, 15, 31), event: true },
 } satisfies Record<string, ItemDef>;
 
 export type ItemType = keyof typeof ITEMS;
@@ -111,7 +117,7 @@ export const def = (t: ItemType): ItemDef => ITEMS[t];
 
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
 export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['prod', 'work', 'civic'].includes(def(t).kind));
-export const SHOP_DECO = ['bed', 'path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco')] as ItemType[];
+export const SHOP_DECO = ['bed', 'path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
 
 export const MAX_LEVEL = 3;
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */

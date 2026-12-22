@@ -46,7 +46,7 @@ describe('стартовая ферма', () => {
 
 describe('каталог', () => {
   it('всё, кроме дома и амбара, есть в магазине; на этап 15–20 предметов декора и дорожек', () => {
-    expect([...SHOP_BUILD, ...SHOP_DECO, 'house', 'barn'].sort()).toEqual([...ITEM_TYPES].sort());
+    expect([...SHOP_BUILD, ...SHOP_DECO, 'house', 'barn'].sort()).toEqual(ITEM_TYPES.filter((t) => !def(t).event).sort());
     const deco = (era: number) => SHOP_DECO.filter((t) => def(t).era === era).length;
     expect(deco(1)).toBeGreaterThanOrEqual(15);
     expect(deco(2)).toBeGreaterThanOrEqual(12);

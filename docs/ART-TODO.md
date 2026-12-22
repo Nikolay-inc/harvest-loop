@@ -14,6 +14,8 @@
 | `icons/check` | icons.png | 128 | bold white check mark with a dark brown outline |
 | `icons/video` | icons.png | 128 | chunky blue rounded video screen with a big white play triangle |
 | `icons/noads` | icons.png | 128 | the same blue video screen crossed out by a thick glossy red diagonal bar |
+| `icons/calendar` | icons.png | 128 | cream calendar page with a red top and a big golden star |
+| `icons/crate` | icons.png | 128 | wooden crate full of colorful vegetables |
 | `icons/gift` | icons.png | 128 | red gift box with a yellow ribbon and a big yellow bow |
 
 ## Новые листы для фермы (этап 5)
@@ -60,4 +62,10 @@ Same style as the farm buildings you drew. One single object on a transparent ba
 
 ```text
 Same style as the road texture you drew. Seamless tileable square texture of warm light-beige cobblestone town square seen strictly from above, hand-painted cartoon style, rounded stones with thin darker gaps, no objects, no text. Edges must tile perfectly on all four sides.
+```
+
+**decor_event.png** · 1024×1024 · награды «Рынка» (`decor/`): `fairtent`, `garland`, `giantpumpkin`
+
+```text
+Same style as the farm buildings you drew. Sprite sheet, transparent background, 2×2 grid (last cell empty) of 3 separate festive farm decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) small blue-and-white striped fair tent with a yellow flag on top, 2) two wooden posts with a string of colorful triangular flags above a crate of vegetables, 3) giant prize pumpkin on a wooden stand with a golden rosette.
 ```

@@ -4,7 +4,7 @@
 import { totalStars } from '../farm/farm';
 import type { SaveData } from '../state/save';
 
-export type TractorWay = { by: 'start' } | { by: 'stars'; n: number } | { by: 'coins'; n: number } | { by: 'chest' } | { by: 'shop' };
+export type TractorWay = { by: 'start' } | { by: 'stars'; n: number } | { by: 'coins'; n: number } | { by: 'chest' } | { by: 'shop' } | { by: 'event' };
 
 export const TRACTORS = {
   classic: { by: 'start' },
@@ -21,6 +21,8 @@ export const TRACTORS = {
   gold: { by: 'stars', n: 255 },
   // Особые: стартовый набор (этап 9.3).
   red: { by: 'shop' },
+  // 15 этапов события «Рынок» (этап 10.3).
+  fair: { by: 'event' },
 } as const satisfies Record<string, TractorWay>;
 
 export type TractorId = keyof typeof TRACTORS;

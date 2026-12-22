@@ -7,6 +7,7 @@ import { App } from '@capacitor/app';
 import { holdAudio, releaseAudio } from './audio/sfx';
 import { backAction, openWindows, popBack } from './backNav';
 import { Account } from './cloud/account';
+import { clearNotes, scheduleNotes } from './notify';
 import { isNative } from './platform';
 import { SaveService } from './state/save';
 
@@ -22,6 +23,7 @@ export function pauseApp(game: Phaser.Game) {
   holdAudio('background');
   void SaveService.flush().catch(() => undefined);
   void Account.flushSync();
+  void scheduleNotes();
   game.events.emit(APP_PAUSE);
   game.loop.sleep();
 }
@@ -30,6 +32,7 @@ export function resumeApp(game: Phaser.Game) {
   if (!paused) return;
   paused = false;
   releaseAudio('background');
+  void clearNotes();
   game.loop.wake();
   game.events.emit(APP_RESUME);
 }

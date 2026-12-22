@@ -273,6 +273,32 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       g.lineStyle(r * 0.42, OUTLINE, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
       return void g.lineStyle(r * 0.26, 0xe8423f, 1).lineBetween(x - r * 0.68, y + r * 0.72, x + r * 0.68, y - r * 0.72);
     }
+    case 'calendar': {
+      // Листок календаря со звездой — уровень дня.
+      g.fillStyle(0xfffaf0, 1).fillRoundedRect(x - r * 0.75, y - r * 0.62, r * 1.5, r * 1.42, r * 0.2);
+      g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.75, y - r * 0.62, r * 1.5, r * 0.44, { tl: r * 0.2, tr: r * 0.2, bl: 0, br: 0 });
+      line().strokeRoundedRect(x - r * 0.75, y - r * 0.62, r * 1.5, r * 1.42, r * 0.2);
+      for (const k of [-0.36, 0.36]) {
+        g.fillStyle(0xd5dae0, 1).fillRoundedRect(x + (k - 0.09) * r, y - r * 0.86, r * 0.18, r * 0.42, r * 0.08);
+        line().strokeRoundedRect(x + (k - 0.09) * r, y - r * 0.86, r * 0.18, r * 0.42, r * 0.08);
+      }
+      const star = Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const q = (i % 2 ? 0.2 : 0.45) * r;
+        return new Phaser.Math.Vector2(x + Math.cos(a) * q, y + r * 0.3 + Math.sin(a) * q);
+      });
+      return void g.fillStyle(0xffb91f, 1).fillPoints(star, true);
+    }
+    case 'crate': {
+      // Ящик с овощами — «Рынок».
+      for (const [dx, dy, c] of [[-0.42, -0.2, 0xe8423f], [0.42, -0.2, 0x8a4fd0], [0, -0.34, 0xff8a1f]] as const) {
+        g.fillStyle(c, 1).fillCircle(x + dx * r, y + dy * r, r * 0.34);
+        line().strokeCircle(x + dx * r, y + dy * r, r * 0.34);
+      }
+      g.fillStyle(0xd99b55, 1).fillRoundedRect(x - r * 0.85, y - r * 0.08, r * 1.7, r * 0.84, r * 0.1);
+      g.fillStyle(0xb5742f, 1).fillRect(x - r * 0.85, y + r * 0.28, r * 1.7, r * 0.1);
+      return void line().strokeRoundedRect(x - r * 0.85, y - r * 0.08, r * 1.7, r * 0.84, r * 0.1);
+    }
     case 'gift': {
       // Подарок: красная коробка, жёлтая лента с бантом.
       g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.68, y - r * 0.12, r * 1.36, r * 0.95, r * 0.1);

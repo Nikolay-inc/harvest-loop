@@ -42,7 +42,7 @@ export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 /** Значки с листа icons.png. */
 export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
 /** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
-export const ICONS_TODO = ['build', 'store', 'undo', 'check', 'video', 'noads', 'gift'] as const;
+export const ICONS_TODO = ['build', 'store', 'undo', 'check', 'video', 'noads', 'gift', 'calendar', 'crate'] as const;
 /** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
 export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
 export type IconName = (typeof ALL_ICONS)[number];

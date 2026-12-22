@@ -29,8 +29,10 @@ export const CHEST = {
 
 export const EMPTY_REWARD = (): Reward => ({ coins: 0, boosters: [] });
 
+/** Звёзды в счёт сундука: уровни и уровни дня. */
+export const chestStars = (d: SaveData) => totalStars(d) + d.daily.stars;
 /** Сколько звёздных сундуков ждут. */
-export const chestsReady = (d: SaveData) => Math.max(0, Math.floor(totalStars(d) / CHEST.stars) - d.chests);
+export const chestsReady = (d: SaveData) => Math.max(0, Math.floor(chestStars(d) / CHEST.stars) - d.chests);
 
 /** Содержимое сундука. rand — [0, 1). */
 export function rollChest(d: SaveData, rand: () => number = Math.random): Reward {
@@ -43,7 +45,7 @@ export function rollChest(d: SaveData, rand: () => number = Math.random): Reward
   };
   if (rand() < CHEST.secondBooster) r.boosters.push(booster());
   // Декор — из открытых районов, чем дороже, тем ценнее подарок: из верхней половины цен.
-  const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && def(t).era <= open).sort((a, b) => def(b).price - def(a).price);
+  const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).era <= open).sort((a, b) => def(b).price - def(a).price);
   if (rand() < CHEST.decor) r.item = deco[Math.floor((rand() * deco.length) / 2)];
   const models = chestTractors(d);
   if (models.length && rand() < CHEST.tractor) r.tractor = models[Math.floor(rand() * models.length)];

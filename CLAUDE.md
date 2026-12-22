@@ -158,3 +158,12 @@
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
 - Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `developed`, `progress`, `store`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
+
+## Ежедневное и события (этап 10)
+
+- Правила — чистые функции: `src/data/daily.ts` (вход на 7 дней, уровень дня, `planNotes`), `src/data/market.ts` (расписание `MARKET`, награды этапов, лишние доки за грядки), мини-игра без Phaser — `src/core/market.ts` (`MarketGame`, `solve`). День — `dayKey(farmNow())`. Сохранение v5: `daily`, `market`, `settings.notify`.
+- Уровень дня — тот же `LevelScene` с `{ daily: день }`: награда текущего уровня, урожай ×2, звезда — `daily.stars` (сундуки считают `chestStars`), номер уровня и `stars` не меняются. Картинки — `levels/daily/NN_имя.txt`, `npm run gen-daily`.
+- «Рынок» — `src/scenes/MarketScene.ts`, этапы `levels/market/stages.json` (`npm run gen-market`). JSON не уровней класть только в подпапки `levels/`: сам каталог игра читает как уровни. `verify` проверяет и их.
+- Временные кнопки фермы — `FarmScene.syncExtra`. Предметы события — `event: true` в `ITEMS`: в магазине и сундуках их нет.
+- Напоминания — `src/notify.ts`, только в приложении: ставятся при сворачивании, снимаются при возврате.
+- Проверка: `npm run e2e-farm -- daily`, `npm run e2e-tutorial -- daily` (часы страницы — суббота события).

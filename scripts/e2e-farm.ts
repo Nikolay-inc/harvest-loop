@@ -5,7 +5,9 @@
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { solve, type MarketData } from '../src/core/market';
 import { ITEM_TYPES } from '../src/data/buildings';
+import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
 import { emptySave, type SaveData } from '../src/state/save';
 
@@ -22,10 +24,13 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors: string[] = [];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off'): Promise<Page> {
+async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date): Promise<Page> {
+  // Подарок за вход уже взят: окно не мешает остальным проверкам.
+  if (!date) save = { ...save, daily: { ...save.daily, day: dayKey(Date.now()), streak: 1 } };
   const ctx = await browser.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
   const page = await ctx.newPage();
+  if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`);
@@ -92,7 +97,7 @@ const drag = async (page: Page, a: { x: number; y: number }, b: { x: number; y: 
   await page.mouse.up();
   await go(page, 400);
 };
-/** Часть прогона: `-- basic`, `developed`, `progress`, `store`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `developed`, `progress`, `store`, `daily`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -376,6 +381,111 @@ try {
       await page.context().close();
     });
     await Promise.all(store);
+    // Вход, уровень дня и «Рынок» — в субботу события.
+    const daily = only('daily').map(async (size) => {
+      const w = size.width;
+      const now = new Date(2027, 0, 2, 12);
+      const save: SaveData = { ...emptySave(), level: 52, coins: 300, farmerSeen: 12 };
+      for (let i = 1; i <= 51; i++) save.stars[i] = 2;
+      save.chests = 5;
+      for (let i = 0; i < 24; i++) save.plots[i] = true;
+      save.tractorsOwned.push('retro', 'crawler', 'electro');
+      save.buildings.push({ id: 'b1', type: 'market', x: 3, y: 17, lv: 1, t0: 0 });
+      Object.assign(save.daily, { day: '2027-01-01', streak: 3 });
+      const page = await open(size, save, 'ru', '&coach=off', now);
+      await go(page, 1200);
+      await shot(page, `login-${w}`);
+      await click(page, await ui(page, "s.named('login_take')"), 700);
+      await shot(page, `login-got-${w}`);
+      let d = await state(page);
+      expect(d.daily.streak === 4 && d.boosters.shed === save.boosters.shed + 1, `${w}: награда 4-го дня`);
+      await click(page, await label(page, 'Забрать'), 1300);
+      await shot(page, `extra-${w}`);
+      await click(page, await ui(page, "s.children.getByName('market')"));
+      await shot(page, `market-${w}`);
+      await click(page, await ui(page, "s.named('market_play')"), 0);
+      const M = "window.game.scene.getScene('Market')";
+      await page.evaluate(() => (window as any).game.scene.processQueue());
+      await page.waitForFunction(`!!(${M}.G && ${M}.helpBtn)`, null, { timeout: 5000 });
+      await page.evaluate(() => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Market');
+        s.tweens.getDelta = () => 33;
+        w.hlM = (ms: number) => {
+          for (let k = 0; k < ms; k += 33) w.game.scene.getScene('Market').sys.step((w.hlNow += 33), 33);
+        };
+        w.hlM(1200);
+      });
+      await shot(page, `belt-${w}`);
+      // Решение — из решателя; грузовики отправляются тапом, как у игрока.
+      const path = solve((await page.evaluate(() => (window as any).game.scene.getScene('Market').G.data)) as MarketData)!;
+      const won = await page.evaluate((path) => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Market');
+        for (let i = 0; i < 400 && s.G.state === 'play'; i++) {
+          if (path.length && s.G.freeDock() >= 0) s.send(path.shift()!);
+          w.hlM(400);
+          if (i === 8) return 'mid';
+        }
+        return s.G.state;
+      }, path.slice());
+      expect(won === 'mid' || won === 'win', `${w}: рынок идёт`);
+      await shot(page, `belt2-${w}`);
+      const end = await page.evaluate((path) => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Market');
+        // Дальше — с начала того же этапа: решение целиком.
+        s.scene.restart({ stage: 1 });
+        w.game.scene.processQueue();
+        w.hlM(300);
+        for (let i = 0; i < 600 && s.G.state === 'play'; i++) {
+          if (path.length && s.G.freeDock() >= 0) s.send(path.shift()!);
+          w.hlM(300);
+        }
+        w.hlM(3000);
+        return s.G.state;
+      }, path.slice());
+      await shot(page, `market-win-${w}`);
+      expect(end === 'win' && (await state(page)).market.stage === 1, `${w}: этап рынка пройден`);
+      const jam = await page.evaluate(() => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Market');
+        s.scene.restart({ stage: 15 });
+        w.game.scene.processQueue();
+        w.hlM(300);
+        for (let i = 0; i < 400 && s.G.state === 'play'; i++) {
+          for (let k = 0; k < s.G.lanes.length; k++) if (s.G.freeDock() >= 0) s.send(k);
+          w.hlM(300);
+        }
+        w.hlM(2500);
+        return s.G.state;
+      });
+      await shot(page, `market-jam-${w}`);
+      expect(jam === 'jam', `${w}: затор показан`);
+      // Уровень дня: победа — звезда к сундуку, номер уровня прежний.
+      await page.evaluate(() => {
+        const w = window as any;
+        w.game.scene.getScene('Market').scene.start('Level', { daily: '2027-01-02' });
+        w.game.scene.processQueue();
+        const s = w.game.scene.getScene('Level');
+        s.tweens.getDelta = () => 33;
+        w.hlLevel = (ms: number) => {
+          for (let k = 0; k < ms; k += 33) s.sys.step((w.hlNow += 33), 33);
+        };
+        w.hlLevel(600);
+      });
+      await shot(page, `daily-${w}`);
+      await page.evaluate(() => {
+        const w = window as any;
+        w.game.scene.getScene('Level').showWin();
+        w.hlLevel(1800);
+      });
+      await shot(page, `daily-win-${w}`);
+      d = await state(page);
+      expect(d.daily.stars === 1 && d.level === 52 && d.daily.level === '2027-01-02', `${w}: уровень дня засчитан`);
+      await page.context().close();
+    });
+    await Promise.all(daily);
     if (part && part !== 'qps') throw 0;
     const q = await open(SIZES[0], { ...emptySave(), level: 12 }, 'qps');
     await q.evaluate(() => (window as any).game.scene.getScene('Farm').shop('deco'));

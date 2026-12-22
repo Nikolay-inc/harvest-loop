@@ -4,6 +4,8 @@
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { TRACTOR_IDS } from '../src/data/tractors';
+import { dayKey } from '../src/data/quests';
 import { emptySave, type SaveData } from '../src/state/save';
 
 const OUT = 'e2e-out';
@@ -30,10 +32,11 @@ function expect(ok: boolean, what: string) {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function open(size: (typeof SIZES)[number], save: SaveData, query: string, scene: string, lang = 'ru'): Promise<Page> {
+async function open(size: (typeof SIZES)[number], save: SaveData, query: string, scene: string, lang = 'ru', date?: Date): Promise<Page> {
   const ctx = await browser.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.getItem('harvest-loop.save') ?? localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
   const page = await ctx.newPage();
+  if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`);
@@ -43,7 +46,7 @@ async function open(size: (typeof SIZES)[number], save: SaveData, query: string,
     w.game.loop.sleep();
     w.hlNow = performance.now();
     // Активная сцена, шаг без отрисовки, кадр.
-    w.hlScene = () => ['Level', 'Farm'].map((k) => w.game.scene.getScene(k)).find((s: any) => w.game.scene.isActive(s.sys.settings.key));
+    w.hlScene = () => ['Level', 'Market', 'Farm'].map((k) => w.game.scene.getScene(k)).find((s: any) => w.game.scene.isActive(s.sys.settings.key));
     w.hlGo = (ms: number) => {
       for (let k = 0; k < ms; k += 33) {
         w.game.scene.processQueue();
@@ -102,7 +105,9 @@ async function follow(page: Page, tag: string, idle: number, until?: string): Pr
   return ids;
 }
 const state = (page: Page): Promise<SaveData> => page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
-const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], ...over });
+const now = new Date();
+const today = dayKey(now.getTime());
+const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], daily: { ...emptySave().daily, day: today, streak: 1, level: today }, ...over });
 const flags = (...names: string[]) => Object.fromEntries(names.map((n) => [`tut_${n}`, true]));
 /** Выпускать со двора поезда, которым собирать нечего, пока пёс не заговорит или уровень не кончится: кто-то да встанет под навес. */
 const rush = (page: Page, seconds: number) =>
@@ -116,7 +121,7 @@ const rush = (page: Page, seconds: number) =>
       w.hlGo(200);
     }
   }, seconds);
-/** Часть прогона: `-- levels` или `-- farm`. */
+/** Часть прогона: `-- levels`, `-- farm` или `-- daily`. */
 const part = process.argv.slice(2).find((a) => a !== '--');
 const only = <T>(name: string, list: T[]) => (part && part !== name ? [] : list);
 
@@ -169,6 +174,30 @@ try {
       const t2 = await follow(late, w, 3000);
       expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
       await late.context().close();
+    }),
+    // Вход, уровень дня и «Рынок» — в субботу события; потом сама мини-игра.
+    ...only('daily', SIZES).map(async (size) => {
+      const w = String(size.width);
+      const date = new Date(2027, 0, 2, 12);
+      const save = done(20, { flags: flags('shop', 'chest', 'beds', 'quests', 'garage', 'plot', 'build'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
+      save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
+      save.buildings.push({ id: 'b1', type: 'market', x: 3, y: 17, lv: 1, t0: 0 });
+      const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);
+      const ids = await follow(page, w, 3000);
+      expect(ids.join() === 'login', `${w}: вход — ${ids}`);
+      expect((await state(page)).daily.streak === 2, `${w}: награда за вход взята по подсказке`);
+      await page.context().close();
+      const next = await open(size, { ...save, flags: { ...save.flags, tut_login: true }, daily: { ...save.daily, day: '2027-01-02' } }, '', 'Farm', 'ru', date);
+      const two = await follow(next, w, 3000);
+      expect(two.join() === 'daily,market_farm', `${w}: уровень дня и рынок — ${two}`);
+      await next.evaluate(() => {
+        const g = (window as any).game;
+        g.scene.getScene('Farm').scene.start('Market', { stage: 1 });
+        g.scene.processQueue();
+      });
+      const play = await follow(next, w, 2500);
+      expect(play.join() === 'belt,send,full', `${w}: мини-игра — ${play}`);
+      await next.context().close();
     }),
   ]);
 } catch (e) {

@@ -21,6 +21,11 @@ export const toJson = (d: LevelData & { rf?: number; gf?: number }): LevelJson =
   ...(d.rf !== undefined ? { rf: d.rf, gf: d.gf } : {}),
 });
 
+// Уровни дня (этап 10.2): levels/daily/NN_имя.txt — картинка, NN.json — готовый уровень (`npm run gen-daily`).
+const dailyFiles = import.meta.glob<LevelJson>('../../levels/daily/*.json', { eager: true, import: 'default' });
+export const DAILY: Record<number, LevelJson> = {};
+for (const [path, lv] of Object.entries(dailyFiles)) DAILY[Number(path.match(/(\d+)\.json$/)![1])] = lv;
+
 /** Культуры ближайших уровней: их игрок сегодня точно увидит (задания дня). */
 export function cropsNear(L: number): string[] {
   const crops = Object.keys(SEEDS);

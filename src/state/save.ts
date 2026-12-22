@@ -7,7 +7,7 @@ import { isSeed, type Seed } from '../data/buildings';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -51,6 +51,8 @@ export interface Settings {
   vibration: boolean;
   /** Уменьшить движение: без тряски, отскоков и частиц (ещё учитывается prefers-reduced-motion системы). */
   reduceMotion: boolean;
+  /** Напоминания (только в приложении, с разрешения). */
+  notify: boolean;
 }
 
 /** Покупки и реклама (этап 9): правила — src/monetization/rules.ts. */
@@ -64,6 +66,25 @@ export interface ShopState {
   /** Выданные операции магазина (последние 100). */
   tx: string[];
   ads: { day: string; places: Record<string, number>; wins: number; shown: number; lastInter: number; lastRewarded: number };
+}
+
+/** Ежедневное (этап 10): правила — src/data/daily.ts. Дни — «ГГГГ-ММ-ДД» по местному времени. */
+export interface DailyState {
+  /** Когда забрана последняя награда за вход и какой это был день серии (1–7). */
+  day: string;
+  streak: number;
+  /** Когда пройден последний уровень дня и сколько их всего (звёзды в счёт сундука). */
+  level: string;
+  stars: number;
+  /** В какой день уже было напоминание. */
+  note: string;
+}
+/** Событие «Рынок» (этап 10.3): номер события, пройдено этапов, грядок до помощи и запас помощи. */
+export interface MarketState {
+  event: number;
+  stage: number;
+  beds: number;
+  help: number;
 }
 
 export interface SaveData {
@@ -95,6 +116,8 @@ export interface SaveData {
   tractorSkin: string;
   quests: Quests;
   shop: ShopState;
+  daily: DailyState;
+  market: MarketState;
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
   flags: Record<string, boolean>;
   settings: Settings;
@@ -102,7 +125,7 @@ export interface SaveData {
 
 export const DEFAULT_TRACTOR = 'classic';
 
-export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false });
+export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false, notify: false });
 
 export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
 
@@ -125,6 +148,8 @@ export const emptySave = (now = new Date()): SaveData => ({
   tractorSkin: DEFAULT_TRACTOR,
   quests: { day: '', list: [], chestClaimed: false },
   shop: emptyShop(),
+  daily: { day: '', streak: 0, level: '', stars: 0, note: '' },
+  market: { event: -1, stage: 0, beds: 0, help: 0 },
   flags: {},
   settings: defaultSettings(),
 });
@@ -193,7 +218,7 @@ function normalizeSettings(raw: unknown): Settings {
   const s = defaultSettings();
   if (!isObj(raw)) return s;
   if (raw.lang === 'en' || raw.lang === 'ru' || raw.lang === '') s.lang = raw.lang;
-  for (const k of ['sound', 'music', 'vibration', 'reduceMotion'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
+  for (const k of ['sound', 'music', 'vibration', 'reduceMotion', 'notify'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
   return s;
 }
 
@@ -236,6 +261,14 @@ export function normalize(raw: Raw): SaveData {
   d.tractorSkin = skin && d.tractorsOwned.includes(skin) ? skin : DEFAULT_TRACTOR;
   d.quests = normalizeQuests(raw.quests);
   d.shop = normalizeShop(raw.shop);
+  if (isObj(raw.daily)) {
+    for (const k of ['day', 'level', 'note'] as const) if (/^\d{4}-\d\d-\d\d$/.test(String(raw.daily[k]))) d.daily[k] = String(raw.daily[k]);
+    d.daily.streak = Math.min(7, count(raw.daily.streak));
+    d.daily.stars = count(raw.daily.stars);
+  }
+  if (isObj(raw.market)) {
+    d.market = { event: raw.market.event === -1 ? -1 : count(raw.market.event), stage: Math.min(15, count(raw.market.stage)), beds: count(raw.market.beds), help: count(raw.market.help) };
+  }
   if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
   d.settings = normalizeSettings(raw.settings);
   return d;
@@ -254,6 +287,7 @@ export type Migration = (data: Raw) => Raw;
  * v2 — ферма в сохранении (этап 5): стартовая расстановка, участки и запас нового игрока сверх накопленного.
  * v3 — прокачка (этап 6): `farmerSeen`, `chests`, у заданий — `goal`; новых полей нет — значения по умолчанию.
  * v4 — покупки и реклама (этап 9): `shop`.
+ * v5 — ежедневное и «Рынок» (этап 10): `daily`, `market`.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -270,6 +304,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
   2: (d) => d,
   3: (d) => d,
+  4: (d) => d,
 };
 
 /**

@@ -21,7 +21,9 @@
     "e2e-tutorial": "vite-node scripts/e2e-tutorial.ts",
     "sim-economy": "vite-node scripts/sim-economy.ts",
     "verify": "vite-node scripts/verify.ts",
-    "e2e": "vite-node scripts/e2e.ts --"
+    "e2e": "vite-node scripts/e2e.ts --",
+    "gen-daily": "vite-node scripts/gen-daily.ts --",
+    "gen-market": "vite-node scripts/gen-market.ts"
   },
   "dependencies": {
     "@capacitor/android": "7.6.10",
@@ -29,6 +31,7 @@
     "@capacitor/core": "7.6.10",
     "@capacitor/haptics": "7.0.5",
     "@capacitor/ios": "7.6.10",
+    "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/preferences": "7.0.4",
     "@capacitor/splash-screen": "7.0.5",
     "@fontsource/nunito": "5.3.1",

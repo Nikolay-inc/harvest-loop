@@ -4,16 +4,23 @@
 import { writeFileSync } from 'node:fs';
 import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
 import { claimFarmer, openStarChest } from '../src/data/chests';
-import { claimQuest, claimQuestChest } from '../src/data/quests';
+import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/daily';
+import { enterMarket, marketOpen, winStage } from '../src/data/market';
+import { claimQuest, claimQuestChest, dayKey } from '../src/data/quests';
 import { levelReward } from '../src/data/rewards';
 import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/tractors';
 import { levelData } from '../src/data/levels';
 import { PUMPKIN, WEED } from '../src/core/level';
+import { STAGES } from '../src/core/market';
 import * as F from '../src/farm/farm';
 import { DISTRICT_RULES, districtOf, PLOT_COUNT, type District } from '../src/farm/map';
 import { emptySave, type SaveData, type Stars } from '../src/state/save';
 
 const H = 3600_000;
+/** Первый день игры: от него считаются уровни дня и события «Рынка». */
+const START = new Date(2026, 11, 31).getTime();
+/** Этапов «Рынка» в день события. */
+const MARKET_PER_DAY = 5;
 /** Уровней в день: 90 уровней за 18 дней. */
 const PER_DAY = 5;
 /** Когда игрок заходит (часы). */
@@ -24,11 +31,11 @@ const beds = (L: number) => levelData(L).g.flat().filter((c) => c !== null && (c
 /** Что купил и на каком уровне. */
 const log: { day: number; level: number; what: string }[] = [];
 const d: SaveData = emptySave();
-let earned = { levelCoins: 0, farmCoins: 0, cozyCoins: 0, progressCoins: 0, harvest: 0 };
+let earned = { levelCoins: 0, farmCoins: 0, cozyCoins: 0, progressCoins: 0, dailyCoins: 0, marketCoins: 0, harvest: 0 };
 /** Случайность сундуков — одинаковая при каждом запуске. */
 let seed = 7;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const total = () => earned.levelCoins + earned.farmCoins + earned.cozyCoins + earned.progressCoins;
+const total = () => earned.levelCoins + earned.farmCoins + earned.cozyCoins + earned.progressCoins + earned.dailyCoins + earned.marketCoins;
 const boosters = { made: 0 };
 
 const center = (era: number) => ({ x: 4, y: (era - 1) * 13 + 6 });
@@ -104,7 +111,8 @@ let day = 0;
 while (d.level <= 90 && day < 60) {
   day++;
   for (const [i, h] of VISITS.entries()) {
-    const now = (day * 24 + h) * H;
+    const now = START + (day * 24 + h) * H;
+    const today = dayKey(now);
     collectAll(now);
     if (i < PER_DAY && d.level <= 90) {
       const L = d.level;
@@ -119,6 +127,26 @@ while (d.level <= 90 && day < 60) {
       if (L % 10 === 0) marks[L] = { day, e1: share(1), e2: share(2), e3: share(3), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) };
     }
     // Прокачка: сундуки за звёзды, уровни фермера, модели; вечером — задания дня с сундуком.
+    // Раз в день: вход (с 4-го уровня), уровень дня; во время события — этапы «Рынка».
+    if (i === 0) {
+      const had = d.coins;
+      if (d.level >= 4) claimLogin(d, today, rand);
+      if (dailyOpen(d, today)) {
+        const r = levelReward(d.level, 40, 1, F.barnBonus(d), false);
+        winDaily(d, today);
+        d.harvest += r.harvest * DAILY_HARVEST;
+        d.farmerXp += r.harvest * DAILY_HARVEST;
+        earned.harvest += r.harvest * DAILY_HARVEST;
+        d.coins += r.coins;
+      }
+      earned.dailyCoins += d.coins - had;
+      const mid = d.coins;
+      if (marketOpen(d, now)) {
+        enterMarket(d, now);
+        for (let k = 0; k < MARKET_PER_DAY && d.market.stage < STAGES; k++) winStage(d, d.market.stage + 1);
+      }
+      earned.marketCoins += d.coins - mid;
+    }
     const before = d.coins;
     while (openStarChest(d, rand));
     claimFarmer(d);
@@ -162,7 +190,7 @@ ${goals.map(([g, ok]) => `- ${ok ? '✓' : '✗'} ${g}`).join('\n')}
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
-Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
+Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
 
 ## Когда куплено впервые
 

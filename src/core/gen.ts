@@ -33,6 +33,8 @@ export interface LevelCfg {
   slack: number;
   /** Ручная картинка поля (levels/pics/*.txt): номер цвета 0…k−1 или null — вместо узора и шума. */
   pic?: (number | null)[][];
+  /** Культуры цветов картинки (номера в CROPS) — вместо случайных. */
+  cols?: number[];
   /** Двор: ширина и наибольшее число рядов. */
   yc: number;
   maxRows: number;
@@ -162,7 +164,8 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
   const C = { ...lvCfg(L), ...cfg };
   const N = C.N;
   const r = rng(seed);
-  const cols = shuffle([0, 1, 2, 3, 4, 5], r).slice(0, C.k);
+  const any = shuffle([0, 1, 2, 3, 4, 5], r).slice(0, C.k);
+  const cols = C.cols ?? any;
   // Тыкву возят оранжевые поезда — морковь на таком уровне есть всегда.
   if (C.pumpkins && !cols.includes(PUMPKIN_CROP)) cols[0] = PUMPKIN_CROP;
   const mk = () => {

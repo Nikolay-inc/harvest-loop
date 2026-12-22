@@ -86,6 +86,7 @@ export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40,
 export type Refusal = 'district' | 'level' | 'farmer' | 'limit' | 'money';
 export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   const it = def(t);
+  if (it.event) return 'level';
   if (it.era > 1 && !districtOpen(d.plots, (it.era - 1) as District)) return 'district';
   if (d.level < it.level) return 'level';
   if (it.farmer && farmerLevel(d.farmerXp) < it.farmer) return 'farmer';

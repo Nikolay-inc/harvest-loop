@@ -30,7 +30,7 @@ export const districtPlots = (d: District) => [d * PLOTS_PER_DISTRICT + 1, d * P
 export const PLOT_PRICES: readonly (readonly number[])[] = [
   [90, 140, 200, 270, 350, 440, 540, 650],
   [500, 600, 700, 820, 950, 1100, 1250, 1400, 1600, 1800],
-  [1200, 1400, 1600, 1850, 2100, 2400, 2700, 3000, 3400, 3800],
+  [1800, 2100, 2400, 2800, 3150, 3600, 4050, 4500, 5100, 5700],
 ];
 const PLOT_LEVELS: readonly (readonly number[])[] = [
   [2, 4, 7, 10, 14, 18, 22, 26],

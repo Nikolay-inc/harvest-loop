@@ -263,6 +263,32 @@ const SKINS: Record<Exclude<TractorId, 'classic'>, Skin> = {
       corners(c, '#fff0a0', '#f2a516');
     },
   },
+  // Ярмарочный («Рынок»): полосатый тент вместо крыши, флажки по бокам, корзины яблок на крыльях.
+  fair: {
+    over: (c) => {
+      both(c, 169, (c) => {
+        box(c, 0, 104, 42, 90, 13, '#8a6a52', '#4e372a');
+        box(c, 11, 34, 32, 40, 10, '#e5b070', '#a8642c');
+        for (const [x, y] of [[21, 45], [33, 45], [27, 57], [21, 66], [33, 66]]) disc(c, x, y, 7, '#ff7a66', '#d02a2a', 2);
+      });
+      clipped(c, () => rr(c, 38, 88, 93, 92, 14), () => {
+        for (let i = 0; i < 6; i++) {
+          c.fillStyle = i % 2 ? '#fff8ec' : '#3b78e0';
+          c.fillRect(38 + i * 15.5, 88, 16, 92);
+        }
+      });
+      rr(c, 38, 88, 93, 92, 14);
+      c.lineWidth = 4;
+      c.strokeStyle = LINE;
+      c.stroke();
+      gloss(c, 46, 94, 77, 7, 0.55);
+      disc(c, 84.5, 134, 13, '#fff0a0', '#f2a516');
+    },
+    trailer: (c) => {
+      wheels(c, (c) => box(c, 0, 78, 27, 92, 12, '#8a6a52', '#4e372a'));
+      corners(c, '#fff8ec', '#3b78e0');
+    },
+  },
   // Электро: солнечная панель, молнии на крыльях, зелёные огни.
   electro: {
     over: (c) => {

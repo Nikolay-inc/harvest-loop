@@ -12,6 +12,7 @@ import { isNative } from './platform';
 import { ArtPreviewScene } from './scenes/ArtPreviewScene';
 import { FarmScene } from './scenes/FarmScene';
 import { LevelScene } from './scenes/LevelScene';
+import { MarketScene } from './scenes/MarketScene';
 import { PreloadScene } from './scenes/PreloadScene';
 import { createPreferencesBackend } from './state/preferencesBackend';
 import { SaveService } from './state/save';
@@ -76,7 +77,7 @@ async function boot() {
     audio: { noAudio: true },
     render: { antialias: true },
     banner: false,
-    scene: [PreloadScene, FarmScene, LevelScene, ArtPreviewScene],
+    scene: [PreloadScene, FarmScene, LevelScene, MarketScene, ArtPreviewScene],
   });
   refreshScaleOnRotate(game);
   // Свернули — сохранение на диск и в облако, цикл спит; «Назад» на Android.

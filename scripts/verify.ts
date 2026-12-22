@@ -3,6 +3,8 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { bestMoves, botFails, lvCfg, meetsTarget, TARGET_EXCEPTIONS } from '../src/core/gen';
 import { mechanicsOf } from '../src/core/level';
+import { solve, STAGES, type MarketData } from '../src/core/market';
+import { DAILY_LEVELS } from '../src/data/daily';
 import { fromJson, type LevelJson } from '../src/data/levels';
 
 const files = readdirSync('levels').filter((f) => /^\d+\.json$/.test(f)).sort();
@@ -28,5 +30,19 @@ for (const f of files) {
   console.log(`L${lv.L}: ${status}`);
 }
 writeFileSync('docs/levels.csv', rows.join('\n') + '\n');
+// Уровни дня и этапы «Рынка»: решаются, и их столько, сколько ждёт игра.
+const daily = readdirSync('levels/daily').filter((f) => f.endsWith('.json')).sort();
+for (const f of daily) {
+  const lv = fromJson(JSON.parse(readFileSync(`levels/daily/${f}`, 'utf8')) as LevelJson);
+  const bm = bestMoves(lv);
+  if (bm > lv.moves) errors++, console.log(`уровень дня ${f}: FAIL: решение ${bm} > ходов ${lv.moves}`);
+}
+if (daily.length !== DAILY_LEVELS) errors++, console.log(`уровней дня ${daily.length}, нужно ${DAILY_LEVELS}`);
+const sets = JSON.parse(readFileSync('levels/market/stages.json', 'utf8')) as MarketData[][];
+for (const [s, set] of sets.entries()) {
+  if (set.length !== STAGES) errors++, console.log(`рынок, набор ${s + 1}: этапов ${set.length}`);
+  for (const st of set) if (!solve(st)) errors++, console.log(`рынок, набор ${s + 1}, этап ${st.stage}: FAIL: не решается`);
+}
+console.log(`Уровней дня: ${daily.length}, этапов рынка: ${sets.flat().length}`);
 console.log(`${files.length} уровней, ошибок: ${errors}. Отчёт — docs/levels.csv`);
 process.exit(errors ? 1 : 0);
