@@ -90,7 +90,7 @@ export function borderColors(img: Img): Rgb[] {
  * границе объекта — мягкий переход по расстоянию цвета. Пиксели внутри объекта не трогаются (белые стрелки на белом
  * фоне так не пропадут, а вот дырки между ногами останутся залитыми — поэтому лучше настоящая прозрачность).
  */
-export function keyOutBackground(img: Img, tol = 28): { img: Img; kind: BgKind } {
+export function keyOutBackground(img: Img, tol = 28, opts: WhiteOpts = {}): { img: Img; kind: BgKind } {
   const bg = borderColors(img);
   const { width: w, height: h } = img;
   const src = img.data;
@@ -130,13 +130,68 @@ export function keyOutBackground(img: Img, tol = 28): { img: Img; kind: BgKind }
     const edge = (x > 0 && isBg[p - 1]) || (x < w - 1 && isBg[p + 1]) || (p >= w && isBg[p - w]) || (p < w * (h - 1) && isBg[p + w]);
     if (edge) data[p * 4 + 3] = Math.round(Math.min(1, Math.max(0, (near(p) - tol * 0.5) / tol)) * src[p * 4 + 3]);
   }
+  if (bg.length === 1 && Math.min(bg[0].r, bg[0].g, bg[0].b) > 235) unmixWhite(data, src, isBg, w, h, opts);
   return { img: { data, width: w, height: h }, kind: bg.length > 1 ? 'checker' : 'flat' };
 }
 
+/** Лист на белом фоне: разбирать ли мягкие тени на земле и белые просветы внутри объектов. */
+export interface WhiteOpts {
+  shadow?: boolean;
+  holes?: boolean;
+}
+
+/** Ширина каймы, где краска смешана с белым фоном, px (мягкий край травы под постройкой). */
+const FRINGE = 7;
+/** Просвет внутри объекта (между стойками лавки): белое пятно не меньше стольких px. */
+const HOLE = 500;
+
+/**
+ * Белый фон: у края объекта краска смешана с белым — на траве это светлая кайма. Возвращаем пикселю каймы его цвет и
+ * прозрачность («белое → прозрачное»), внутрь идём, пока не встретили непрозрачную краску: тёмный контур не пускает
+ * дальше, поэтому белая шерсть и перья целы. С `shadow` так же разбирается мягкая тень на земле любой ширины.
+ */
+function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes }: WhiteOpts) {
+  const white = (p: number) => Math.min(src[p * 4], src[p * 4 + 1], src[p * 4 + 2]) > 243;
+  const mask = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) mask[p] = holes && !isBg[p] && white(p) ? 1 : 0;
+  const { labels, count } = label(mask, w, h);
+  const area = new Int32Array(count + 1);
+  for (let p = 0; p < w * h; p++) area[labels[p]]++;
+  const seen = new Uint8Array(isBg);
+  for (let p = 0; p < w * h; p++) {
+    if (!labels[p] || area[labels[p]] < HOLE) continue;
+    seen[p] = 1;
+    data[p * 4 + 3] = 0;
+  }
+  let ring: number[] = [];
+  for (let p = 0; p < w * h; p++) if (seen[p]) ring.push(p);
+  for (let step = 0; ring.length; step++) {
+    const next: number[] = [];
+    for (const p of ring) {
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q < 0 || q >= w * h || seen[q]) continue;
+        const [r, g, b] = [src[q * 4], src[q * 4 + 1], src[q * 4 + 2]];
+        const soft = shadow && Math.min(r, g, b) > 125 && r >= g - 6 && g >= b - 6 && r - b < 75;
+        if (step >= FRINGE && !soft) continue;
+        const k = Math.min(1, soft ? ((255 - (r + g + b) / 3) / 255) * 1.15 : (1 - Math.min(r, g, b) / 255) * 1.12);
+        seen[q] = 1;
+        data[q * 4 + 3] = src[q * 4 + 3];
+        // Непрозрачная краска — контур: дальше не идём (у животных он светлее, порог ниже).
+        if (k >= (shadow && !soft ? 0.6 : 0.8)) continue;
+        next.push(q);
+        for (let c = 0; c < 3; c++) data[q * 4 + c] = Math.max(0, Math.min(255, Math.round(255 - (255 - src[q * 4 + c]) / Math.max(k, 0.02))));
+        data[q * 4 + 3] = Math.round(k * 255);
+      }
+    }
+    ring = next;
+  }
+}
+
 /** Прозрачность листа: настоящая (больше 5 % пикселей прозрачны) — как есть, иначе фон убирается по краям. */
-export function ensureAlpha(img: Img): { img: Img; kind: BgKind } {
+export function ensureAlpha(img: Img, opts: WhiteOpts = {}): { img: Img; kind: BgKind } {
   if (transparentShare(img) > 0.05) return { img, kind: 'alpha' };
-  return keyOutBackground(img);
+  return keyOutBackground(img, 28, opts);
 }
 
 /** Расширить маску на r пикселей (квадратом): два прохода окном по строкам и столбцам. */
@@ -212,8 +267,55 @@ export function findObjects(img: Img, opts: SheetOpts = {}): { objects: Found[];
     if (res.objects.length >= n) break;
     res = findAt(img, f, opts.speckFrac);
   }
+  // Соседи касаются краями (трава под постройками): самый широкий объект делится по самому узкому месту.
+  while (res.objects.length < n) {
+    const cut = splitWidest(res.objects, res.labels, img.width);
+    if (!cut) break;
+    res = { ...res, objects: cut };
+  }
   if (res.objects.length > n) res = { ...res, objects: mergeDown(res.objects, res.labels, n) };
   return res;
+}
+
+/**
+ * Разделить самый широкий объект (не уже 1,5 медианной ширины) по столбцу в средней трети, где меньше всего его
+ * пикселей. Нечего делить или перемычка толстая (больше 12 % высоты) — null.
+ */
+export function splitWidest(objs: readonly Found[], labels: Int32Array, width: number): Found[] | null {
+  const ws = objs.map((o) => o.w).sort((a, b) => a - b);
+  const o = objs.reduce((a, b) => (b.w > a.w ? b : a));
+  if (o.w < ws[Math.floor((ws.length - 1) / 2)] * 1.5) return null;
+  const col = (x: number) => {
+    let c = 0;
+    for (let y = o.y; y < o.y + o.h; y++) if (labels[y * width + x] === o.id) c++;
+    return c;
+  };
+  let at = 0;
+  let best = Infinity;
+  for (let x = Math.round(o.x + o.w / 3); x < o.x + (o.w * 2) / 3; x++) {
+    const c = col(x);
+    if (c < best) [best, at] = [c, x];
+  }
+  if (best > o.h * 0.12) return null;
+  const id = Math.max(...objs.map((q) => q.id)) + 1;
+  const part = (from: number, to: number, own: number): Found => {
+    const b = { x0: Infinity, y0: Infinity, x1: -1, y1: -1, area: 0 };
+    for (let y = o.y; y < o.y + o.h; y++) {
+      for (let x = from; x < to; x++) {
+        if (labels[y * width + x] !== o.id) continue;
+        labels[y * width + x] = own;
+        b.area++;
+        b.x0 = Math.min(b.x0, x);
+        b.x1 = Math.max(b.x1, x);
+        b.y0 = Math.min(b.y0, y);
+        b.y1 = Math.max(b.y1, y);
+      }
+    }
+    return { id: own, x: b.x0, y: b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1, area: b.area };
+  };
+  const right = part(at, o.x + o.w, id);
+  const left = part(o.x, at, o.id);
+  return readingOrder([...objs.filter((q) => q !== o), left, right]);
 }
 
 /** Зазор между рамками (0, если пересекаются). */

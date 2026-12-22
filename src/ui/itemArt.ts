@@ -418,7 +418,7 @@ function garland(p: Pen, frame: number, flower: number) {
 // ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Ширина картинки в долях стороны предмета и точка опоры снизу. */
-const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93] };
+const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall'] as const).map((t) => [t, [1.16, 0.93]])) };
 
 export interface ItemLook {
   key: string;

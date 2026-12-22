@@ -33,6 +33,10 @@ export const artKey = (name: string) => `art:${name}`;
 export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry'] as const;
 export type Crop = (typeof CROPS)[number];
 
+/** Животные с листа animals.png: у каждого поза «стоит» и «ест». */
+export const ANIMALS = ['hen', 'cow', 'sheep', 'pig'] as const;
+export type Animal = (typeof ANIMALS)[number];
+
 /** Элементы интерфейса с листа ui.png. */
 export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
 /** Элементы, которых на листе ещё нет (docs/ART-TODO.md): рисуются кодом или из соседних картинок. */
@@ -60,6 +64,7 @@ export const ART = {
   yard: (y: 'shed_roof' | 'shed_post' | 'fence' | 'barrier' | 'key' | 'tarp' | 'combine' | 'turn_arrow' | 'entry_arrow') => `yard/${y}`,
   building: (b: 'house_1' | 'barn_1' | 'coop_1' | 'mill_1' | 'tree_apple' | 'flowerbed') => `buildings/${b}`,
   map: (m: 'forest_plot' | 'sign_wood' | 'bush' | 'rock' | 'fence_h' | 'fence_v') => `map/${m}`,
+  animal: (a: Animal, eat: boolean) => `animals/${a}${eat ? '_eat' : ''}`,
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
 

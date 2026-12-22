@@ -18,6 +18,10 @@ export interface ArtSheet {
   grid?: [number, number];
   /** Наибольшая сторона в игре, px. */
   size?: number;
+  /** Лист на белом фоне с мягкими тенями под объектами: тень становится полупрозрачной. */
+  shadow?: boolean;
+  /** Лист на белом фоне: белые просветы внутри объектов (между стойками) — тоже фон. */
+  holes?: boolean;
 }
 
 export const ART_SHEETS: readonly ArtSheet[] = manifest.sheets as ArtSheet[];

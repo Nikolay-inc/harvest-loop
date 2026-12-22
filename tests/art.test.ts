@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES } from '../src/data/buildings';
-import { ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ANIMALS, ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
 
 const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
@@ -74,6 +74,7 @@ describe('art-src/manifest.json = docs/ART.md', () => {
       ART.tex('gravel'),
       ...(['house_1', 'barn_1', 'coop_1', 'mill_1', 'tree_apple', 'flowerbed'] as const).map(ART.building),
       ...(['forest_plot', 'sign_wood', 'bush', 'rock', 'fence_h', 'fence_v'] as const).map(ART.map),
+      ...ANIMALS.flatMap((a) => [ART.animal(a, false), ART.animal(a, true)]),
       ...(['wave', 'point', 'happy', 'sad', 'think', 'sleep'] as const).map(ART.dog),
     ];
     for (const n of used) expect(EXPECTED_ART).toContain(n);

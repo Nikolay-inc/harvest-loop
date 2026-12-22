@@ -1,6 +1,6 @@
 # Картинки для ChatGPT
 
-Все картинки для редизайна — 17 листов: 2 ключевых кадра для выбора стиля и 15 листов спрайтов и фонов. Их генерируем в одном чате ChatGPT, кладём в `art-src/` репозитория, а `npm run art` (этап 1Б) режет листы, убирает фон и раскладывает WebP по папкам `public/art/`. Эта таблица — источник для `art-src/manifest.json`: имена объектов и их порядок на листе должны совпадать.
+Все картинки для редизайна — 23 листа: 2 ключевых кадра для выбора стиля и 21 лист спрайтов и фонов. Их генерируем в одном чате ChatGPT, кладём в `art-src/` репозитория, а `npm run art` (этап 1Б) режет листы, убирает фон и раскладывает WebP по папкам `public/art/`. Эта таблица — источник для `art-src/manifest.json`: имена объектов и их порядок на листе должны совпадать.
 
 ## Как работать
 
@@ -46,6 +46,14 @@ Reply only with the image.
 | 15 | dog.png | 1536×1024 | sprites 3×2 | dog | wave, point, happy, sad, think, sleep | 360 |
 | 16 | farm\_start.png | 1536×1024 | sprites 3×2 | buildings | house\_1, barn\_1, coop\_1, mill\_1, tree\_apple, flowerbed | 384 |
 | 17 | farm\_land.png | 1536×1024 | sprites 3×2 | map | forest\_plot, sign\_wood, bush, rock, fence\_h, fence\_v | 400 |
+| 18 | farm\_village.png | 2512×1680 | sprites 3×3 | buildings | cottage\_1, garage\_1, smithy\_1, bakery\_1, dairy\_1, market\_1, workshop\_1, cheese\_1, townhall\_1 | 448 |
+| 19 | farm\_animals.png | 2512×1680 | sprites 4×2 | buildings | cowshed\_1, sheepfold\_1, pigsty\_1, apiary\_1, knitting\_1, stall\_1, order\_board, truck | 448 |
+| 20 | animals.png | 2512×1680 | sprites 4×2 | animals | hen, cow, sheep, pig, hen\_eat, cow\_eat, sheep\_eat, pig\_eat | 220 |
+| 21 | goods.png | 2048×2048 | sprites 4×4 | goods | egg, milk, wool, bread, honey, truffle, flour, pie, cake, milk\_bottle, butter, cheese, sweater, crate, barn\_full, order\_note | 128 |
+| 22 | bridge.png | 1536×2736 | sprites 1×1 | map | bridge | 420 |
+| 23 | tex\_water.png | 2048×2048 | single | tiles | tex\_water | 512 |
+
+Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке: на ферме их пока нет. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`herd` в `src/ui/farmWorld.ts`).
 
 Порядок для листа 11 полностью: ряд 1 — pile\_carrot\_1, pile\_cabbage\_1, pile\_wheat\_1, pile\_tomato\_1, pile\_eggplant\_1, pile\_blueberry\_1; ряд 2 — то же с \_2; ряд 3 — то же с \_3. Цифра — сколько из 3 мест в прицепе заполнено.
 

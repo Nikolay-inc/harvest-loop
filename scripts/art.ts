@@ -111,7 +111,7 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   }
 
   const raw = await readRgba(file);
-  const { img, kind } = ensureAlpha(raw);
+  const { img, kind } = ensureAlpha(raw, sheet);
   if (kind !== 'alpha') {
     console.warn(
       kind === 'checker'

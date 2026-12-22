@@ -168,3 +168,35 @@ describe('плитка', () => {
     expect(seamScore(m)).toBeLessThan(1.6);
   });
 });
+
+describe('лист на белом фоне', () => {
+  /** Белый лист w×h, на нём — прямоугольники [x, y, w, h, r, g, b]. */
+  const sheet = (w: number, h: number, rects: number[][]): Img => {
+    const data = new Uint8Array(w * h * 4).fill(255);
+    for (const [x0, y0, rw, rh, r, g, b] of rects) for (let y = y0; y < y0 + rh; y++) for (let x = x0; x < x0 + rw; x++) data.set([r, g, b, 255], (y * w + x) * 4);
+    return { data, width: w, height: h };
+  };
+  const at = (img: Img, x: number, y: number) => [...img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)];
+
+  it('белое внутри тёмного контура остаётся, тень на земле становится полупрозрачной', () => {
+    const img = ensureAlpha(sheet(100, 100, [[20, 20, 50, 50, 70, 40, 20], [24, 24, 42, 42, 250, 246, 236], [70, 50, 20, 20, 220, 200, 180]]), { shadow: true }).img;
+    expect(at(img, 45, 45)).toEqual([250, 246, 236, 255]);
+    expect(at(img, 5, 5)[3]).toBe(0);
+    const [r, g, b, a] = at(img, 80, 60);
+    expect(a).toBeGreaterThan(20);
+    expect(a).toBeLessThan(120);
+    // Тень темнее, чем была на белом: на траве она не светится.
+    expect(Math.max(r, g, b)).toBeLessThan(180);
+  });
+
+  it('просвет внутри объекта прозрачен только с holes', () => {
+    const rects = [[10, 10, 80, 80, 70, 40, 20], [30, 30, 40, 40, 255, 255, 255]];
+    expect(at(ensureAlpha(sheet(100, 100, rects)).img, 50, 50)[3]).toBe(255);
+    expect(at(ensureAlpha(sheet(100, 100, rects), { holes: true }).img, 50, 50)[3]).toBe(0);
+  });
+
+  it('соседи, которые касаются краями, делятся по узкому месту', () => {
+    const img = sheet(300, 100, [[10, 10, 60, 60, 70, 40, 20], [70, 40, 8, 4, 70, 40, 20], [78, 10, 60, 60, 70, 40, 20], [180, 10, 60, 60, 70, 40, 20]]);
+    expect(findObjects(ensureAlpha(img).img, { expected: 3 }).objects.map((o) => o.w > 55 && o.w < 72)).toEqual([true, true, true]);
+  });
+});

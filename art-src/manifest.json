@@ -275,6 +275,120 @@
         "fence_v"
       ],
       "size": 400
+    },
+    {
+      "file": "farm_village.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "buildings",
+      "names": [
+        "cottage_1",
+        "garage_1",
+        "smithy_1",
+        "bakery_1",
+        "dairy_1",
+        "market_1",
+        "workshop_1",
+        "cheese_1",
+        "townhall_1"
+      ],
+      "size": 448
+    },
+    {
+      "file": "farm_animals.png",
+      "kind": "sprites",
+      "grid": [
+        4,
+        2
+      ],
+      "folder": "buildings",
+      "names": [
+        "cowshed_1",
+        "sheepfold_1",
+        "pigsty_1",
+        "apiary_1",
+        "knitting_1",
+        "stall_1",
+        "order_board",
+        "truck"
+      ],
+      "size": 448,
+      "holes": true
+    },
+    {
+      "file": "animals.png",
+      "kind": "sprites",
+      "grid": [
+        4,
+        2
+      ],
+      "folder": "animals",
+      "names": [
+        "hen",
+        "cow",
+        "sheep",
+        "pig",
+        "hen_eat",
+        "cow_eat",
+        "sheep_eat",
+        "pig_eat"
+      ],
+      "size": 220,
+      "shadow": true,
+      "holes": true
+    },
+    {
+      "file": "goods.png",
+      "kind": "sprites",
+      "grid": [
+        4,
+        4
+      ],
+      "folder": "goods",
+      "names": [
+        "egg",
+        "milk",
+        "wool",
+        "bread",
+        "honey",
+        "truffle",
+        "flour",
+        "pie",
+        "cake",
+        "milk_bottle",
+        "butter",
+        "cheese",
+        "sweater",
+        "crate",
+        "barn_full",
+        "order_note"
+      ],
+      "size": 128
+    },
+    {
+      "file": "bridge.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "bridge"
+      ],
+      "size": 420
+    },
+    {
+      "file": "tex_water.png",
+      "kind": "single",
+      "folder": "tiles",
+      "names": [
+        "tex_water"
+      ],
+      "size": 512
     }
   ]
 }
