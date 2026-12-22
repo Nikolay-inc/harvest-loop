@@ -17,7 +17,18 @@
 //   тоже уезжают;
 // - после полного круга недогруженный поезд встаёт под навес (park); навес вмещает SL клеток длины, дорога — RC;
 //   не помещается под навес — пауза «навес» (продолжение бустером/за монеты или проигрыш);
-// - ходы кончились, дорога пуста, грядки остались — пауза «ходы».
+// - ходы кончились, дорога пуста, грядки остались — пауза «ходы»; поездов не осталось совсем, а грядки есть — «stuck».
+//
+// Механики этапов (этап 4), в данных уровня — необязательные поля:
+// - сорняк (WEED на поле): его срывает первый проезжающий поезд любой культуры, он занимает 1 место в прицепе;
+//   для победы сорняки собирать не нужно;
+// - брезент (TrainSpec.tarp): правил не меняет, экран прячет поезд, пока его путь не свободен (revealed);
+// - тыква (PUMPKIN на поле, 2×2 в big): целиком занимает пустой прицеп оранжевого цвета (цвет моркови);
+// - разноцветные прицепы (TrainSpec.cs): каждый прицеп собирает свой цвет;
+// - шлагбаум (gate): его клетки двора закрыты, пока не выехал поезд с ключом;
+// - стог (hay): первый проезжающий поезд снимает стог, грядка под ним — уже для следующей полосы;
+// - повороты (turns): поезд, въехав на клетку со стрелкой, едет дальше туда, куда она показывает; состав — за ним;
+// - комбайн (TrainSpec.comb): собирает все грядки своего цвета в ряду, а не одну крайнюю.
 
 export const DIRS = [
   [0, -1],
@@ -30,6 +41,11 @@ export type Dir = 0 | 1 | 2 | 3;
 
 /** Мест в прицепе. */
 export const TR = 3;
+/** Особые значения клетки поля (обычные — номер цвета 0…k−1). */
+export const WEED = -1;
+export const PUMPKIN = -2;
+/** Культура, поездом которой возят тыкву (морковь — тоже оранжевая). */
+export const PUMPKIN_CROP = 0;
 /** Ширина двора по умолчанию (клеток). */
 export const YC = 6;
 
@@ -48,6 +64,12 @@ export interface TrainSpec {
   x: number;
   y: number;
   d: Dir;
+  /** Цвета прицепов от трактора к хвосту; нет — все цвета c. */
+  cs?: number[];
+  /** Накрыт брезентом. */
+  tarp?: boolean;
+  /** Комбайн. */
+  comb?: boolean;
 }
 
 /** Уровень как данные (JSON генератора). */
@@ -72,11 +94,44 @@ export interface LevelData {
   trains: TrainSpec[];
   /** Порядок, в котором поезда нужны (решение генератора). */
   E: number[];
+  /** Тыквы: левый верхний угол квадрата 2×2 (в g все четыре клетки — PUMPKIN). */
+  big?: [number, number][];
+  /** Клетки под стогами (в g — цвет грядки под стогом). */
+  hay?: [number, number][];
+  /** Шлагбаум: закрытые клетки двора и номер поезда с ключом. */
+  gate?: { cells: [number, number][]; key: number };
+  /** Стрелки-повороты двора: клетка и направление. */
+  turns?: [number, number, Dir][];
+}
+
+export type Mechanic = 'weed' | 'tarp' | 'pumpkin' | 'multi' | 'gate' | 'hay' | 'turns' | 'combine';
+
+/** Какие механики есть на уровне (по порядку появления в игре). */
+export function mechanicsOf(d: LevelData): Mechanic[] {
+  const out: Mechanic[] = [];
+  if (d.g.some((r) => r.includes(WEED))) out.push('weed');
+  if (d.trains.some((t) => t.tarp)) out.push('tarp');
+  if (d.big?.length) out.push('pumpkin');
+  if (d.trains.some((t) => t.cs?.some((c) => c !== t.c))) out.push('multi');
+  if (d.gate) out.push('gate');
+  if (d.hay?.length) out.push('hay');
+  if (d.turns?.length) out.push('turns');
+  if (d.trains.some((t) => t.comb)) out.push('combine');
+  return out;
+}
+
+/** Прицеп: цвет и сколько мест занято. */
+export interface Car {
+  c: number;
+  n: number;
 }
 
 export interface Train extends TrainSpec {
-  /** Свободных мест. */
+  /** Свободных мест во всех прицепах. */
   a: number;
+  cars: Car[];
+  /** Брезент снят: путь хоть раз был свободен (или брезента нет). */
+  open: boolean;
   /** Позиция головы на кольце (с начала дороги). */
   s: number;
   /** Следующая полоса сбора. */
@@ -86,10 +141,9 @@ export interface Train extends TrainSpec {
 
 export interface Leaving {
   t: Train;
-  /** Голова в координатах двора (единицы прототипа), движется по d. */
-  hx: number;
-  hy: number;
-  d: Dir;
+  /** Клетки, по которым едет состав: от хвоста к голове и дальше до выезда (последние — уже за краем двора). */
+  trail: [number, number][];
+  /** Сколько проехала голова (единицы прототипа). */
   dist: number;
   need: number;
   /** Вытащен буксиром (летит над двором). */
@@ -98,14 +152,20 @@ export interface Leaving {
   gone?: boolean;
 }
 
+/** Почему уровень встал: навес полон, ходы кончились, поездов больше нет. */
+export type Why = 'shed' | 'moves' | 'stuck';
+
 export type LevelEvent =
   | { type: 'launch'; train: Train; from: 'yard' | 'shed'; tow?: boolean }
   | { type: 'enter'; train: Train }
-  | { type: 'collect'; train: Train; x: number; y: number; color: number; slot: number }
+  | { type: 'collect'; train: Train; x: number; y: number; color: number; car: number; what: 'crop' | 'weed' | 'pumpkin' }
+  | { type: 'hay'; train: Train; x: number; y: number }
+  | { type: 'gate' }
+  | { type: 'reveal'; train: Train }
   | { type: 'leave'; train: Train }
   | { type: 'park'; train: Train }
   | { type: 'shedLeave'; train: Train }
-  | { type: 'pause'; why: 'shed' | 'moves' }
+  | { type: 'pause'; why: Why }
   | { type: 'win'; total: number };
 
 export type Status = 'play' | 'pause' | 'win';
@@ -118,6 +178,36 @@ interface Lane {
 }
 
 const copyData = (d: LevelData): LevelData => ({ ...d, g: d.g.map((r) => r.slice()), trains: d.trains.map((t) => ({ ...t })) });
+
+/** Что стоит на дворе для поиска пути: занята ли клетка и стрелка на ней. */
+export interface YardMap {
+  yc: number;
+  rows: number;
+  blocked(x: number, y: number): boolean;
+  turn(x: number, y: number): Dir | undefined;
+}
+
+/**
+ * Путь поезда от клетки перед головой до края двора с учётом стрелок. cells — клетки пути, out — направление выезда,
+ * free — свободен ли он; стрелка навстречу или круг — путь закрыт.
+ */
+export function yardPath(m: YardMap, x: number, y: number, d: Dir): { cells: [number, number][]; out: Dir; free: boolean } {
+  const cells: [number, number][] = [];
+  let free = true;
+  for (let guard = m.yc * m.rows; ; guard--) {
+    x += DIRS[d][0];
+    y += DIRS[d][1];
+    if (x < 0 || y < 0 || x >= m.yc || y >= m.rows) return { cells, out: d, free };
+    if (guard <= 0) return { cells, out: d, free: false };
+    cells.push([x, y]);
+    if (m.blocked(x, y)) free = false;
+    const t = m.turn(x, y);
+    if (t !== undefined && t !== d) {
+      if ((t + 2) % 4 === d) return { cells, out: d, free: false };
+      d = t;
+    }
+  }
+}
 
 /** Клетки, открытые с края поля (первые непустые с каждой стороны каждого ряда и столбца). */
 export function exposedCells(g: readonly (number | null)[][], N: number): [number, number][] {
@@ -168,7 +258,7 @@ export class LevelGame {
   leaving: Leaving[] = [];
   shed: Train[] = [];
   status: Status = 'play';
-  why: 'shed' | 'moves' | null = null;
+  why: Why | null = null;
   used = 0;
   MV: number;
   SL: number;
@@ -177,6 +267,14 @@ export class LevelGame {
   left: number;
   /** Сколько грядок каждого цвета осталось. */
   readonly cl: Record<number, number> = {};
+  /** Сколько тыкв осталось и каким цветом их возят (−1 — такого цвета на уровне нет). */
+  pumpkins = 0;
+  readonly pumpkinColor: number;
+  readonly hay = new Set<number>();
+  gateOpen = true;
+  private readonly gateCells = new Set<number>();
+  private readonly turnAt = new Map<number, Dir>();
+  private readonly map: YardMap;
   launched = 0;
   shedBoosted = false;
   private pending: Train | null = null;
@@ -195,17 +293,26 @@ export class LevelGame {
     this.geo = ringGeometry(this.N);
     this.occ = Array.from({ length: this.rows }, () => Array<Train | null>(this.yc).fill(null));
     for (const spec of this.data.trains) {
-      const t: Train = { ...spec, a: spec.cap, s: 0, ln: 0 };
+      const cars = Array.from({ length: spec.len - 1 }, (_, i): Car => ({ c: spec.cs?.[i] ?? spec.c, n: 0 }));
+      const t: Train = { ...spec, a: spec.cap, s: 0, ln: 0, cars, open: !spec.tarp };
       this.yard.set(t.id, t);
       this.cells(t).forEach(([x, y]) => (this.occ[y][x] = t));
     }
     let left = 0;
-    for (const row of this.g) for (const c of row) if (c !== null) {
+    for (const row of this.g) for (const c of row) if (c !== null && c !== WEED) {
       left++;
-      this.cl[c] = (this.cl[c] ?? 0) + 1;
+      if (c !== PUMPKIN) this.cl[c] = (this.cl[c] ?? 0) + 1;
     }
     this.left = left;
     this.total = left;
+    this.pumpkins = data.big?.length ?? 0;
+    this.pumpkinColor = data.cols.indexOf(PUMPKIN_CROP);
+    for (const [x, y] of data.hay ?? []) this.hay.add(y * this.N + x);
+    for (const [x, y] of data.gate?.cells ?? []) this.gateCells.add(y * this.yc + x);
+    this.gateOpen = !data.gate;
+    for (const [x, y, d] of data.turns ?? []) this.turnAt.set(y * this.yc + x, d);
+    this.map = { yc: this.yc, rows: this.rows, blocked: (x, y) => this.closed(x, y), turn: (x, y) => this.turnAt.get(y * this.yc + x) };
+    for (const t of this.yard.values()) if (!t.open && this.pathFree(t)) t.open = true;
   }
 
   on(fn: (e: LevelEvent) => void): () => void {
@@ -232,16 +339,18 @@ export class LevelGame {
     return x >= 0 && x < this.yc && y >= 0 && y < this.rows;
   }
 
-  /** Путь прямо по стрелке до края двора свободен. */
+  /** Клетка занята поездом или закрытым шлагбаумом. */
+  private closed(x: number, y: number) {
+    return !!this.occ[y][x] || (!this.gateOpen && this.gateCells.has(y * this.yc + x));
+  }
+
+  /** Путь по стрелке (с поворотами двора) до края двора. */
+  path(t: TrainSpec) {
+    return yardPath(this.map, t.x, t.y, t.d);
+  }
+
   pathFree(t: TrainSpec): boolean {
-    let i = t.x + DIRS[t.d][0];
-    let j = t.y + DIRS[t.d][1];
-    while (this.inYard(i, j)) {
-      if (this.occ[j][i]) return false;
-      i += DIRS[t.d][0];
-      j += DIRS[t.d][1];
-    }
-    return true;
+    return this.path(t).free;
   }
 
   movesLeft() {
@@ -277,28 +386,88 @@ export class LevelGame {
     return [...this.yard.values()].filter((t) => this.pathFree(t));
   }
 
-  /** Сколько открытых с краёв грядок каждого цвета. */
+  /** Сколько открытых с краёв грядок каждого цвета (тыква считается один раз, под ключом PUMPKIN; стога — нет). */
   exCount(): Record<number, number> {
     const o: Record<number, number> = {};
+    const seen = new Set<number>();
     for (const [x, y] of exposedCells(this.g, this.N)) {
       const c = this.g[y][x]!;
+      if (this.hay.has(y * this.N + x)) continue;
+      if (c === PUMPKIN) {
+        const i = this.bigAt(x, y);
+        if (seen.has(i)) continue;
+        seen.add(i);
+      }
       o[c] = (o[c] ?? 0) + 1;
     }
     return o;
+  }
+
+  private bigAt(x: number, y: number) {
+    return (this.data.big ?? []).findIndex(([bx, by]) => x >= bx && x < bx + 2 && y >= by && y < by + 2);
+  }
+
+  /** Сколько открытых грядок подходит поезду (ex — из exCount). */
+  seen(t: Train, ex: Record<number, number>): number {
+    let n = 0;
+    const done = new Set<number>();
+    for (const car of t.cars) {
+      if (car.n >= TR || done.has(car.c)) continue;
+      done.add(car.c);
+      n += ex[car.c] ?? 0;
+    }
+    if (ex[PUMPKIN] && t.cars.some((c) => c.n === 0 && c.c === this.pumpkinColor)) n += TR * ex[PUMPKIN];
+    return n;
+  }
+
+  /** Есть ли на поле ещё что-то, что поезд может забрать. */
+  canTake(t: Train): boolean {
+    return t.cars.some((car) => (car.n < TR && this.cl[car.c] > 0) || (car.n === 0 && car.c === this.pumpkinColor && this.pumpkins > 0));
   }
 
   /** Поезд со двора (tow — буксиром, поверх остальных). Ход тратится. */
   launchTrain(t: Train, tow = false): boolean {
     if (this.status !== 'play' || !this.yard.has(t.id) || !this.room(t) || this.used >= this.MV || (!tow && !this.pathFree(t))) return false;
     this.used++;
+    const { cells, out } = this.path(t);
+    const trail = [...this.cells(t).reverse(), ...cells];
     this.yard.delete(t.id);
     this.cells(t).forEach(([x, y]) => (this.occ[y][x] = null));
     this.launched++;
-    const { LS } = GEO;
-    const steps = t.d === 0 ? t.y + 1 : t.d === 2 ? this.rows - t.y : t.d === 1 ? this.yc - t.x : t.x + 1;
-    this.leaving.push({ t, hx: (t.x + 0.5) * LS, hy: (t.y + 0.5) * LS, d: t.d, dist: 0, need: (steps + t.len - 1) * LS + 8, fly: tow, tt: 0 });
+    // За краем двора — ещё столько клеток по прямой, чтобы выехал весь состав.
+    for (let i = 0; i <= t.len; i++) {
+      const [x, y] = trail[trail.length - 1];
+      trail.push([x + DIRS[out][0], y + DIRS[out][1]]);
+    }
+    this.leaving.push({ t, trail, dist: 0, need: (cells.length + t.len) * GEO.LS + 8, fly: tow, tt: 0 });
     this.emit({ type: 'launch', train: t, from: 'yard', tow });
+    if (!this.gateOpen && this.data.gate!.key === t.id) {
+      this.gateOpen = true;
+      this.emit({ type: 'gate' });
+    }
+    this.reveal();
     return true;
+  }
+
+  /** Снять брезент с поездов, чей путь освободился. */
+  private reveal() {
+    for (const t of this.yard.values()) {
+      if (t.open || !this.pathFree(t)) continue;
+      t.open = true;
+      this.emit({ type: 'reveal', train: t });
+    }
+  }
+
+  /** Где звено j (0 — трактор) выезжающего поезда: центр в единицах прототипа и направление движения. */
+  leavingAt(l: Leaving, j: number, ahead = 0): { x: number; y: number; d: Dir } {
+    // ahead — сдвиг вперёд или назад в клетках (экран сглаживает по нему повороты).
+    const pos = Math.max(0, Math.min(l.t.len - 1 - j + ahead + (l.fly ? 0 : l.dist / GEO.LS), l.trail.length - 1.001));
+    const i = Math.floor(pos);
+    const f = pos - i;
+    const [ax, ay] = l.trail[i];
+    const [bx, by] = l.trail[i + 1];
+    const d = DIRS.findIndex(([dx, dy]) => dx === bx - ax && dy === by - ay) as Dir;
+    return { x: (ax + (bx - ax) * f + 0.5) * GEO.LS, y: (ay + (by - ay) * f + 0.5) * GEO.LS, d: l.fly ? l.t.d : d };
   }
 
   /** Поезд из-под навеса снова на дорогу. Ход тратится. */
@@ -328,6 +497,51 @@ export class LevelGame {
     return null;
   }
 
+  /** Поезд проезжает полосу: стог — снять, сорняк, тыкву или грядку — забрать, если есть место. */
+  private work(v: Train, l: Lane) {
+    const at = this.target(l);
+    if (!at) return;
+    const [x, y] = at;
+    const c = this.g[y][x]!;
+    if (this.hay.delete(y * this.N + x)) return this.emit({ type: 'hay', train: v, x, y });
+    if (c === WEED) {
+      const car = v.cars.findIndex((q) => q.n < TR);
+      this.g[y][x] = null;
+      v.cars[car].n++;
+      v.a--;
+      return this.emit({ type: 'collect', train: v, x, y, color: WEED, car, what: 'weed' });
+    }
+    if (c === PUMPKIN) {
+      const car = v.cars.findIndex((q) => q.n === 0 && q.c === this.pumpkinColor);
+      if (car < 0) return;
+      const [bx, by] = this.data.big![this.bigAt(x, y)];
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) this.g[by + j][bx + i] = null;
+      this.left -= 4;
+      this.pumpkins--;
+      v.cars[car].n = TR;
+      v.a -= TR;
+      return this.emit({ type: 'collect', train: v, x: bx, y: by, color: PUMPKIN, car, what: 'pumpkin' });
+    }
+    this.take(v, x, y, c);
+    if (!v.comb) return;
+    // Комбайн: остальные грядки своего цвета в этом ряду (или столбце), от края вглубь.
+    for (let i = 1; i < this.N; i++) {
+      const [i2, j2] = l.k === 0 ? [x + i, y] : l.k === 1 ? [x, y + i] : l.k === 2 ? [x - i, y] : [x, y - i];
+      if (this.g[j2]?.[i2] === c && !this.hay.has(j2 * this.N + i2)) this.take(v, i2, j2, c);
+    }
+  }
+
+  private take(v: Train, x: number, y: number, c: number) {
+    const car = v.cars.findIndex((q) => q.c === c && q.n < TR);
+    if (car < 0) return;
+    this.g[y][x] = null;
+    this.left--;
+    this.cl[c]--;
+    v.cars[car].n++;
+    v.a--;
+    this.emit({ type: 'collect', train: v, x, y, color: c, car, what: 'crop' });
+  }
+
   update(dt: number) {
     if (this.status !== 'play') return;
     const { SEG, SPD, LEAVE_SPD, TOW_TIME } = GEO;
@@ -340,10 +554,7 @@ export class LevelGame {
         }
         continue;
       }
-      const v = LEAVE_SPD * dt;
-      l.dist += v;
-      l.hx += DIRS[l.d][0] * v;
-      l.hy += DIRS[l.d][1] * v;
+      l.dist += LEAVE_SPD * dt;
       if (l.dist >= l.need) {
         this.entering.push(l.t);
         l.gone = true;
@@ -365,17 +576,10 @@ export class LevelGame {
       if (v.dead) continue;
       v.s += SPD * dt;
       while (v.ln < lanes.length && v.s >= lanes[v.ln].s && v.a > 0) {
-        const t = this.target(lanes[v.ln]);
-        if (t && this.g[t[1]][t[0]] === v.c) {
-          this.g[t[1]][t[0]] = null;
-          this.left--;
-          this.cl[v.c]--;
-          v.a--;
-          this.emit({ type: 'collect', train: v, x: t[0], y: t[1], color: v.c, slot: v.cap - v.a - 1 });
-        }
+        this.work(v, lanes[v.ln]);
         v.ln++;
       }
-      if (v.a <= 0 || !this.cl[v.c]) {
+      if (v.a <= 0 || !this.canTake(v)) {
         v.dead = true;
         this.emit({ type: 'leave', train: v });
       } else if (v.s >= P) {
@@ -391,17 +595,20 @@ export class LevelGame {
       }
     }
     this.ring = this.ring.filter((v) => !v.dead);
-    if (this.shed.some((t) => !this.cl[t.c])) {
-      for (const t of this.shed) if (!this.cl[t.c]) this.emit({ type: 'shedLeave', train: t });
-      this.shed = this.shed.filter((t) => this.cl[t.c]);
+    if (this.shed.some((t) => !this.canTake(t))) {
+      for (const t of this.shed) if (!this.canTake(t)) this.emit({ type: 'shedLeave', train: t });
+      this.shed = this.shed.filter((t) => this.canTake(t));
     }
     if (this.left === 0 && this.status === 'play') {
       this.status = 'win';
       this.emit({ type: 'win', total: this.total });
-    } else if (this.status === 'play' && this.used >= this.MV && this.idle()) this.pause('moves');
+    } else if (this.status === 'play' && this.idle()) {
+      if (!this.yard.size && !this.shed.length) this.pause('stuck');
+      else if (this.used >= this.MV) this.pause('moves');
+    }
   }
 
-  private pause(why: 'shed' | 'moves') {
+  private pause(why: Why) {
     this.status = 'pause';
     this.why = why;
     this.emit({ type: 'pause', why });
@@ -409,7 +616,7 @@ export class LevelGame {
 
   /** Продолжить после паузы: «ходы» — +5 ходов; «навес» — навес на длину застрявшего поезда, он встаёт под навес. */
   cont() {
-    if (this.status !== 'pause') return;
+    if (this.status !== 'pause' || this.why === 'stuck') return;
     if (this.why === 'moves') this.used -= 5;
     else if (this.pending) {
       this.SL += this.pending.len;
@@ -441,7 +648,7 @@ export class LevelGame {
     for (const [x, y] of this.cells(turned)) {
       if (!this.inYard(x, y)) return null;
       const o = this.occ[y][x];
-      if (o && o !== t) return null;
+      if ((o && o !== t) || (!o && this.closed(x, y))) return null;
     }
     return turned;
   }
@@ -452,6 +659,7 @@ export class LevelGame {
     this.cells(t).forEach(([x, y]) => (this.occ[y][x] = null));
     t.d = turned.d;
     this.cells(t).forEach(([x, y]) => (this.occ[y][x] = t));
+    this.reveal();
     return true;
   }
 

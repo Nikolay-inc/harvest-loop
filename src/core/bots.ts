@@ -33,7 +33,7 @@ export const botPlan: Bot = (G, E, s) => {
   if (G.movesLeft() <= 0) return;
   const ex = G.exCount();
   const sh = G.shed
-    .map((t, i) => ({ k: 's' as const, i, t, e: ex[t.c] ?? 0 }))
+    .map((t, i) => ({ k: 's' as const, i, t, e: G.seen(t, ex) }))
     .filter((q) => q.e > 0 && G.room(q.t))
     .sort((a, b) => b.e - a.e);
   if (sh.length) return void act(G, sh[0]);
@@ -51,11 +51,11 @@ export const botGreedy: Bot = (G, _E, s) => {
   if (G.movesLeft() <= 0) return;
   const ex = G.exCount();
   const R = s.r;
-  const o = opts(G).map((q) => ({ ...q, e: (ex[q.t.c] ?? 0) + (q.k === 's' ? 0.5 : 0) + R() * 2.5 }));
+  const o = opts(G).map((q) => ({ ...q, e: G.seen(q.t, ex) + (q.k === 's' ? 0.5 : 0) + R() * 2.5 }));
   if (!o.length) return;
   o.sort((a, b) => b.e - a.e);
   const q = o[0];
-  if ((ex[q.t.c] ?? 0) > 0 || G.shedRoomLeft() >= q.t.len + 2 || G.idle()) act(G, q);
+  if (G.seen(q.t, ex) > 0 || G.shedRoomLeft() >= q.t.len + 2 || G.idle()) act(G, q);
 };
 
 /** Терпеливый: ждёт, пока для поезда откроется достаточно грядок (доля thr от свободных мест). */
@@ -65,7 +65,7 @@ export const botPatient: Bot = (G, _E, s) => {
   const thr = s.thr ?? 0.7;
   let best: (Opt & { sc: number }) | null = null;
   for (const q of opts(G)) {
-    const e = ex[q.t.c] ?? 0;
+    const e = G.seen(q.t, ex);
     const sc = Math.min(e, q.t.a) / q.t.a + s.r() * 0.05;
     if (!best || sc > best.sc) best = { ...q, sc };
   }
@@ -94,13 +94,17 @@ export function rng(seed: number): () => number {
   };
 }
 
-/** Сыграть уровень ботом: шаг 1/15 с, до 9000 шагов. Возвращает победу и потраченные ходы. */
+/**
+ * Сыграть уровень ботом: решение раз в 1/15 с, логика — шагами 1/30, как в сцене (иначе итог на экране другой).
+ * До 9000 решений. Возвращает победу и потраченные ходы.
+ */
 export function sim(data: LevelData, bot: Bot, seed = 1, thr?: number): { win: boolean; used: number } {
   const G = new LevelGame(data);
   const s: BotState = { i: 0, r: rng(seed), thr };
   for (let k = 0; k < 9000 && G.status === 'play'; k++) {
     bot(G, data.E, s);
-    G.update(1 / 15);
+    G.update(1 / 30);
+    G.update(1 / 30);
   }
   return { win: G.status === 'win', used: G.used };
 }

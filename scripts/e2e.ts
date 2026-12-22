@@ -1,5 +1,6 @@
 // npm run e2e [-- 1-30 | 5 7] — Playwright-бот: поднимает игру, проходит уровни на экране ботом «по плану» (или
 // «терпеливым»), снимает ферму и уровни, падает при любой ошибке в консоли или непройденном уровне.
+//   --mid    только снимок середины уровня (бот играет 6 с) в e2e-out/mid-NNN.png
 //   --shots  только скриншоты уровней в docs/levels/NNN.webp (без прохождения)
 // Браузер — установленный Google Chrome (playwright-core ничего не скачивает). Скриншоты проверки — e2e-out/ (не в git).
 import { mkdirSync } from 'node:fs';
@@ -7,7 +8,8 @@ import { cpus } from 'node:os';
 import { chromium, type Page } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
-import { LEVELS } from '../src/data/levels';
+import { botPatient, botPlan, sim } from '../src/core/bots';
+import { LEVELS, levelData } from '../src/data/levels';
 import { pad, parseRange } from './levelsIO';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
@@ -38,15 +40,21 @@ async function pool(items: number[], sizes: typeof SIZES, run: (page: Page, L: n
       if (!page) {
         page = await open(`level=${L}`, size);
         await ready(page, 'Level');
+        // Дальше кадры — только по команде: программная отрисовка съедает почти всё время прогона.
+        // Твины Phaser идут по настоящим часам — здесь они идут по шагам сцены (hlDelta), иначе бот их обгоняет.
+        await page.evaluate(() => {
+          const game = (window as any).game;
+          game.loop.sleep();
+          game.scene.getScene('Level').tweens.getDelta = () => (window as any).hlDelta ?? 16;
+        });
       } else {
         await page.evaluate((level) => {
           const game = (window as any).game;
           game.scene.getScene('Level').scene.restart({ level });
-          game.loop.wake();
+          for (let i = 0; i < 3; i++) game.scene.update(performance.now(), 16);
         }, L);
         await page.waitForFunction((level) => (window as any).game.scene.getScene('Level').level === level && (window as any).game.scene.isActive('Level'), L);
       }
-      await page.waitForTimeout(350);
       await run(page, L, size);
     }
     await page?.context().close();
@@ -69,22 +77,43 @@ async function open(query: string, size: (typeof SIZES)[number], save?: object):
 const ready = (page: Page, scene: string) =>
   page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, scene, { timeout: 60_000 });
 
+/** Прокрутить анимации на ms вперёд без отрисовки и нарисовать один кадр. */
+const frames = (page: Page, ms = 400) =>
+  page.evaluate((ms) => {
+    const game = (window as any).game;
+    const t = performance.now();
+    (window as any).hlDelta = 33;
+    for (let k = 0; k < ms; k += 33) game.scene.getScene('Level').sys.step(t + k, 33);
+    game.step(t + ms, 16);
+  }, ms);
+
+const THR = [0.95, 0.8, 0.6, 0.4];
+/** Боты по порядку: [порог, зерно], порог 0 — «по плану». Первым — тот, кто выигрывает в расчёте без экрана. */
+function plansFor(L: number): [number, number][] {
+  const all: [number, number][] = [[0, 1], ...THR.flatMap((th) => [17, 34].map((q): [number, number] => [th, q]))];
+  const data = levelData(L);
+  const best = all.find(([th, q]) => (th ? sim(data, botPatient, q, th) : sim(data, botPlan)).win);
+  return best ? [best, ...all.filter((p) => p !== best)] : all;
+}
+
 /** Пройти уровень ботом прямо в сцене: логика, события, анимации и окна — как у игрока, без отрисовки кадров. */
-const play = (page: Page) =>
-  page.evaluate(async () => {
+const play = (page: Page, L: number, seconds = 0) =>
+  page.evaluate(async ({ plans, seconds }) => {
     const game = (window as any).game;
     const { botPlan, botPatient, rng } = await (0, eval)(`import('/src/core/bots.ts')`); // через eval: иначе vite-node подменит import
     game.loop.sleep();
     const level = game.scene.getScene('Level').level;
     let t = performance.now();
+    (window as any).hlDelta = 1000 / 15;
     const step = (ms: number) => game.scene.getScene('Level').sys.step((t += ms), ms);
-    const plans: [any, number, number?][] = [[botPlan, 1], ...[0.95, 0.8, 0.6, 0.4].flatMap((th) => [17, 34].map((q) => [botPatient, q, th] as [any, number, number]))];
-    for (const [bot, seed, thr] of plans) {
+    for (const [thr, seed] of plans) {
+      const bot = thr ? botPatient : botPlan;
       const s = game.scene.getScene('Level');
       const st = { i: 0, r: rng(seed), thr };
       for (let k = 0; k < 9000 && s.G.status === 'play'; k++) {
         bot(s.G, s.lv.E, st);
         step(1000 / 15);
+        if (seconds && k > seconds * 15) return { win: false, over: false, used: s.G.used, moves: s.G.MV, level };
       }
       for (let k = 0; k < 45; k++) step(1000 / 15);
       if (s.G.status === 'win') return { win: true, over: s.over, used: s.G.used, moves: s.G.MV, level };
@@ -94,15 +123,23 @@ const play = (page: Page) =>
       for (let k = 0; k < 100 && game.scene.getScene('Level').G === s.G; k++) await new Promise((r) => setTimeout(r, 20));
     }
     return { win: false, over: false, used: 0, moves: 0, level };
-  });
+  }, { plans: plansFor(L), seconds });
 
 try {
   if (shotsOnly) {
     mkdirSync('docs/levels', { recursive: true });
     await pool(wanted, [SIZES[0]], async (page, L) => {
+      await frames(page);
       await sharp(await page.screenshot()).webp({ quality: 72 }).toFile(`docs/levels/${pad(L)}.webp`);
     });
     console.log(`Скриншоты уровней: ${wanted.length} → docs/levels/`);
+  } else if (args.includes('--mid')) {
+    mkdirSync(OUT, { recursive: true });
+    await pool(wanted, [SIZES[0]], async (page, L) => {
+      await play(page, L, 6);
+      await frames(page, 33);
+      await page.screenshot({ path: `${OUT}/mid-${pad(L)}.png` });
+    });
   } else {
     mkdirSync(OUT, { recursive: true });
     for (const size of SIZES) {
@@ -113,16 +150,16 @@ try {
       await page.context().close();
     }
     await pool(wanted, SIZES, async (page, L, size) => {
-      await page.screenshot({ path: `${OUT}/level-${pad(L)}.png` });
-      const r = await play(page);
+      const t0 = Date.now();
+      const r = await play(page, L);
+      const ms = Date.now() - t0;
       const ok = r.win && r.over && r.used <= (r.moves ?? Infinity);
       if (!ok) failed++;
       if (L === wanted[0]) {
-        await page.evaluate(() => (window as any).game.loop.wake());
-        await page.waitForTimeout(500);
+        await frames(page, 900);
         await page.screenshot({ path: `${OUT}/win-${pad(L)}.png` });
       }
-      console.log(`L${L} ${size.width}×${size.height}: ${ok ? `пройден за ${r.used}` : 'НЕ ПРОЙДЕН'}`);
+      console.log(`L${L} ${size.width}×${size.height}: ${ok ? `пройден за ${r.used}` : 'НЕ ПРОЙДЕН'} (${ms} мс)`);
     });
   }
 } finally {

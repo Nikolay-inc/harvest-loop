@@ -100,5 +100,15 @@
   "watch_ad": "Watch ad",
   "win_bonus": "+{coins} for {n, plural, one {# move} other {# moves}} left",
   "win_title": "Harvest in!",
-  "yard_empty": "No trains left in the yard"
+  "yard_empty": "No trains left in the yard",
+  "hint_mech_weed": "The first train pulls out a weed,\nbut it takes a place in the trailer",
+  "hint_mech_tarp": "A covered train is revealed\nwhen its way is clear",
+  "hint_mech_pumpkin": "A pumpkin needs a whole empty\norange trailer",
+  "hint_mech_multi": "Each trailer collects\nits own crop",
+  "hint_mech_gate": "Send the train with the key first\nto open the gate",
+  "hint_mech_hay": "The first train removes the hay,\nthe next one takes the bed below",
+  "hint_mech_turns": "A train turns on an arrow\ntogether with its trailers",
+  "hint_mech_combine": "A combine collects all beds\nof its color in the row",
+  "fail_stuck": "No trains left",
+  "fail_stuck_note": "There are still beds on the field but no more trains. Try a different order."
 }

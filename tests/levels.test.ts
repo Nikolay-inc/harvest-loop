@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { lvCfg, TARGET_EXCEPTIONS } from '../src/core/gen';
+import { isBig, lvCfg, mechanics, TARGET_EXCEPTIONS } from '../src/core/gen';
+import { LevelGame, mechanicsOf, WEED, PUMPKIN } from '../src/core/level';
 import { sim, botPlan, botPatient } from '../src/core/bots';
 import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
 
 // Быстрая проверка набора Хутора (полная — npm run verify с прогонами ботов).
-describe('уровни Хутора в JSON', () => {
+describe('уровни в JSON', () => {
   const nums = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
 
-  it('есть все 30 уровней подряд', () => {
-    expect(nums.slice(0, 30)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+  it('есть все 90 уровней подряд', () => {
+    expect(nums).toEqual(Array.from({ length: 90 }, (_, i) => i + 1));
   });
 
   it('числа плана: поле, культуры, прицепы, навес, дорога, лимит ходов', () => {
@@ -16,7 +17,7 @@ describe('уровни Хутора в JSON', () => {
       const lv = LEVELS[L];
       expect(lv.N, `L${L}`).toBeGreaterThanOrEqual(6);
       expect(lv.N, `L${L}`).toBeLessThanOrEqual(7);
-      const crops = new Set(lv.g.flat().filter((c) => c !== null));
+      const crops = new Set(lv.g.flat().filter((c) => c !== null && c !== WEED && c !== PUMPKIN));
       expect(crops.size, `L${L}`).toBeGreaterThanOrEqual(2);
       expect(crops.size, `L${L}`).toBeLessThanOrEqual(3);
       expect(Math.max(...lv.trains.map((t) => t.len - 1)), `L${L}`).toBeLessThanOrEqual(L <= 7 ? 2 : 3);
@@ -24,6 +25,26 @@ describe('уровни Хутора в JSON', () => {
       expect(lv.RC, `L${L}`).toBe(lvCfg(L).RC);
       if (L <= 2) expect(lv.moves, `L${L}`).toBeNull();
       else expect(lv.moves, `L${L}`).toBeGreaterThanOrEqual(lv.best!);
+    }
+  });
+
+  it('Деревня и Городок: поле, двор, прицепы и своя механика', () => {
+    for (const L of nums.filter((n) => n > 10)) {
+      const lv = fromJson(LEVELS[L]);
+      const m = mechanics(L);
+      const has = mechanicsOf(lv);
+      const want = [m.weeds && 'weed', m.tarps && 'tarp', m.pumpkins && 'pumpkin', m.multi && 'multi', m.gate && 'gate', m.hay && 'hay', m.turns && 'turns', m.combines && 'combine'].filter(Boolean);
+      // Разноцветные прицепы — случайные: на уровне-смеси их может не выпасть.
+      expect(has, `L${L}`).toEqual(expect.arrayContaining(want.filter((x) => x !== 'multi' || (L > 40 && L <= 50))));
+      if (L <= 30) continue;
+      expect(lv.N, `L${L}`).toBe(L > 60 && isBig(L) ? 9 : 8);
+      expect(lv.yc, `L${L}`).toBe(L > 60 ? 7 : L % 2 ? 7 : 6);
+      expect(lv.rows, `L${L}`).toBeLessThanOrEqual(L > 60 ? 7 : 6);
+      expect(Math.max(...lv.trains.map((t) => t.len - 1)), `L${L}`).toBeLessThanOrEqual(L > 60 ? 4 : 3);
+      // Поезда стоят внутри двора и не друг на друге.
+      const G = new LevelGame(lv);
+      const taken = G.occ.flat().filter(Boolean).length;
+      expect(taken, `L${L}`).toBe(lv.trains.reduce((s, t) => s + t.len, 0));
     }
   });
 

@@ -8,7 +8,7 @@
 // 5. Боты: «по плану» и «терпеливые» дают лучшее решение → ходы = лучшее + запас; случайный и жадный — сложность.
 
 import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from './bots';
-import { DIRS, exposedCells, TR, YC, type Dir, type LevelData } from './level';
+import { DIRS, exposedCells, PUMPKIN, PUMPKIN_CROP, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
 
 export type Pattern = 'sides' | 'rings1' | 'rings2' | 'halves' | 'quads';
 
@@ -33,6 +33,47 @@ export interface LevelCfg {
   slack: number;
   /** Ручная картинка поля (levels/pics/*.txt): номер цвета 0…k−1 или null — вместо узора и шума. */
   pic?: (number | null)[][];
+  /** Двор: ширина и наибольшее число рядов. */
+  yc: number;
+  maxRows: number;
+  /** Механики этапов: сколько сорняков, накрытых поездов, тыкв, стогов, стрелок, комбайнов на уровне. */
+  weeds: number;
+  tarps: number;
+  pumpkins: number;
+  hay: number;
+  turns: number;
+  combines: number;
+  /** Доля прицепов чужого цвета у разноцветных поездов (0 — нет). */
+  multi: number;
+  gate: boolean;
+}
+
+/** Первый уровень с новой механикой — лёгкий: её только показывают. */
+export const isIntro = (l: number) => l > 10 && l % 10 === 1;
+
+/**
+ * Механики по номеру уровня (план, «Структура 90 уровней»): каждые 10 уровней новая, её становится больше к концу
+ * десятка; со второй половины десятка подмешивается прошлая; 81–90 — комбайн и смесь.
+ */
+export function mechanics(l: number): Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpkins' | 'hay' | 'turns' | 'combines' | 'multi' | 'gate'> {
+  const m = { weeds: 0, tarps: 0, pumpkins: 0, hay: 0, turns: 0, combines: 0, multi: 0, gate: false };
+  if (l <= 10) return m;
+  const decade = Math.floor((l - 1) / 10);
+  const p = (l - 1) % 10; // 0…9 — место в десятке
+  const late = p >= 5;
+  if (decade === 1) m.weeds = 2 + Math.floor(p / 2);
+  if (decade === 2) Object.assign(m, { tarps: 2 + Math.floor(p / 3), weeds: late ? 2 : 0 });
+  if (decade === 3) Object.assign(m, { pumpkins: p < 3 ? 1 : p < 7 ? 2 : 3, tarps: late ? 2 : 0 });
+  if (decade === 4) Object.assign(m, { multi: p < 3 ? 0.35 : 0.6, pumpkins: late ? 1 : 0 });
+  if (decade === 5) Object.assign(m, { gate: true, multi: late ? 0.3 : 0, weeds: p % 3 === 2 ? 3 : 0 });
+  if (decade === 6) Object.assign(m, { hay: 4 + p, weeds: late ? 2 : 0 });
+  if (decade === 7) Object.assign(m, { turns: 2 + Math.floor(p / 3), hay: late ? 4 : 0, tarps: p % 3 === 2 ? 3 : 0 });
+  if (decade === 8) {
+    Object.assign(m, { combines: 2 + Math.floor(p / 4) });
+    if (p > 0) Object.assign(m, [{ weeds: 4 }, { hay: 6 }, { turns: 3 }, { gate: true }, { pumpkins: 2 }][p % 5]);
+    if (late) Object.assign(m, [{ tarps: 3 }, { multi: 0.4 }, { weeds: 3 }][p % 3]);
+  }
+  return m;
 }
 
 /** Передышка «пилы»: после 4 уровней нарастания — уровень полегче (7, 12, 17, 22, 27, …). */
@@ -43,33 +84,39 @@ export const isBig = (l: number) => l % 10 === 0;
 /**
  * Параметры уровня. Хутор (1–30) — по заданию 3.2 плана: поле 6×6–7×7 (7×7 — каждый 10-й и с 21-го, кроме передышек), 2–3 культуры,
  * поезда до 2 прицепов до 7-го уровня и до 3 дальше, уровни 1–2 без лимита ходов (навес 10, дорога 12), дальше навес
- * 8 → 7 → 6, дорога 10 → 9. Узоры по кругу: кольца, половины, четверти; передышка — широкие кольца. Цели ботов — по
- * плану, у передышки мягче. Дальше 30-го — пока числа прототипа (механики этапов — этап 4).
+ * 8 → 7 → 6, дорога 10 → 9. Деревня (31–60): поле 8×8, двор 6–7 × 6, 4–5 культур. Городок (61–90): поле 8×8, каждый
+ * 10-й — 9×9, двор 7×7, поезда до 4 прицепов. Узоры по кругу: кольца, половины, четверти. Цели ботов — по плану,
+ * у первого уровня с новой механикой мягче (isIntro) и на 2 хода больше запаса.
  */
 export function lvCfg(l: number): LevelCfg {
   const tut = l <= 2;
   const easy = isBreather(l);
   const hutor = l <= 30;
+  const town = l > 60;
+  const intro = isIntro(l);
   // Цели по плану: доля проигрышей случайного (target, не больше rmax) и жадного (gt…gmax) ботов.
-  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : 0.8;
-  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : 0.5;
+  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : intro ? 0.5 : 0.8;
+  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : intro ? 0.25 : 0.5;
   return {
-    N: hutor ? (isBig(l) || (l > 20 && !easy) ? 7 : 6) : 7,
-    k: hutor ? (tut ? 2 : 3) : l <= 2 ? 2 : l <= 5 ? 3 : l <= 10 ? 4 : 5,
-    maxT: tut ? 2 : hutor ? (l <= 7 ? 2 : 3) : 3,
+    N: hutor ? (isBig(l) || (l > 20 && !easy) ? 7 : 6) : town && isBig(l) ? 9 : 8,
+    k: hutor ? (tut ? 2 : 3) : easy || intro ? 4 : l % 10 >= 6 || isBig(l) ? 5 : 4,
+    maxT: tut ? 2 : hutor ? (l <= 7 ? 2 : 3) : town ? 4 : 3,
     minT: l <= 9 ? 1 : 2,
-    SL: tut ? 10 : l <= 4 ? 8 : l <= 5 ? 7 : 6,
-    RC: tut ? 12 : l <= 4 ? 10 : 9,
+    SL: tut ? 10 : l <= 4 ? 8 : l <= 5 ? 7 : hutor ? 6 : town ? 8 : 7,
+    RC: tut ? 12 : l <= 4 ? 10 : hutor ? 9 : town ? 12 : 10,
     dens: tut ? 0.5 : l <= 5 ? 0.72 : 0.85,
     perturb: tut ? 0 : hutor && l <= 7 ? 0.4 : Math.min(0.6, 0.25 + l * 0.04),
     jump: tut ? 1 : Math.min(6, 2 + Math.floor(l / 2)),
     // Передышка — простой узор (кольца или половины) на поле 6×6: короче и понятнее, цели ботов те же.
-    pat: tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : hutor ? (['rings1', 'halves', 'quads'] as const)[l % 3] : (['rings1', 'halves', 'rings2', 'rings1', 'halves', 'quads'] as const)[(l - 3) % 6],
+    pat: tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : (['rings1', 'halves', 'quads'] as const)[l % 3],
     target,
     gt,
-    gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : 1,
-    rmax: tut ? 0 : l <= 4 ? 0.84 : 1,
-    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 ? 3 : l <= 12 ? 2 : 1,
+    gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : intro ? 0.75 : 1,
+    rmax: tut ? 0 : l <= 4 ? 0.84 : intro ? 0.88 : 1,
+    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 ? 3 : l <= 12 ? 2 : intro ? 3 : 1,
+    yc: hutor ? YC : town ? 7 : l % 2 ? 7 : YC,
+    maxRows: town ? 7 : 6,
+    ...mechanics(l),
   };
 }
 
@@ -102,6 +149,8 @@ interface Need {
   id: number;
   c: number;
   tr: number;
+  cs?: number[];
+  comb?: boolean;
   x?: number;
   y?: number;
   d?: Dir;
@@ -114,6 +163,8 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
   const N = C.N;
   const r = rng(seed);
   const cols = shuffle([0, 1, 2, 3, 4, 5], r).slice(0, C.k);
+  // Тыкву возят оранжевые поезда — морковь на таком уровне есть всегда.
+  if (C.pumpkins && !cols.includes(PUMPKIN_CROP)) cols[0] = PUMPKIN_CROP;
   const mk = () => {
     const q: number[] = [];
     for (let i = 0; i < N; i++) {
@@ -137,33 +188,15 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
       [g[y][x], g[y][x + 1]] = [g[y][x + 1], g[y][x]];
     }
   }
-  const gg = g.map((row) => row.slice());
-  const need: Need[] = [];
-  let left = g.flat().filter((c) => c !== null).length;
-  while (left > 0) {
-    const ex = exposedCells(gg, N);
-    const cnt: Record<number, number> = {};
-    for (const [x, y] of ex) cnt[gg[y][x]!] = (cnt[gg[y][x]!] ?? 0) + 1;
-    const cs = Object.keys(cnt).map(Number);
-    cs.sort((a, b) => cnt[b] - cnt[a] || r() - 0.5);
-    const c = r() < 0.75 ? cs[0] : cs[ri(r, 0, cs.length - 1)];
-    const t = ri(r, C.minT, C.maxT) * TR;
-    let got = 0;
-    while (got < t) {
-      const e = exposedCells(gg, N).filter(([x, y]) => gg[y][x] === c);
-      if (!e.length) break;
-      for (const [x, y] of e) {
-        if (got >= t) break;
-        gg[y][x] = null;
-        got++;
-        left--;
-      }
-    }
-    need.push({ id: 0, c, tr: Math.max(1, Math.ceil(got / TR)) });
-  }
+  const big = addPumpkins(g, C.pumpkins, r);
+  addWeeds(g, C.weeds, r);
+  const hay = pickHay(g, C.hay, r);
+  const need = peel(g, big, hay, cols.indexOf(PUMPKIN_CROP), C, r);
+  if (!need) return null;
   const totalLen = need.reduce((s, v) => s + v.tr + 1, 0);
-  const rows = Math.min(6, Math.max(3, Math.ceil(totalLen / (YC * C.dens))));
-  if (totalLen > rows * YC - 2) return null;
+  const free = C.turns + (C.gate ? 3 : 0);
+  const rows = Math.min(C.maxRows, Math.max(3, Math.ceil((totalLen + free) / (C.yc * C.dens))));
+  if (totalLen + free > rows * C.yc - 2) return null;
   need.forEach((v, i) => (v.id = i + 1));
   const E = need.slice();
   for (let i = 1; i < E.length; i++) {
@@ -173,42 +206,50 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
       E.splice(j, 0, v);
     }
   }
-  const occ = Array.from({ length: rows }, () => Array<number>(YC).fill(0));
+  const occ = Array.from({ length: rows }, () => Array<number>(C.yc).fill(0));
   const placed: Need[] = [];
-  const inB = (x: number, y: number) => x >= 0 && x < YC && y >= 0 && y < rows;
-  const ahead = (x: number, y: number, d: Dir) => {
-    const o: [number, number][] = [];
-    let i = x + DIRS[d][0];
-    let j = y + DIRS[d][1];
-    while (inB(i, j)) {
-      o.push([i, j]);
-      i += DIRS[d][0];
-      j += DIRS[d][1];
-    }
-    return o;
-  };
+  const inB = (x: number, y: number) => x >= 0 && x < C.yc && y >= 0 && y < rows;
+  const key = (x: number, y: number) => y * C.yc + x;
+  // Шлагбаум и стрелки занимают свои клетки до расстановки: поезда на них не ставятся, но ездят через них.
+  const gateCells = C.gate ? pickGate(C.yc, rows, r) : [];
+  const gateSet = new Set(gateCells.map(([x, y]) => key(x, y)));
+  const turnAt = new Map<number, Dir>();
+  for (let i = 0; i < 60 && turnAt.size < C.turns; i++) {
+    const [x, y] = [ri(r, 0, C.yc - 1), ri(r, 0, rows - 1)];
+    if (!gateSet.has(key(x, y))) turnAt.set(key(x, y), ri(r, 0, 3) as Dir);
+  }
+  // Поезд с ключом — в середине плана: раньше него путь через шлагбаум закрыт, после — открыт.
+  const keyAt = C.gate ? Math.floor(E.length * (0.3 + r() * 0.25)) : -1;
+  let throughGate = 0;
+  let throughTurn = 0;
   for (let k = E.length - 1; k >= 0; k--) {
     const v = E[k];
     const len = v.tr + 1;
-    const cand: { x: number; y: number; d: Dir; body: [number, number][]; sc: number }[] = [];
+    const map = { yc: C.yc, rows, blocked: (x: number, y: number) => !!occ[y][x] || (k <= keyAt && gateSet.has(key(x, y))), turn: (x: number, y: number) => turnAt.get(key(x, y)) };
+    const cand: { x: number; y: number; d: Dir; body: [number, number][]; path: [number, number][]; sc: number }[] = [];
     for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < YC; x++) {
+      for (let x = 0; x < C.yc; x++) {
         for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
           const body: [number, number][] = [];
           let ok = true;
           for (let j = 0; j < len; j++) {
             const bx = x - DIRS[d][0] * j;
             const by = y - DIRS[d][1] * j;
-            if (!inB(bx, by) || occ[by][bx]) {
+            if (!inB(bx, by) || occ[by][bx] || gateSet.has(key(bx, by)) || turnAt.has(key(bx, by))) {
               ok = false;
               break;
             }
             body.push([bx, by]);
           }
-          if (!ok || ahead(x, y, d).some(([i, j]) => occ[j][i])) continue;
+          if (!ok) continue;
+          const path = yardPath(map, x, y, d);
+          // Свой же состав на пути (стрелки завернули назад) — тоже занято.
+          if (!path.free || path.cells.some(([i, j]) => body.some(([bx, by]) => bx === i && by === j))) continue;
           let sc = 0;
           for (const u of placed) if (u.path!.some(([i, j]) => body.some(([bx, by]) => bx === i && by === j))) sc++;
-          cand.push({ x, y, d, body, sc: sc + r() * 0.9 });
+          if (path.cells.some(([i, j]) => gateSet.has(key(i, j)))) sc += 1.5;
+          if (path.cells.some(([i, j]) => turnAt.has(key(i, j)))) sc += 1.2;
+          cand.push({ x, y, d, body, path: path.cells, sc: sc + r() * 0.9 });
         }
       }
     }
@@ -216,22 +257,159 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
     cand.sort((a, b) => b.sc - a.sc);
     const p = L > 2 && r() < 0.8 ? cand[0] : cand[ri(r, 0, cand.length - 1)];
     for (const [bx, by] of p.body) occ[by][bx] = v.id;
-    Object.assign(v, { x: p.x, y: p.y, d: p.d, path: ahead(p.x, p.y, p.d) });
+    if (p.path.some(([i, j]) => gateSet.has(key(i, j)))) throughGate++;
+    if (p.path.some(([i, j]) => turnAt.has(key(i, j)))) throughTurn++;
+    Object.assign(v, { x: p.x, y: p.y, d: p.d, path: p.path });
     placed.push(v);
   }
+  // Механика должна работать: через шлагбаум и стрелки едут хотя бы два поезда.
+  if ((C.gate && throughGate < 2) || (C.turns && throughTurn < 2)) return null;
+  // Брезент — на поездах, чей путь на старте занят (свободные всё равно видны).
+  const stuck = E.filter((v) => v.path!.some(([i, j]) => occ[j][i]));
+  const tarps = new Set(shuffle(stuck, r).slice(0, C.tarps).map((v) => v.id));
+  if (tarps.size < C.tarps) return null;
   return {
     L,
     N,
     cols,
     g,
     rows,
-    yc: YC,
+    yc: C.yc,
     SL: C.SL,
     RC: C.RC,
     moves: Infinity,
-    trains: E.map((v) => ({ id: v.id, c: v.c, cap: v.tr * TR, len: v.tr + 1, x: v.x!, y: v.y!, d: v.d! })),
+    trains: E.map((v) => ({
+      id: v.id, c: v.c, cap: v.tr * TR, len: v.tr + 1, x: v.x!, y: v.y!, d: v.d!,
+      ...(v.cs?.some((c) => c !== v.c) ? { cs: v.cs } : {}),
+      ...(tarps.has(v.id) ? { tarp: true } : {}),
+      ...(v.comb ? { comb: true } : {}),
+    })),
     E: E.map((v) => v.id),
+    ...(big.length ? { big } : {}),
+    ...(hay.length ? { hay } : {}),
+    ...(C.gate ? { gate: { cells: gateCells, key: E[keyAt].id } } : {}),
+    ...(turnAt.size ? { turns: [...turnAt].map(([k, d]): [number, number, Dir] => [k % C.yc, Math.floor(k / C.yc), d]) } : {}),
   };
+}
+
+type Grid = (number | null)[][];
+
+/** Тыквы 2×2 в случайных местах поля (не касаясь друг друга). */
+function addPumpkins(g: Grid, n: number, r: () => number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < 80 && out.length < n; i++) {
+    const [x, y] = [ri(r, 0, g.length - 2), ri(r, 0, g.length - 2)];
+    if (out.some(([a, b]) => Math.abs(a - x) < 3 && Math.abs(b - y) < 3)) continue;
+    for (const [i2, j2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g[y + j2][x + i2] = PUMPKIN;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+function addWeeds(g: Grid, n: number, r: () => number) {
+  for (let i = 0; i < 80 && n > 0; i++) {
+    const [x, y] = [ri(r, 0, g.length - 1), ri(r, 0, g.length - 1)];
+    if (g[y][x] === null || g[y][x]! < 0) continue;
+    g[y][x] = WEED;
+    n--;
+  }
+}
+
+function pickHay(g: Grid, n: number, r: () => number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < 120 && out.length < n; i++) {
+    const [x, y] = [ri(r, 0, g.length - 1), ri(r, 0, g.length - 1)];
+    if (g[y][x] === null || g[y][x]! < 0 || out.some(([a, b]) => a === x && b === y)) continue;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+/** Шлагбаум — 2–3 клетки подряд, не в самом углу двора. */
+function pickGate(yc: number, rows: number, r: () => number): [number, number][] {
+  const len = 3;
+  const across = r() < 0.5;
+  const x = ri(r, across ? 0 : 1, across ? yc - len : yc - 2);
+  const y = ri(r, across ? 1 : 0, across ? rows - 2 : Math.max(0, rows - len));
+  return Array.from({ length: len }, (_, i) => (across ? [x + i, y] : [x, Math.min(rows - 1, y + i)]));
+}
+
+/**
+ * Снять поле с краёв: каждый снятый кусок — поезд. Поезд по пути берёт открытые сорняки (место в прицепе) и снимает
+ * открытые стога (грядка под стогом — уже следующему). Тыкве нужен пустой оранжевый прицеп. null — не разобралось.
+ */
+function peel(g: Grid, big: [number, number][], hayList: [number, number][], pc: number, C: LevelCfg, r: () => number): Need[] | null {
+  const N = g.length;
+  const gg = g.map((row) => row.slice());
+  const hay = new Set(hayList.map(([x, y]) => y * N + x));
+  const need: Need[] = [];
+  let left = gg.flat().filter((c) => c !== null && c !== WEED).length;
+  const visible = () => exposedCells(gg, N).filter(([x, y]) => !hay.has(y * N + x));
+  for (let guard = 0; left > 0; guard++) {
+    if (guard > 80) return null;
+    const under = exposedCells(gg, N).filter(([x, y]) => hay.has(y * N + x));
+    const cnt: Record<number, number> = {};
+    for (const [x, y] of visible()) {
+      const c = gg[y][x]!;
+      if (c === WEED) continue;
+      const k = c === PUMPKIN ? pc : c;
+      cnt[k] = (cnt[k] ?? 0) + 1;
+    }
+    const cs = Object.keys(cnt).map(Number);
+    if (!cs.length) {
+      // Снаружи только стога и сорняки — их снимет предыдущий поезд на том же круге.
+      if (!under.length && !visible().length) return null;
+      for (const [x, y] of under) hay.delete(y * N + x);
+      for (const [x, y] of visible()) if (gg[y][x] === WEED) gg[y][x] = null;
+      const last = need[need.length - 1];
+      if (last && last.tr < C.maxT) {
+        last.tr++;
+        last.cs?.push(last.c);
+      }
+      continue;
+    }
+    cs.sort((a, b) => cnt[b] - cnt[a] || r() - 0.5);
+    const c = r() < 0.75 ? cs[0] : cs[ri(r, 0, cs.length - 1)];
+    const t = ri(r, C.minT, C.maxT);
+    const cars = Array.from({ length: t }, (_, i) => ({ c: i && C.multi && cs.length > 1 && r() < C.multi ? cs[ri(r, 0, cs.length - 1)] : c, n: 0 }));
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const [x, y] of visible()) {
+        const v = gg[y][x];
+        if (v === null) continue;
+        if (v === WEED) {
+          const car = cars.find((q) => q.n < TR);
+          if (!car) continue;
+          car.n++;
+          gg[y][x] = null;
+        } else if (v === PUMPKIN) {
+          const car = cars.find((q) => q.n === 0 && q.c === pc);
+          if (!car) continue;
+          car.n = TR;
+          const [bx, by] = big.find(([a, b]) => x >= a && x < a + 2 && y >= b && y < b + 2)!;
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) gg[by + j][bx + i] = null;
+          left -= 4;
+        } else {
+          const car = cars.find((q) => q.c === v && q.n < TR);
+          if (!car) continue;
+          car.n++;
+          gg[y][x] = null;
+          left--;
+        }
+        moved = true;
+      }
+    }
+    for (const [x, y] of under) hay.delete(y * N + x);
+    const usedCars = cars.filter((q) => q.n > 0);
+    if (!usedCars.length) continue;
+    need.push({ id: 0, c: usedCars[0].c, tr: usedCars.length, cs: usedCars.map((q) => q.c) });
+  }
+  // Комбайны — вместо обычных тракторов у самых длинных поездов.
+  shuffle(need.slice(), r)
+    .sort((a, b) => b.tr - a.tr)
+    .slice(0, C.combines)
+    .forEach((v) => (v.comb = true));
+  return need;
 }
 
 export interface GenReport extends LevelData {
@@ -288,14 +466,16 @@ export function meetsTarget(L: number, rep: { rf: number; gf: number }, C: Level
 }
 
 /** Лучший уровень из кандидатов: решаемый, ходов = лучшее решение + запас, ближе всего к целям ботов. */
-export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelCfg> } = {}): GenReport | null {
+export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelCfg>; from?: number } = {}): GenReport | null {
   const C = { ...lvCfg(L), ...opts.cfg };
   // Попыток: по умолчанию как в прототипе (70, без решаемого — до 140); заранее (этап 3) можно больше.
   const tries = opts.tries ?? 70;
   let best: GenReport | null = null;
+  // from — с какого кандидата начинать (следующая волна поиска не повторяет прошлую).
+  const from = opts.from ?? 0;
   for (let a = 0; a < tries * 2; a++) {
     if (best && a >= tries) break;
-    const lay = genLayout(L, L * 7919 + a * 131, opts.cfg);
+    const lay = genLayout(L, L * 7919 + (from + a) * 131, opts.cfg);
     if (!lay) continue;
     const bm = bestMoves(lay);
     if (bm === Infinity) continue;

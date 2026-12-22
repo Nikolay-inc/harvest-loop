@@ -40,8 +40,13 @@ export interface LevelLayout {
   yard: { x: number; y: number; cell: number; cols: number; rows: number; area: Rect };
 }
 
+/** На больших полях (с 8×8, Деревня и Городок) дорога и навес уже — место отдано грядкам. */
+const BIG = { fieldCell: 88, road: 68, shed: 118 } as const;
+const sizes = (n: number) => (n >= 8 ? { ...BASE, ...BIG } : BASE);
+
 /** Высота и ширина всех блоков при масштабе 1. */
 function baseSize(n: number, cols: number, rows: number) {
+  const BASE = sizes(n);
   const ring = n * BASE.fieldCell + 2 * BASE.frame + 2 * BASE.road;
   const yardW = cols * BASE.yardCell + 2 * BASE.yardPad;
   const h = ring + BASE.gap + BASE.shed + BASE.gap + rows * BASE.yardCell + 2 * BASE.yardPad;
@@ -50,6 +55,7 @@ function baseSize(n: number, cols: number, rows: number) {
 
 /** Раскладка между top и bottom (координаты раскладки) для поля n×n и двора cols×rows. */
 export function levelLayout(top: number, bottom: number, n: number, cols: number, rows: number): LevelLayout {
+  const BASE = sizes(n);
   const b = baseSize(n, cols, rows);
   const scale = Math.min((bottom - top) / b.h, (W - 2 * BASE.side) / b.w, BASE.maxScale);
   const s = (v: number) => v * scale;

@@ -270,7 +270,7 @@ export function addBadge(scene: Phaser.Scene, x: number, y: number, text: string
 
 /** Кремовая подпись-«таблетка» с тёмным текстом (подсказки, пояснения). */
 export function addNote(scene: Phaser.Scene, x: number, y: number, text: string): Phaser.GameObjects.Container {
-  const label = scene.add.text(0, 0, text, labelStyle(TYPE.body, false)).setOrigin(0.5);
+  const label = scene.add.text(0, 0, text, labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center');
   const w = label.width + 96;
   const h = label.height + 48;
   const c = scene.add.container(x, y);

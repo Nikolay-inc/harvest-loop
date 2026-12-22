@@ -16,6 +16,7 @@ export const fromJson = (j: LevelJson): LevelData => ({ ...j, moves: j.moves ?? 
 export const toJson = (d: LevelData & { rf?: number; gf?: number }): LevelJson => ({
   L: d.L, N: d.N, cols: d.cols, g: d.g, rows: d.rows, ...(d.yc ? { yc: d.yc } : {}), SL: d.SL, RC: d.RC,
   moves: Number.isFinite(d.moves) ? d.moves : null, best: d.best, trains: d.trains, E: d.E,
+  ...(d.big ? { big: d.big } : {}), ...(d.hay ? { hay: d.hay } : {}), ...(d.gate ? { gate: d.gate } : {}), ...(d.turns ? { turns: d.turns } : {}),
   ...(d.rf !== undefined ? { rf: d.rf, gf: d.gf } : {}),
 });
 

@@ -2,7 +2,7 @@
 // Шапка (круглая «назад», плашка с номером, собранный урожай), строка «ходы · навес n/SL · дорога n/RC», поле в рамке,
 // кольцевая дорога, навес, двор с поездами, бустеры внизу. Логика считает в единицах прототипа, экран переводит их
 // через src/ui/levelTrack.ts; сцена только слушает события логики и двигает картинки.
-// Уровень пока генерируется при запуске по номеру (src/core/gen.ts), этап 3 подставит готовые JSON.
+// Уровни — готовые JSON (src/data/levels.ts). Механики этапов (сорняки, брезент, тыквы, шлагбаум…) — этап 4.
 // В разработке (npm run dev) внизу справа кнопка «DEV: win» — сразу победа; в сборку она не попадает.
 
 import Phaser from 'phaser';
@@ -11,7 +11,8 @@ import { sfx } from '../audio/sfx';
 import { levelData } from '../data/levels';
 import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
-import { DIRS, GEO, LevelGame, TR, type LevelData, type Train } from '../core/level';
+import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
+import type { Load } from '../level/trains';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
 import { SaveService, type Stars } from '../state/save';
@@ -34,7 +35,7 @@ import {
   type Counter,
   type RoundButton,
 } from '../ui/kit';
-import { addField, addRoad, addShed, addTrain, addUnit, addYard, CROP_COLOR, DIR_ROT, type FieldView, type TrainUnit } from '../ui/levelArt';
+import { addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, type FieldItem, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
 import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
 import { motionOn } from '../ui/motion';
@@ -65,6 +66,11 @@ interface Ghost {
 
 type Pos = { x: number; y: number };
 
+type HintStep = '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long' | 'tow' | 'turn' | 'tow_intro' | `mech_${Mechanic}`;
+
+/** Событие игры «на уровне впервые встретилась механика» ({ mechanic, level }) — для обучения (этап 7). */
+export const MECHANIC_INTRO = 'mechanicIntro';
+
 export class LevelScene extends Phaser.Scene {
   private level = 1;
   private G!: LevelGame;
@@ -75,8 +81,11 @@ export class LevelScene extends Phaser.Scene {
   private yardViews = new Map<number, Phaser.GameObjects.Container>();
   private moving = new Map<number, Moving>();
   private ghosts: Ghost[] = [];
-  /** Сколько грядок уже долетело в прицепы поезда (кучки рисуются по нему, а не по логике). */
-  private shownFill = new Map<number, number>();
+  /** Что уже долетело в прицепы поезда (груз рисуется по нему, а не по логике). */
+  private shownFill = new Map<number, Load[]>();
+  /** Сколько урожая (грядок) собрал поезд: сорняки не в счёт, тыква — 4. */
+  private haul = new Map<number, number>();
+  private gateArt: Phaser.GameObjects.Container | null = null;
   private shedArt: Phaser.GameObjects.GameObject | null = null;
   private shedLayer: Phaser.GameObjects.GameObject[] = [];
   private shedZones: Phaser.GameObjects.Zone[] = [];
@@ -89,7 +98,7 @@ export class LevelScene extends Phaser.Scene {
   private over = false;
   private hint: Phaser.GameObjects.Container | null = null;
   private pointer: Phaser.GameObjects.Container | null = null;
-  private hintStep = '';
+  private hintStep: HintStep = '';
   private shedHinted = false;
   /** Бустер ждёт выбора поезда («Буксир», «Разворот»). */
   private picking: BoosterKind | null = null;
@@ -105,6 +114,8 @@ export class LevelScene extends Phaser.Scene {
     this.moving = new Map();
     this.ghosts = [];
     this.shownFill = new Map();
+    this.haul = new Map();
+    this.gateArt = null;
     this.shedArt = null;
     this.shedLayer = [];
     this.shedZones = [];
@@ -149,10 +160,17 @@ export class LevelScene extends Phaser.Scene {
     const L = (this.L = levelLayout(hudY + 64, rowY - 100, this.lv.N, this.G.yc, this.lv.rows));
     this.track = makeTrack(L);
     setDepth(addRoad(this, L), Z.road);
-    const grid = this.lv.g.map((row) => row.map((c): Crop | null => (c === null ? null : CROPS[this.lv.cols[c]])));
-    this.field = addField(this, L, grid);
+    const grid = this.lv.g.map((row, y) => row.map((c, x): FieldItem | null => {
+      if (c === null) return null;
+      if (c === WEED) return 'weed';
+      if (c === PUMPKIN) return this.lv.big!.some(([bx, by]) => bx === x && by === y) ? 'pumpkin' : null;
+      return CROPS[this.lv.cols[c]];
+    }));
+    this.field = addField(this, L, grid, this.lv.hay);
     this.field.box.setDepth(Z.field);
     setDepth(addYard(this, L), Z.yard);
+    for (const [x, y, d] of this.lv.turns ?? []) addTurnArrow(this, L, x, y, d).setDepth(Z.yard + 0.1);
+    if (this.lv.gate) this.gateArt = addGate(this, L, this.lv.gate.cells).setDepth(Z.yard + 0.2);
     for (const tr of this.G.yard.values()) this.addYardTrain(tr);
     const yardZone = this.add.zone(L.yard.x, L.yard.y, L.yard.cols * L.yard.cell, L.yard.rows * L.yard.cell).setOrigin(0).setInteractive();
     yardZone.on('pointerup', (p: Phaser.Input.Pointer) => this.tapYard(p.worldX, p.worldY));
@@ -172,7 +190,10 @@ export class LevelScene extends Phaser.Scene {
 
     this.G.on((e) => {
       if (e.type === 'launch') this.onLaunch(e.train, e.from);
-      else if (e.type === 'collect') this.onCollect(e.train, e.x, e.y);
+      else if (e.type === 'collect') this.onCollect(e);
+      else if (e.type === 'hay') this.onHay(e.x, e.y);
+      else if (e.type === 'gate') this.onGate();
+      else if (e.type === 'reveal') this.onReveal(e.train);
       else if (e.type === 'leave') this.onLeave(e.train);
       else if (e.type === 'park') this.shedDirty = true;
       else if (e.type === 'shedLeave') this.onShedLeave(e.train);
@@ -194,7 +215,7 @@ export class LevelScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const dt = Math.min(delta / 1000, 0.1);
     if (!this.over) {
-      for (let left = dt; left > 0; left -= 1 / 30) this.G.update(Math.min(left, 1 / 30));
+      for (let left = dt; left > 1e-6; left -= 1 / 30) this.G.update(Math.min(left, 1 / 30));
     }
     this.syncMoving();
     this.syncGhosts(dt);
@@ -207,7 +228,10 @@ export class LevelScene extends Phaser.Scene {
 
   private addYardTrain(tr: Train) {
     const { x, y, cell } = this.L.yard;
-    const view = addTrain(this, x, y, cell, { crop: this.crop(tr), trailers: tr.len - 1, dir: DIR_NAME[tr.d], x: tr.x, y: tr.y, fill: this.fills(tr) });
+    const view = addTrain(this, x, y, cell, {
+      crop: this.crop(tr), trailers: tr.len - 1, dir: DIR_NAME[tr.d], x: tr.x, y: tr.y, fill: this.fills(tr),
+      cars: tr.cars.map((c) => CROPS[this.lv.cols[c.c]]), comb: tr.comb, tarp: !tr.open, key: this.lv.gate?.key === tr.id,
+    });
     view.setDepth(Z.parked);
     this.yardViews.set(tr.id, view);
   }
@@ -245,6 +269,38 @@ export class LevelScene extends Phaser.Scene {
     this.yardViews.delete(tr.id);
   }
 
+  /** Путь освободился — брезент слетает, видно, что за поезд. */
+  private onReveal(tr: Train) {
+    const old = this.yardViews.get(tr.id);
+    if (!old) return;
+    old.destroy();
+    this.addYardTrain(tr);
+    const v = this.yardViews.get(tr.id)!;
+    dust(this, v.x, v.y);
+    pop(this, v);
+  }
+
+  /** Поезд с ключом выехал — шлагбаум поднимается и тает. */
+  private onGate() {
+    const g = this.gateArt;
+    this.gateArt = null;
+    if (!g) return;
+    sparkles(this, g.x, g.y, Z.flying);
+    if (!motionOn()) return g.destroy();
+    this.tweens.add({ targets: g, rotation: g.rotation - 0.9, alpha: 0, duration: 450, ease: 'Quad.In', onComplete: () => g.destroy() });
+  }
+
+  /** Стог снят: разлетается, под ним — грядка. */
+  private onHay(x: number, y: number) {
+    const obj = this.field.hay[y]?.[x];
+    if (!obj) return;
+    this.field.hay[y][x] = null;
+    sfx('harvest');
+    splash(this, obj.x, obj.y, 0xe8b93a, Z.flying);
+    if (!motionOn()) return obj.destroy();
+    this.tweens.add({ targets: obj, scale: obj.scaleX * 1.4, alpha: 0, duration: 260, ease: 'Quad.Out', onComplete: () => obj.destroy() });
+  }
+
   // ---------- поезда в пути ----------
 
   /** Звенья поезда (0 — трактор): во дворе — размером клетки двора, на дороге — по шагу звеньев. */
@@ -257,8 +313,8 @@ export class LevelScene extends Phaser.Scene {
     const c = mode === 'yard' ? this.L.yard.cell : GEO.SEG * this.track.k * 1.25;
     const crop = this.crop(tr);
     const fill = this.fills(tr);
-    const units = [addUnit(this, crop, 'tractor', c).setDepth(Z.moving + 0.1)];
-    for (let j = 1; j < tr.len; j++) units.push(addUnit(this, crop, 'trailer', c, fill[j - 1]).setDepth(Z.moving));
+    const units = [addUnit(this, crop, tr.comb ? 'combine' : 'tractor', c).setDepth(Z.moving + 0.1)];
+    for (let j = 1; j < tr.len; j++) units.push(addUnit(this, this.carCrop(tr, j - 1), 'trailer', c, fill[j - 1]).setDepth(Z.moving));
     this.moving.set(tr.id, { units, mode });
     return units;
   }
@@ -271,12 +327,13 @@ export class LevelScene extends Phaser.Scene {
     for (const l of this.G.leaving) {
       seen.add(l.t.id);
       const units = this.units(l.t, 'yard');
-      const head = yardPoint(this.L, l.hx, l.hy);
-      const [dx, dy] = DIRS[l.d];
       units.forEach((u, j) => {
-        const x = head.x - dx * j * yard.cell;
-        const y = head.y - dy * j * yard.cell;
-        u.setPosition(x, y).setRotation(DIR_ROT[l.d]);
+        const p = this.G.leavingAt(l, j);
+        const { x, y } = yardPoint(this.L, p.x, p.y);
+        // На стрелках звено поворачивает плавно: направление — между точками чуть позади и чуть впереди.
+        const a = this.G.leavingAt(l, j, -0.35);
+        const b = this.G.leavingAt(l, j, 0.35);
+        u.setPosition(x, y).setRotation(l.fly ? DIR_ROT[l.t.d] : Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2);
         if (l.fly) {
           // Буксир: состав поднимается над двором и тает.
           const k = l.tt / GEO.TOW_TIME;
@@ -323,15 +380,16 @@ export class LevelScene extends Phaser.Scene {
     return u?.active ? u : undefined;
   }
 
-  private onCollect(tr: Train, x: number, y: number) {
+  private onCollect({ train: tr, x, y, car, what }: Extract<LevelEvent, { type: 'collect' }>) {
+    this.haul.set(tr.id, (this.haul.get(tr.id) ?? 0) + (what === 'weed' ? 0 : what === 'pumpkin' ? 4 : 1));
     const obj = this.field.crops[y]?.[x];
     if (!obj) return;
     this.field.crops[y][x] = null;
     this.field.box.remove(obj);
     this.add.existing(obj);
     obj.setDepth(Z.flying);
-    const trailer = 1 + Math.floor((tr.cap - tr.a - 1) / TR);
-    const color = CROP_COLOR[this.crop(tr)];
+    const trailer = 1 + car;
+    const color = what === 'weed' ? 0x6fb03a : what === 'pumpkin' ? 0xff9a30 : CROP_COLOR[this.carCrop(tr, car)];
     sfx('harvest');
     // Цель — свой прицеп (он едет — догоняем на лету); прицепа уже нет — счётчик урожая.
     const target = (): Pos => {
@@ -339,8 +397,11 @@ export class LevelScene extends Phaser.Scene {
       return u ? { x: u.x, y: u.y } : this.harvest.iconPoint();
     };
     const land = () => {
-      this.shownFill.set(tr.id, (this.shownFill.get(tr.id) ?? 0) + 1);
-      this.unitOf(tr.id, trailer)?.setFill(this.fills(tr)[trailer - 1]);
+      const load = this.fills(tr)[car];
+      load.n += what === 'pumpkin' ? TR : 1;
+      if (what === 'weed') load.weeds = (load.weeds ?? 0) + 1;
+      if (what === 'pumpkin') load.pumpkin = true;
+      this.unitOf(tr.id, trailer)?.setFill(load);
       const p = target();
       splash(this, p.x, p.y, color, Z.flying);
     };
@@ -384,12 +445,12 @@ export class LevelScene extends Phaser.Scene {
       this.ghosts.push({ id: tr.id, units: m.units, s: tr.s, t: 0 });
       this.moving.delete(tr.id);
     }
-    this.deliver(tr.cap - tr.a, at);
+    this.deliver(this.haul.get(tr.id) ?? 0, at);
   }
 
   private onShedLeave(tr: Train) {
     const zone = this.shedZones.find((z) => z.getData('id') === tr.id);
-    this.deliver(tr.cap - tr.a, zone ? { x: zone.x, y: zone.y } : { x: W / 2, y: this.L.shed.y });
+    this.deliver(this.haul.get(tr.id) ?? 0, zone ? { x: zone.x, y: zone.y } : { x: W / 2, y: this.L.shed.y });
     this.shedDirty = true;
   }
 
@@ -439,7 +500,7 @@ export class LevelScene extends Phaser.Scene {
       const units: TrainUnit[] = [];
       this.shedUnits.set(tr.id, units);
       for (let j = 0; j < tr.len; j++) {
-        const u = j === 0 ? addUnit(this, this.crop(tr), 'tractor', size) : addUnit(this, this.crop(tr), 'trailer', size, fill[j - 1]);
+        const u = j === 0 ? addUnit(this, this.crop(tr), tr.comb ? 'combine' : 'tractor', size) : addUnit(this, this.carCrop(tr, j - 1), 'trailer', size, fill[j - 1]);
         u.setPosition(x0 + (tr.len - 1 - j + 0.5) * bay, cy).setRotation(DIR_ROT[1]).setDepth(Z.parked + (j === 0 ? 0.1 : 0));
         this.shedLayer.push(u);
         units.push(u);
@@ -611,9 +672,45 @@ export class LevelScene extends Phaser.Scene {
       if (!SaveService.load().flags.tow_intro) this.time.delayedCall(6200, () => !this.over && !this.hintStep && this.setHint('tow_intro', 8000));
     }
     else if (this.level === 4) this.setHint('long', 6000);
+    else this.introMechanic();
   }
 
-  private setHint(step: '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long' | 'tow' | 'turn' | 'tow_intro', hold = 0) {
+  /** Механика встретилась впервые — подсказка и рука на первый такой предмет (один раз за игру) и событие для обучения. */
+  private introMechanic() {
+    const flags = SaveService.load().flags;
+    const m = mechanicsOf(this.lv).find((k) => !flags[`mech_${k}`]);
+    if (!m) return;
+    SaveService.update((d) => void (d.flags[`mech_${m}`] = true));
+    this.game.events.emit(MECHANIC_INTRO, { mechanic: m, level: this.level });
+    this.setHint(`mech_${m}`, 9000);
+    const at = this.mechanicAt(m);
+    if (at) this.pointer = addPointer(this, at.x + 10, at.y + 10);
+  }
+
+  /** Где на экране первый предмет механики. */
+  private mechanicAt(m: Mechanic): Pos | null {
+    const { field, yard } = this.L;
+    const bed = (x: number, y: number, s = 1) => ({ x: field.x + (x + s / 2) * field.cell, y: field.y + (y + s / 2) * field.cell });
+    const slot = (x: number, y: number) => ({ x: yard.x + (x + 0.5) * yard.cell, y: yard.y + (y + 0.5) * yard.cell });
+    const { lv, G } = this;
+    const train = (ok: (t: Train) => boolean) => {
+      const tr = [...G.yard.values()].find(ok);
+      return tr ? slot(tr.x, tr.y) : null;
+    };
+    if (m === 'weed') {
+      const y = lv.g.findIndex((r) => r.includes(WEED));
+      return bed(lv.g[y].indexOf(WEED), y);
+    }
+    if (m === 'pumpkin') return bed(...lv.big![0], 2);
+    if (m === 'hay') return bed(...lv.hay![0]);
+    if (m === 'gate') return train((t) => t.id === lv.gate!.key);
+    if (m === 'turns') return slot(lv.turns![0][0], lv.turns![0][1]);
+    if (m === 'tarp') return train((t) => !t.open);
+    if (m === 'multi') return train((t) => t.cars.some((c) => c.c !== t.c));
+    return train((t) => !!t.comb);
+  }
+
+  private setHint(step: HintStep, hold = 0) {
     this.hint?.destroy();
     this.pointer?.destroy();
     this.hint = this.pointer = null;
@@ -645,6 +742,8 @@ export class LevelScene extends Phaser.Scene {
   private syncHints() {
     const G = this.G;
     if (this.hintStep === 'tap' && G.launched > 0) this.setHint('slots', 6000);
+    // Подсказка о механике — до первого выезда.
+    if (this.hintStep.startsWith('mech_') && G.launched > 0) this.setHint('');
     if (this.level === 2 && !this.shedHinted && G.shed.length && !this.shedDirty) {
       this.shedHinted = true;
       this.setHint('shed');
@@ -696,7 +795,7 @@ export class LevelScene extends Phaser.Scene {
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
 
-  private showFail(why: 'shed' | 'moves') {
+  private showFail(why: Why) {
     if (this.over) return;
     this.over = true;
     this.endPicking();
@@ -704,6 +803,16 @@ export class LevelScene extends Phaser.Scene {
     track('level_fail', { level: this.level, reason: why });
     sfx('error');
     const coins = SaveService.load().coins;
+    if (why === 'stuck') {
+      // Поездов не осталось, а грядки есть: продолжить нечем — только заново.
+      const box = addWindow(this, { w: 880, h: 700, title: t('fail_stuck'), closable: false }).content;
+      box.add(addIcon(this, 0, -150, 'harvest', 170));
+      const text = this.add.text(0, 20, t('fail_stuck_note'), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(740);
+      box.add(text);
+      box.add(addButton(this, -200, 210, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+      box.add(addButton(this, 200, 210, t('retry'), () => this.scene.restart({ level: this.level }), { kind: 'green', w: 340 }));
+      return;
+    }
     const win = addWindow(this, { w: 880, h: 980, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false });
     const c = win.content;
     c.add(addIcon(this, 0, -300, why === 'moves' ? 'moves' : 'shed_plus', 150));
@@ -744,10 +853,15 @@ export class LevelScene extends Phaser.Scene {
     return CROPS[this.lv.cols[tr.c]];
   }
 
-  /** Заполнение прицепов поезда по долетевшим грядкам. */
-  private fills(tr: Train): number[] {
-    const n = this.shownFill.get(tr.id) ?? 0;
-    return Array.from({ length: tr.len - 1 }, (_, j) => Math.max(0, Math.min(TR, n - j * TR)));
+  private carCrop(tr: Train, car: number): Crop {
+    return CROPS[this.lv.cols[tr.cars[car].c]];
+  }
+
+  /** Груз прицепов поезда — то, что уже долетело. */
+  private fills(tr: Train): Load[] {
+    let f = this.shownFill.get(tr.id);
+    if (!f) this.shownFill.set(tr.id, (f = tr.cars.map(() => ({ n: 0 }))));
+    return f;
   }
 
   /** Фон: картинка ui/bg_level на весь экран, иначе солнечная поляна кодом. */

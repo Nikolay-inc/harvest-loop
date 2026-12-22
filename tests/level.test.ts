@@ -105,10 +105,10 @@ describe('сбор', () => {
     G.launchTrain(G.headOf(1)!);
     const log = run(G, 8).filter((e) => e.type === 'collect');
     // Левая сторона снизу вверх: ряд 1 → (0,1), ряд 0 → (0,0); верх: столбец 0 пуст, столбец 1 → (1,0). Синяя (1,1) — не его.
-    expect(log.map((e) => (e.type === 'collect' ? [e.x, e.y, e.slot] : null))).toEqual([
+    expect(log.map((e) => (e.type === 'collect' ? [e.x, e.y, e.car] : null))).toEqual([
       [0, 1, 0],
-      [0, 0, 1],
-      [1, 0, 2],
+      [0, 0, 0],
+      [1, 0, 0],
     ]);
     expect(G.g[1][1]).toBe(1);
   });
@@ -124,7 +124,7 @@ describe('сбор', () => {
 
   it('поезд уезжает, когда его цвета на поле не осталось; такие же под навесом — тоже', () => {
     const G = new LevelGame(level({ g: [[0, null], [null, 1]], trains: [train(1, 0, 2, 0, 2, 2), train(2, 0, 1, 2, 1, 0)], yc: 3, rows: 4 }));
-    G.shed.push({ ...train(9, 0, 1, 0, 0, 0), a: 3, s: 0, ln: 0 });
+    G.shed.push({ ...train(9, 0, 1, 0, 0, 0), a: 3, s: 0, ln: 0, cars: [{ c: 0, n: 0 }], open: true });
     G.launchTrain(G.headOf(1)!);
     const log = run(G, 6);
     expect(log.find((e) => e.type === 'leave')).toBeTruthy();

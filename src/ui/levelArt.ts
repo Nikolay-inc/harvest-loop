@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { ART, artKey, hasArt, type Crop } from './art';
 import { OUTLINE } from './icons';
 import { rng } from './kit';
-import type { Dir, TrainView } from '../level/trains';
+import type { Dir, Load, TrainView } from '../level/trains';
 import type { LevelLayout } from './levelLayout';
 import { C } from './theme';
 
@@ -142,10 +142,44 @@ export function drawBed(g: Phaser.GameObjects.Graphics, x: number, y: number, s:
 export interface FieldView {
   box: Phaser.GameObjects.Container;
   /** Культура в клетке [ряд][столбец] — отдельный объект (центр клетки), чтобы сцена могла его забрать. */
-  crops: (Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | null)[][];
+  crops: (FieldObject | null)[][];
+  /** Стога поверх грядок [ряд][столбец]. */
+  hay: (FieldObject | null)[][];
 }
 
-export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null)[][]): FieldView {
+export type FieldObject = Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+/** Что лежит в клетке поля: культура, сорняк; тыква — в левой верхней из своих четырёх клеток, остальные — null. */
+export type FieldItem = Crop | 'weed' | 'pumpkin';
+
+/** Сорняк, тыква или стог: картинка листа crops, иначе кодом. s — сторона квадрата. */
+export function addExtra(scene: Phaser.Scene, kind: 'weed' | 'pumpkin' | 'haystack', x: number, y: number, s: number): FieldObject {
+  if (hasArt(scene, ART.crop(kind))) return fitImage(scene, x, y, ART.crop(kind), s);
+  const g = scene.add.graphics({ x, y });
+  if (kind === 'weed') {
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + (i - 3) * 0.42;
+      const [tx, ty] = [Math.cos(a) * s * 0.44, s * 0.3 + Math.sin(a) * s * 0.7];
+      g.lineStyle(s * 0.16, OUTLINE, 1).lineBetween(0, s * 0.3, tx, ty);
+      g.lineStyle(s * 0.09, i % 2 ? 0x4f9a2f : 0x78c043, 1).lineBetween(0, s * 0.3, tx, ty);
+    }
+  } else if (kind === 'pumpkin') {
+    g.fillStyle(OUTLINE, 1).fillEllipse(0, s * 0.04, s * 0.96, s * 0.82);
+    for (const [dx, w, c] of [[-0.24, 0.42, 0xe8761a], [0.24, 0.42, 0xe8761a], [0, 0.46, 0xff9a30]] as const) g.fillStyle(c, 1).fillEllipse(dx * s, s * 0.04, w * s, s * 0.74);
+    g.fillStyle(0x5a8f3a, 1).fillRoundedRect(-s * 0.05, -s * 0.46, s * 0.1, s * 0.18, s * 0.03);
+  } else {
+    g.fillStyle(OUTLINE, 1).fillCircle(0, 0, s * 0.47);
+    g.fillStyle(0xe8b93a, 1).fillCircle(0, 0, s * 0.43);
+    const rand = rng(9);
+    for (let i = 0; i < 26; i++) {
+      const [a, r] = [rand() * 6.28, rand() * s * 0.34];
+      const [hx, hy] = [Math.cos(a) * r, Math.sin(a) * r];
+      g.lineStyle(s * 0.03, rand() < 0.5 ? 0xc8922a : 0xffe08a, 1).lineBetween(hx, hy, hx + (rand() - 0.5) * s * 0.2, hy + s * 0.1);
+    }
+  }
+  return g;
+}
+
+export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (FieldItem | null)[][], hayAt: [number, number][] = []): FieldView {
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
   const { frame: f, field } = l;
@@ -176,8 +210,10 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
         crops[r].push(null);
         continue;
       }
-      let obj: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
-      if (cropArt) obj = fitImage(scene, x + field.cell / 2, y + field.cell / 2, ART.crop(crop), field.cell * 0.82);
+      let obj: FieldObject;
+      if (crop === 'weed') obj = addExtra(scene, 'weed', x + field.cell / 2, y + field.cell / 2, field.cell * 0.86);
+      else if (crop === 'pumpkin') obj = addExtra(scene, 'pumpkin', x + field.cell, y + field.cell, field.cell * 1.8);
+      else if (cropArt) obj = fitImage(scene, x + field.cell / 2, y + field.cell / 2, ART.crop(crop), field.cell * 0.82);
       else {
         obj = scene.add.graphics({ x: x + field.cell / 2, y: y + field.cell / 2 });
         drawCrop(obj, crop, 0, 0, field.cell * 0.84);
@@ -187,6 +223,12 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
     }
   }
   c.add(cropLayer);
+  const hay: FieldView['hay'] = crops.map((row) => row.map(() => null));
+  for (const [k, r] of hayAt) {
+    const stack = addExtra(scene, 'haystack', field.x + (k + 0.5) * field.cell, field.y + (r + 0.5) * field.cell, field.cell * 0.94);
+    hay[r][k] = stack;
+    c.add(stack);
+  }
   // Столбики по углам с болтом.
   const post = scene.add.graphics();
   for (const [px, py] of [
@@ -202,7 +244,7 @@ export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (Crop | null
     post.fillStyle(0x8a929b, 1).fillCircle(px, py - t * 0.1, t * 0.28);
   }
   c.add(post);
-  return { box: c, crops };
+  return { box: c, crops, hay };
 }
 
 const CROP_ART = (scene: Phaser.Scene) => hasArt(scene, ART.crop('carrot'));
@@ -429,14 +471,21 @@ const PILE_TOP = 0.17;
 const PILE_W = 0.58;
 
 export interface TrainUnit extends Phaser.GameObjects.Container {
-  /** Сколько отсеков прицепа заполнено (0–3); у трактора ничего не делает. */
-  setFill(n: number): void;
+  /** Груз прицепа: урожай, сорняки, тыква; у трактора ничего не делает. */
+  setFill(load: Load): void;
 }
 
+const EMPTY: Load = { n: 0 };
+
 /** Одно звено поезда носом вверх, центр — (0, 0): трактор или прицеп (с кучкой урожая по заполненности). c — клетка. */
-export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'trailer', c: number, fill = 0): TrainUnit {
+export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'combine' | 'trailer', c: number, fill: Load = EMPTY): TrainUnit {
   const box = scene.add.container(0, 0) as TrainUnit;
   const art = hasArt(scene, ART.tractor(crop)) && hasArt(scene, ART.trailer(crop));
+  if (kind === 'combine') {
+    addCombine(scene, box, crop, c);
+    box.setFill = () => undefined;
+    return box;
+  }
   if (kind === 'tractor') {
     if (art) box.add(fitImage(scene, 0, 0, ART.tractor(crop), c * 0.95));
     else {
@@ -447,28 +496,38 @@ export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'trai
     box.setFill = () => undefined;
     return box;
   }
+  // Сверху кузова — груз: кучка урожая от сцепки, сорняки — в следующих отсеках, тыква — на весь прицеп.
+  const cargo = scene.add.container(0, 0);
+  const height = c * 0.95;
+  let pile: ((n: number) => void) | null = null;
   if (art) {
-    const tr = fitImage(scene, 0, 0, ART.trailer(crop), c * 0.95);
-    box.add(tr);
-    let pile: Phaser.GameObjects.Image | null = null;
-    let shown = 0;
-    box.setFill = (n: number) => {
-      n = Math.max(0, Math.min(3, n));
-      if (n === shown) return;
-      shown = n;
-      pile?.destroy();
-      pile = n > 0 ? addPile(scene, crop, n, 0, -tr.displayHeight / 2, tr.displayWidth, tr.displayHeight) : null;
-      if (pile) box.add(pile);
-    };
+    const tr = fitImage(scene, 0, 0, ART.trailer(crop), height);
+    box.add([tr, cargo]);
+    pile = (n) => void cargo.add(addPile(scene, crop, n, 0, -tr.displayHeight / 2, tr.displayWidth, tr.displayHeight));
   } else {
     const g = scene.add.graphics();
-    box.add(g);
-    box.setFill = (n: number) => {
+    box.add([g, cargo]);
+    pile = (n) => {
       g.clear();
-      drawTrailer(g, crop, c, Math.max(0, Math.min(3, n)));
+      drawTrailer(g, crop, c, n);
     };
-    box.setFill(0);
+    pile(0);
   }
+  let shown = '';
+  box.setFill = (load: Load) => {
+    const weeds = Math.min(load.weeds ?? 0, load.n);
+    const key = `${load.n}|${weeds}|${load.pumpkin ? 1 : 0}`;
+    if (key === shown) return;
+    shown = key;
+    cargo.removeAll(true);
+    if (load.pumpkin) {
+      cargo.add(addExtra(scene, 'pumpkin', 0, height * 0.06, c * 0.56));
+      return;
+    }
+    const n = Math.max(0, Math.min(3, load.n - weeds));
+    if (n > 0 || !art) pile!(n);
+    for (let i = 0; i < weeds; i++) cargo.add(addExtra(scene, 'weed', 0, height * (-0.2 + (n + i) * 0.22), c * 0.34));
+  };
   box.setFill(fill);
   return box;
 }
@@ -482,7 +541,110 @@ export const DIR_ROT = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
  */
 export function addTrain(scene: Phaser.Scene, x0: number, y0: number, c: number, t: TrainView): Phaser.GameObjects.Container {
   const box = scene.add.container(x0 + (t.x + 0.5) * c, y0 + (t.y + 0.5) * c).setRotation(ROT[t.dir]);
-  for (let k = t.trailers; k >= 1; k--) box.add(addUnit(scene, t.crop, 'trailer', c, t.fill?.[k - 1] ?? 0).setY(k * c));
-  box.add(addUnit(scene, t.crop, 'tractor', c));
+  if (t.tarp) {
+    box.add(addTarp(scene, c, t.trailers + 1));
+    if (t.key) box.add(addKey(scene, c).setRotation(-ROT[t.dir]));
+    return box;
+  }
+  for (let k = t.trailers; k >= 1; k--) box.add(addUnit(scene, t.cars?.[k - 1] ?? t.crop, 'trailer', c, t.fill?.[k - 1]).setY(k * c));
+  box.add(addUnit(scene, t.crop, t.comb ? 'combine' : 'tractor', c));
+  if (t.key) box.add(addKey(scene, c).setRotation(-ROT[t.dir]));
   return box;
+}
+
+/** Комбайн носом вверх: широкая жатка впереди, на крыше — значок культуры (цвет картинки один на всех). */
+function addCombine(scene: Phaser.Scene, box: Phaser.GameObjects.Container, crop: Crop, c: number) {
+  if (hasArt(scene, ART.yard('combine'))) box.add(fitImage(scene, 0, 0, ART.yard('combine'), c * 1.02).setRotation(Math.PI));
+  else {
+    const g = scene.add.graphics();
+    drawTractor(g, crop, c * 0.9);
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(-c * 0.49, -c * 0.52, c * 0.98, c * 0.2, c * 0.05);
+    g.fillStyle(0xd8b13a, 1).fillRoundedRect(-c * 0.46, -c * 0.49, c * 0.92, c * 0.14, c * 0.04);
+    g.lineStyle(c * 0.03, OUTLINE, 1);
+    for (let i = 1; i < 7; i++) g.lineBetween(-c * 0.46 + (c * 0.92 * i) / 7, -c * 0.49, -c * 0.46 + (c * 0.92 * i) / 7, -c * 0.35);
+    box.add(g);
+  }
+  const disc = scene.add.graphics();
+  disc.fillStyle(OUTLINE, 1).fillCircle(0, c * 0.16, c * 0.23).fillStyle(CROP_COLOR[crop], 1).fillCircle(0, c * 0.16, c * 0.2).fillStyle(0xfff6e4, 1).fillCircle(0, c * 0.16, c * 0.16);
+  box.add(disc);
+  if (CROP_ART(scene)) box.add(fitImage(scene, 0, c * 0.16, ART.crop(crop), c * 0.27));
+  else {
+    const g = scene.add.graphics();
+    drawCrop(g, crop, 0, c * 0.16, c * 0.26);
+    box.add(g);
+  }
+}
+
+/** Брезент на весь поезд (len клеток от головы вниз) со стрелкой направления: что под ним — не видно. */
+function addTarp(scene: Phaser.Scene, c: number, len: number): Phaser.GameObjects.Container {
+  const box = scene.add.container(0, 0);
+  const cy = ((len - 1) * c) / 2;
+  if (hasArt(scene, ART.yard('tarp'))) {
+    // Картинка лежит поперёк состава и растянута на все его клетки.
+    box.add(scene.add.image(0, cy, artKey(ART.yard('tarp'))).setRotation(Math.PI / 2).setDisplaySize(len * c * 0.98, c * 0.94));
+  } else {
+    const g = scene.add.graphics();
+    const [w, h] = [c * 0.86, len * c - c * 0.1];
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2, cy - h / 2, w, h, c * 0.16);
+    g.fillStyle(0x6fa83a, 1).fillRoundedRect(-w / 2 + 4, cy - h / 2 + 4, w - 8, h - 8, c * 0.13);
+    g.fillStyle(0x8cc653, 1).fillRoundedRect(-w * 0.3, cy - h * 0.42, w * 0.6, h * 0.84, c * 0.1);
+    box.add(g);
+  }
+  const disc = scene.add.graphics();
+  disc.fillStyle(0x2f5a1c, 0.75).fillCircle(0, 0, c * 0.34);
+  box.add([disc, addArrow(scene, 0, 0, c * 0.5)]);
+  return box;
+}
+
+/** Белая стрелка вверх. */
+function addArrow(scene: Phaser.Scene, x: number, y: number, s: number): FieldObject {
+  if (hasArt(scene, ART.yard('entry_arrow'))) return fitImage(scene, x, y, ART.yard('entry_arrow'), s);
+  const g = scene.add.graphics({ x, y });
+  g.fillStyle(0xffffff, 1).fillRect(-s * 0.1, -s * 0.05, s * 0.2, s * 0.55).fillTriangle(-s * 0.28, 0, s * 0.28, 0, 0, -s * 0.5);
+  return g;
+}
+
+/** Ключ от шлагбаума в кружке — на голове поезда. */
+function addKey(scene: Phaser.Scene, c: number): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  g.fillStyle(OUTLINE, 1).fillCircle(0, 0, c * 0.31).fillStyle(0xfff6e4, 1).fillCircle(0, 0, c * 0.27);
+  const box = scene.add.container(0, 0, [g]);
+  if (hasArt(scene, ART.yard('key'))) box.add(fitImage(scene, 0, 0, ART.yard('key'), c * 0.46).setRotation(-0.6));
+  else {
+    g.lineStyle(c * 0.06, 0xe0a010, 1).strokeCircle(-c * 0.09, 0, c * 0.08).lineBetween(0, 0, c * 0.19, 0).lineBetween(c * 0.17, 0, c * 0.17, c * 0.08);
+  }
+  return box;
+}
+
+/** Шлагбаум: закрытые клетки двора в полоску и перекладина через них. Возвращает контейнер — открыть и убрать его. */
+export function addGate(scene: Phaser.Scene, l: LevelLayout, cells: [number, number][]): Phaser.GameObjects.Container {
+  const { x, y, cell: c } = l.yard;
+  const across = cells.every(([, r]) => r === cells[0][1]);
+  const len = cells.length * c;
+  const box = scene.add.container(x + (Math.min(...cells.map((q) => q[0])) + (across ? cells.length : 1) / 2) * c, y + (Math.min(...cells.map((q) => q[1])) + (across ? 1 : cells.length) / 2) * c);
+  const g = scene.add.graphics();
+  g.fillStyle(0xe8423f, 0.2).fillRoundedRect(-len / 2 + 4, -c / 2 + 4, len - 8, c - 8, c * 0.12);
+  g.lineStyle(4, 0xe8423f, 0.75).strokeRoundedRect(-len / 2 + 4, -c / 2 + 4, len - 8, c - 8, c * 0.12);
+  box.add(g);
+  if (hasArt(scene, ART.yard('barrier'))) {
+    const img = scene.add.image(0, 0, artKey(ART.yard('barrier')));
+    box.add(img.setScale((len * 0.96) / img.width));
+  } else {
+    const [w, h] = [len * 0.92, c * 0.24];
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, h / 2);
+    g.fillStyle(0xfff6e4, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    for (let i = 0; i < 5; i++) g.fillStyle(0xe8423f, 1).fillRect(-w / 2 + w * (0.1 + i * 0.18), -h / 2, w * 0.09, h);
+    g.fillStyle(0xe0a010, 1).fillCircle(-w / 2 + h * 0.4, 0, h * 0.75);
+  }
+  return box.setRotation(across ? 0 : Math.PI / 2);
+}
+
+/** Стрелка-поворот на клетке двора: жёлтая плитка со стрелкой по направлению d (0–3). */
+export function addTurnArrow(scene: Phaser.Scene, l: LevelLayout, cx: number, cy: number, d: 0 | 1 | 2 | 3): Phaser.GameObjects.Container {
+  const { x, y, cell: c } = l.yard;
+  const g = scene.add.graphics();
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(-c * 0.41, -c * 0.41, c * 0.82, c * 0.82, c * 0.16);
+  g.fillStyle(0xd98a12, 1).fillRoundedRect(-c * 0.37, -c * 0.37, c * 0.74, c * 0.74, c * 0.13);
+  g.fillStyle(0xf5b52e, 1).fillRoundedRect(-c * 0.33, -c * 0.33, c * 0.66, c * 0.66, c * 0.11);
+  return scene.add.container(x + (cx + 0.5) * c, y + (cy + 0.5) * c, [g, addArrow(scene, 0, 0, c * 0.56)]).setRotation(DIR_ROT[d]);
 }
