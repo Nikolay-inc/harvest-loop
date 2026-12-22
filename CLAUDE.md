@@ -74,7 +74,7 @@
 - Картинки делает пользователь в ChatGPT по [docs/ART.md](docs/ART.md) («Картинки для ChatGPT»): 23 листа — 2 ключевых кадра (выбранные — в `docs/art-ref/`) и 21 лист спрайтов и фонов. Таблица листов — `art-src/manifest.json` (файл, `kind`: `reference`/`single`/`sprites`, `grid`, `folder`, `names` по порядку на листе, `size` — наибольшая сторона в игре). `tests/art.test.ts` сверяет манифест с таблицей `docs/ART.md`: меняешь одно — меняй и другое.
 - `npm run art` (`scripts/art.ts`, нарезка — чистые функции `scripts/art/slice.ts`, тест `tests/artSlice.test.ts`): листы из `art-src/` → `public/art/<папка>/<имя>.webp`. Фон: настоящая прозрачность — как есть; залит цветом или нарисована «шахматка» — убирается по цвету краёв с предупреждением. Объекты — связные области (части ближе 1,2 % листа склеиваются, соринки отбрасываются), порядок — по рядам сверху вниз и слева направо, масштаб один на лист. Слиплись соседи (объектов меньше, чем в таблице) — щель уменьшается до 1 px, а отколотые куски (дым, искры, цепь) присоединяются к ближайшему объекту, начиная с самых мелких. Число всё равно не совпало — лист не режется, разметка с номерами — `art-src/_debug/<лист>.png` (не в git). Текстуры `tex_*` с заметным швом на стыке (`seamScore` > 1,6) укладываются зеркально 2×2 (`mirrorTile`). Только некоторые листы: `npm run art -- crops tractors`; разметка для всех — `--debug`; другие папки — `--src`/`--out`. Режет через `sharp` (devDependency).
 - Листы на белом фоне (`farm_village`, `farm_animals`, `animals`, `goods`, `bridge`): белый убирается сам, кайма у края и мягкая тень (`shadow` в манифесте) пересчитываются в прозрачность, белые просветы внутри объекта — `holes` (не включать там, где есть белые блики). Соседи, которые касаются краями, делятся по узкому месту (`splitWidest`).
-- Животные на ферме — `herd` в `src/ui/farmWorld.ts` (`HERD` — размеры): куры у курятника, коровы у молочной фермы; еда — поза `_eat` и покачивание. Овца, свинья, постройки листа `farm_animals` и товары `goods/` нарезаны, но механики для них в плане нет — ждут `docs/TASK-2.md`.
+- Животные на ферме — `HERDS` в `src/ui/farmWorld.ts` (загон → животное): гуляют у своей постройки, едят (поза `_eat` и покачивание) только пока постройка занята.
 - Игра: плагин `scripts/artPlugin.ts` даёт `virtual:art-manifest` — список файлов `public/art/` (при `npm run dev` новые файлы подхватываются с перезагрузкой). `src/ui/art.ts` — по образцу Tinker Stack: ключ текстуры `art:<папка>/<имя>`, `hasArt(scene, name)`, `queueArt`/`checkLoaded`; `PreloadScene` грузит весь набор с полосой. Режим `?art=code` — вся графика кодом; картинка не загрузилась — дальше вся игра кодом и событие `art_fallback`. Имена листов — `src/ui/artSheets.ts` (`ART_SHEETS`, `EXPECTED_ART`), имена для кода — `ART`, `CROPS`, `UI_PARTS`, `ICONS` в `art.ts`. Картинки, которых на листах нет, — `UI_TODO`, `ICONS_TODO` и строка в [docs/ART-TODO.md](docs/ART-TODO.md) (имя, лист, размер, описание для ChatGPT; тест `tests/art.test.ts` сверяет): пока они рисуются кодом. Правило: всё новое — на UI-ките и `art.ts`; нет картинки — графика кодом и строка в ART-TODO.
 - `?art=preview` — экран `ArtPreviewScene`: все листы по порядку на шахматке с настоящим размером, недостающее — красной рамкой, лишние файлы `public/art/` — отдельно. Подписи — имена файлов (инструмент, без i18n).
 
@@ -133,6 +133,15 @@
 - `npm run e2e-farm` — ферма мышью, скриншоты `e2e-out/farm-*.png`; `-- --items` (`--code`) — лист всех предметов. Кадры идут по команде (`go`, `shot`).
 - Сохранение v2: у построек `crop` и `flip`, стартовые предметы с id `s*`, купленные — `b*`.
 
+## Цепочки производства (задание 2)
+
+- Числа — `src/data/goods.ts` (`PRICE` — товары и цены лавки, `PENS`, `RECIPES`, `BARN`, `ORDERS`, `LEVEL_GOODS`). Правила — чистые функции `src/farm/chain.ts` (амбар, корм, рецепты, сбор, продажа) и `src/farm/orders.ts` (доска). Тест — `tests/chain.test.ts`. Менял числа → `npm run sim-economy`.
+- Работа постройки — `Building.jobs` (`g`, `n`, `end`): срок считается один раз, при запуске. `t0` — только у грядок и мастерских бустеров. Сохранение v7: `barn`, `orders`, `jobs`.
+- Класть в амбар только через `put` (вернёт, сколько поместилось), брать — `take`. Сбор на полный амбар не идёт: `barnBlocks`.
+- Значки товаров — `src/ui/goodArt.ts` (`addGood`, `addFlow` «вход → выход»), культуры — из `crops`. Новый товар: `PRICE`, `PENS` или `RECIPES`, рисунок в `DRAW`, `good_<товар>` в i18n.
+- Окна — `openBarn` (амбар и лавка), `openCraft`, `openOrders` в `farmWindows.ts`; перерисовка на месте — `live()`. Кнопки для обучения и бота: `sell_<товар>`, `sell1_<товар>`, `craft_<товар>`, `order_send`, `order_wait`.
+- Проверка — `npm run e2e-farm -- chain`.
+
 ## Прокачка (этап 6)
 
 - Правила — чистые функции над `SaveData`: `src/data/chests.ts` (сундук, награды фермера, `Reward`, `grant`), `src/data/tractors.ts` (12 моделей, `TractorWay`), `src/data/quests.ts` (пул `QUESTS`, `rollQuests`, `questEvent`). Тест — `tests/progress.test.ts`. Окна — `src/ui/progressWindows.ts`.
@@ -160,7 +169,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `developed`, `progress`, `store`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)
