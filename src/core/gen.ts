@@ -1,14 +1,15 @@
 // Генератор уровней «от решения» (перенос из прототипа: lvCfg, picCell, genLayout, genLevel). Этап 3 соберёт им
 // готовые JSON для 90 уровней и добавит `verify`; пока игра генерирует уровень при запуске (детерминированно по номеру).
 //
-// 1. Поле складывается узором (кольца, половины, четверти), чтобы снаружи было открыто 1–2 цвета.
+// 1. Поле складывается узором (кольца, половины, четверти), чтобы снаружи было открыто 1–2 цвета; урожай каждого цвета —
+//    ровно на целые прицепы.
 // 2. Поле снимается с краёв, каждый снятый кусок — поезд с нужным числом прицепов: так получается порядок поездов.
 // 3. Часть поездов переставляется раньше, чем нужны (их придётся держать под навесом).
 // 4. Поезда ставятся на двор обратной вставкой: каждый следующий — на пути уже стоящих, свой путь — свободен.
 // 5. Боты: «по плану» и «терпеливые» дают лучшее решение → ходы = лучшее + запас; случайный и жадный — сложность.
 
 import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from './bots';
-import { DIRS, exposedCells, LevelGame, PUMPKIN, PUMPKIN_CROP, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
+import { DIRS, exposedCells, LevelGame, PUMPKIN, PUMPKIN_CROP, PUMPKIN_PARTS, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
 
 export type Pattern = 'sides' | 'rings1' | 'rings2' | 'halves' | 'quads';
 
@@ -193,6 +194,9 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
   }
   const big = addPumpkins(g, C.pumpkins, r);
   addWeeds(g, C.weeds, r);
+  if (!C.pic) fitToTrailers(g, C.k, r);
+  // Картинку не перекрашиваем: на обычном уровне берём только расстановку сорняков, после которой урожай кратен прицепу.
+  else if (L <= 90 && cols.some((_, c) => g.flat().filter((q) => q === c).length % TR)) return null;
   const hay = pickHay(g, C.hay, r);
   const need = peel(g, big, hay, cols.indexOf(PUMPKIN_CROP), C, r);
   if (!need) return null;
@@ -338,75 +342,113 @@ function pickGate(yc: number, rows: number, r: () => number): [number, number][]
 }
 
 /**
- * Снять поле с краёв: каждый снятый кусок — поезд. Поезд по пути берёт открытые сорняки (место в прицепе) и снимает
- * открытые стога (грядка под стогом — уже следующему). Тыкве нужен пустой оранжевый прицеп. null — не разобралось.
+ * Урожай каждого цвета — ровно на целые прицепы (кратно TR): тогда мест в поездах столько же, сколько грядок, и тупика
+ * «поезда кончились» не бывает. Лишние клетки поля становятся пустыми (сначала углы — поле выходит скруглённым),
+ * остаток выравнивается перекраской клеток, по возможности рядом с тем же цветом.
+ */
+function fitToTrailers(g: Grid, k: number, r: () => number) {
+  const N = g.length;
+  const cells = () => g.flatMap((row, y) => row.flatMap((c, x) => (c !== null && c >= 0 ? [{ x, y, c }] : [])));
+  const corners = ([[0, 0], [N - 1, N - 1], [N - 1, 0], [0, N - 1]] as const).filter(([x, y]) => g[y][x] !== null && g[y][x]! >= 0);
+  const extra = cells().length % TR;
+  const cut = extra === 1 && corners.length === 4 ? 4 : extra;
+  for (let i = 0; i < cut; i++) {
+    const free = cells();
+    const [x, y] = corners[i] ?? [free[0].x, free[0].y];
+    g[y][x] = null;
+  }
+  for (let guard = 0; guard < 2 * k; guard++) {
+    const rest = Array.from({ length: k }, (_, c) => cells().filter((q) => q.c === c).length % TR);
+    const from = rest.indexOf(1) >= 0 ? rest.indexOf(1) : rest.indexOf(2);
+    if (from < 0) return;
+    const to = rest.findIndex((n, c) => c !== from && n === 2) >= 0 ? rest.findIndex((n, c) => c !== from && n === 2) : rest.findIndex((n, c) => c !== from && n > 0);
+    const near = (x: number, y: number) => DIRS.filter(([dx, dy]) => g[y + dy]?.[x + dx] === to).length;
+    const pick = shuffle(cells().filter((q) => q.c === from), r).sort((p, q) => near(q.x, q.y) - near(p.x, p.y))[0];
+    g[pick.y][pick.x] = to;
+  }
+}
+
+interface PeelCar {
+  c: number;
+  n: number;
+}
+
+/**
+ * Снять поле с краёв: каждый снятый кусок — поезд. По пути поезд выбрасывает открытые сорняки и снимает открытые стога
+ * (что под ними — уже следующему). Недогруженный поезд ждёт под навесом: пока у его цвета есть места, новый поезд
+ * этого цвета не заводится — поэтому мест выходит ровно столько, сколько урожая. null — не разобралось.
  */
 function peel(g: Grid, big: [number, number][], hayList: [number, number][], pc: number, C: LevelCfg, r: () => number): Need[] | null {
   const N = g.length;
   const gg = g.map((row) => row.slice());
   const hay = new Set(hayList.map(([x, y]) => y * N + x));
-  const need: Need[] = [];
+  const parts = big.map(() => PUMPKIN_PARTS);
+  const trains: PeelCar[][] = [];
   let left = gg.flat().filter((c) => c !== null && c !== WEED).length;
-  const visible = () => exposedCells(gg, N).filter(([x, y]) => !hay.has(y * N + x));
-  for (let guard = 0; left > 0; guard++) {
-    if (guard > 80) return null;
-    const under = exposedCells(gg, N).filter(([x, y]) => hay.has(y * N + x));
-    const cnt: Record<number, number> = {};
-    for (const [x, y] of visible()) {
-      const c = gg[y][x]!;
-      if (c === WEED) continue;
-      const k = c === PUMPKIN ? pc : c;
-      cnt[k] = (cnt[k] ?? 0) + 1;
+  /** Открытый урожай: под стогом и за сорняком — ещё нет. */
+  const visible = () => exposedCells(gg, N).filter(([x, y]) => !hay.has(y * N + x) && gg[y][x] !== WEED);
+  const colorAt = (x: number, y: number) => (gg[y][x] === PUMPKIN ? pc : gg[y][x]!);
+  /** Круг поезда: собрать всё открытое, что влезает; true — хоть что-то взял. */
+  const load = (cars: PeelCar[]) => {
+    let any = false;
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const [x, y] of visible()) {
+        if (gg[y][x] === null) continue;
+        const c = colorAt(x, y);
+        for (let car = cars.find((q) => q.c === c && q.n < TR); car; car = undefined) {
+          moved = any = true;
+          if (gg[y][x] !== PUMPKIN) {
+            car.n++;
+            gg[y][x] = null;
+            left--;
+            continue;
+          }
+          const at = big.findIndex(([a, b]) => x >= a && x < a + 2 && y >= b && y < b + 2);
+          const n = Math.min(TR - car.n, parts[at]);
+          car.n += n;
+          parts[at] -= n;
+          if (parts[at]) continue;
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) gg[big[at][1] + j][big[at][0] + i] = null;
+          left -= 4;
+        }
+      }
     }
+    return any;
+  };
+  const clear = (under: [number, number][]) => {
+    for (const [x, y] of under) if (!hay.delete(y * N + x) && gg[y][x] === WEED) gg[y][x] = null;
+  };
+  const under = () => exposedCells(gg, N).filter(([x, y]) => hay.has(y * N + x) || gg[y][x] === WEED);
+  for (let guard = 0; left > 0; guard++) {
+    if (guard > 120) return null;
+    const now = under();
+    // Сначала — недогруженные из-под навеса.
+    let back = false;
+    for (const cars of trains) if (cars.some((q) => q.n < TR) && load(cars)) back = true;
+    if (back) {
+      clear(now);
+      continue;
+    }
+    const cnt: Record<number, number> = {};
+    for (const [x, y] of visible()) cnt[colorAt(x, y)] = (cnt[colorAt(x, y)] ?? 0) + (gg[y][x] === PUMPKIN ? 0.75 : 1);
     const cs = Object.keys(cnt).map(Number);
     if (!cs.length) {
-      // Снаружи только стога и сорняки — их снимет предыдущий поезд на том же круге.
-      if (!under.length && !visible().length) return null;
-      for (const [x, y] of under) hay.delete(y * N + x);
-      for (const [x, y] of visible()) if (gg[y][x] === WEED) gg[y][x] = null;
-      const last = need[need.length - 1];
-      if (last && last.tr < C.maxT) {
-        last.tr++;
-        last.cs?.push(last.c);
-      }
+      // Снаружи только стога и сорняки: их снимет предыдущий поезд на том же круге.
+      if (!now.length) return null;
+      clear(now);
       continue;
     }
     cs.sort((a, b) => cnt[b] - cnt[a] || r() - 0.5);
     const c = r() < 0.75 ? cs[0] : cs[ri(r, 0, cs.length - 1)];
     const t = ri(r, C.minT, C.maxT);
-    const cars = Array.from({ length: t }, (_, i) => ({ c: i && C.multi && cs.length > 1 && r() < C.multi ? cs[ri(r, 0, cs.length - 1)] : c, n: 0 }));
-    for (let moved = true; moved; ) {
-      moved = false;
-      for (const [x, y] of visible()) {
-        const v = gg[y][x];
-        if (v === null) continue;
-        if (v === WEED) {
-          const car = cars.find((q) => q.n < TR);
-          if (!car) continue;
-          car.n++;
-          gg[y][x] = null;
-        } else if (v === PUMPKIN) {
-          const car = cars.find((q) => q.n === 0 && q.c === pc);
-          if (!car) continue;
-          car.n = TR;
-          const [bx, by] = big.find(([a, b]) => x >= a && x < a + 2 && y >= b && y < b + 2)!;
-          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) gg[by + j][bx + i] = null;
-          left -= 4;
-        } else {
-          const car = cars.find((q) => q.c === v && q.n < TR);
-          if (!car) continue;
-          car.n++;
-          gg[y][x] = null;
-          left--;
-        }
-        moved = true;
-      }
-    }
-    for (const [x, y] of under) hay.delete(y * N + x);
-    const usedCars = cars.filter((q) => q.n > 0);
-    if (!usedCars.length) continue;
-    need.push({ id: 0, c: usedCars[0].c, tr: usedCars.length, cs: usedCars.map((q) => q.c) });
+    const cars: PeelCar[] = Array.from({ length: t }, (_, i) => ({ c: i && C.multi && cs.length > 1 && r() < C.multi ? cs[ri(r, 0, cs.length - 1)] : c, n: 0 }));
+    load(cars);
+    clear(now);
+    const used = cars.filter((q) => q.n > 0);
+    if (used.length) trains.push(used);
   }
+  const need: Need[] = trains.map((cars) => ({ id: 0, c: cars[0].c, tr: cars.length, cs: cars.map((q) => q.c) }));
   // Комбайны — вместо обычных тракторов у самых длинных поездов.
   shuffle(need.slice(), r)
     .sort((a, b) => b.tr - a.tr)
@@ -434,6 +476,7 @@ export const BOT_RUNS = 8;
 export const TARGET_EXCEPTIONS: Record<number, string> = {
   3: 'shed 8 and +5 moves: random and greedy bots lose less often than the target',
   4: 'shed 8 and +5 moves: the greedy bot never loses (target 15%)',
+  5: 'full trailers only: random bot loses 63%, greedy 25% (targets 65% and 30%)',
   6: 'random bot loses 5 of 8 (62.5%), one run short of 65% with any pattern or field size',
 };
 

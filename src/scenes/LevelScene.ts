@@ -12,9 +12,9 @@ import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
-import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
+import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
-import { t } from '../i18n';
+import { fmt, t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
 import { questEvent } from '../data/quests';
 import { levelReward } from '../data/rewards';
@@ -22,7 +22,7 @@ import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
 import { button, pair } from '../ui/farmWindows';
-import { countTo, flyTo, pop, pulse, shake } from '../ui/juice';
+import { bounce, countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
   addBadge,
   addButton,
@@ -39,7 +39,7 @@ import {
   type Counter,
   type RoundButton,
 } from '../ui/kit';
-import { addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, setTractorModel, type FieldItem, type FieldView, type TrainUnit } from '../ui/levelArt';
+import { addCropIcon, addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, setTractorModel, type FieldItem, type FieldObject, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
 import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
 import { around, box, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
@@ -90,7 +90,7 @@ export class LevelScene extends Phaser.Scene {
   /** Что уже долетело в прицепы поезда (груз рисуется по нему, а не по логике). */
   private shownFill = new Map<number, Load[]>();
   /** Сколько урожая (грядок) собрал поезд: сорняки не в счёт, тыква — 4. */
-  private haul = new Map<number, number>();
+  private haul = new Map<number, Map<FieldItem, number>>();
   private gateArt: Phaser.GameObjects.Container | null = null;
   private shedArt: Phaser.GameObjects.GameObject | null = null;
   private shedLayer: Phaser.GameObjects.GameObject[] = [];
@@ -212,6 +212,7 @@ export class LevelScene extends Phaser.Scene {
       if (e.type === 'launch') this.onLaunch(e.train, e.from);
       else if (e.type === 'collect') this.onCollect(e);
       else if (e.type === 'hay') this.onHay(e.x, e.y);
+      else if (e.type === 'weed') this.onWeed(e.x, e.y);
       else if (e.type === 'gate') this.onGate();
       else if (e.type === 'reveal') this.onReveal(e.train);
       else if (e.type === 'leave') this.onLeave(e.train);
@@ -410,16 +411,63 @@ export class LevelScene extends Phaser.Scene {
     return u?.active ? u : undefined;
   }
 
-  private onCollect({ train: tr, x, y, car, what }: Extract<LevelEvent, { type: 'collect' }>) {
-    this.haul.set(tr.id, (this.haul.get(tr.id) ?? 0) + (what === 'weed' ? 0 : what === 'pumpkin' ? 4 : 1));
-    const obj = this.field.crops[y]?.[x];
+  /** Сорняк выдернут: летит в сторону от поля и тает, места в прицепе не занимает. */
+  private onWeed(x: number, y: number) {
+    const obj = this.lift(x, y);
     if (!obj) return;
+    sfx('harvest');
+    splash(this, obj.x, obj.y, 0x6fb03a, Z.flying);
+    if (!motionOn()) return obj.destroy();
+    const side = obj.x < W / 2 ? -1 : 1;
+    const p = { t: 0 };
+    const [x0, y0] = [obj.x, obj.y];
+    this.tweens.add({
+      targets: p,
+      t: 1,
+      duration: 520,
+      onUpdate: () => obj.setPosition(x0 + side * 260 * p.t, y0 - 260 * p.t + 360 * p.t * p.t).setRotation(side * 7 * p.t).setAlpha(Math.min(1, 3 * (1 - p.t))),
+      onComplete: () => obj.destroy(),
+    });
+  }
+
+  /** Снять объект с поля, чтобы он летел поверх всего. */
+  private lift(x: number, y: number): FieldObject | null {
+    const obj = this.field.crops[y]?.[x];
+    if (!obj) return null;
     this.field.crops[y][x] = null;
     this.field.box.remove(obj);
     this.add.existing(obj);
-    obj.setDepth(Z.flying);
+    return obj.setDepth(Z.flying);
+  }
+
+  /** От тыквы увезли часть: она меньше, на ней — сколько долек осталось; в прицеп летит долька. */
+  private slice(x: number, y: number, rest: number): FieldObject | null {
+    const big = this.field.crops[y]?.[x];
+    if (!big) return null;
+    const s0 = (big.getData('scale') as number | undefined) ?? big.scaleX;
+    big.setData('scale', s0).setScale(s0 * (0.6 + 0.4 * (rest / PUMPKIN_PARTS)));
+    let label = big.getData('label') as Phaser.GameObjects.Text | undefined;
+    if (!label) {
+      label = this.add.text(big.x, big.y + 6, '', labelStyle(TYPE.body)).setOrigin(0.5);
+      this.field.box.add(label);
+      big.setData('label', label).once('destroy', () => label?.destroy());
+    }
+    label.setText(fmt(rest));
+    bounce(this, big);
+    return addCropIcon(this, 'pumpkin', big.x, big.y, this.L.field.cell * 0.9).setDepth(Z.flying);
+  }
+
+  private onCollect({ train: tr, x, y, car, what, n, rest }: Extract<LevelEvent, { type: 'collect' }>) {
+    const kind: FieldItem = what === 'pumpkin' ? 'pumpkin' : this.carCrop(tr, car);
+    // Урожай уровня — по клеткам: тыква занимает четыре, последняя её долька стоит двух.
+    const haul = this.haul.get(tr.id) ?? new Map<FieldItem, number>();
+    haul.set(kind, (haul.get(kind) ?? 0) + n + (what === 'pumpkin' && !rest ? 1 : 0));
+    this.haul.set(tr.id, haul);
+    if (what === 'pumpkin' && !rest) (this.field.crops[y]?.[x]?.getData('label') as Phaser.GameObjects.Text | undefined)?.destroy();
+    const obj = rest ? this.slice(x, y, rest) : this.lift(x, y);
+    if (!obj) return;
     const trailer = 1 + car;
-    const color = what === 'weed' ? 0x6fb03a : what === 'pumpkin' ? 0xff9a30 : CROP_COLOR[this.carCrop(tr, car)];
+    const color = what === 'pumpkin' ? 0xff9a30 : CROP_COLOR[this.carCrop(tr, car)];
     sfx(tr.cars[car].n >= TR ? 'full' : 'harvest');
     // Цель — свой прицеп (он едет — догоняем на лету); прицепа уже нет — счётчик урожая.
     const target = (): Pos => {
@@ -428,9 +476,8 @@ export class LevelScene extends Phaser.Scene {
     };
     const land = () => {
       const load = this.fills(tr)[car];
-      load.n += what === 'pumpkin' ? TR : 1;
-      if (what === 'weed') load.weeds = (load.weeds ?? 0) + 1;
-      if (what === 'pumpkin') load.pumpkin = true;
+      load.n += n;
+      if (what === 'pumpkin') load.pumpkin = (load.pumpkin ?? 0) + n;
       this.unitOf(tr.id, trailer)?.setFill(load);
       const p = target();
       splash(this, p.x, p.y, color, Z.flying);
@@ -475,23 +522,22 @@ export class LevelScene extends Phaser.Scene {
       this.ghosts.push({ id: tr.id, units: m.units, s: tr.s, t: 0 });
       this.moving.delete(tr.id);
     }
-    this.deliver(this.haul.get(tr.id) ?? 0, at);
+    this.deliver(tr, at);
   }
 
   private onShedLeave(tr: Train) {
     const zone = this.shedZones.find((z) => z.getData('id') === tr.id);
-    this.deliver(this.haul.get(tr.id) ?? 0, zone ? { x: zone.x, y: zone.y } : { x: W / 2, y: this.L.shed.y });
+    this.deliver(tr, zone ? { x: zone.x, y: zone.y } : { x: W / 2, y: this.L.shed.y });
     this.shedDirty = true;
   }
 
-  /** Урожай уехавшего поезда летит в счётчик (по значку на прицеп). */
-  private deliver(n: number, at: Pos) {
-    if (n <= 0) return;
+  /** Урожай уехавшего поезда летит в счётчик: что собрал, то и летит (по значку на прицеп). */
+  private deliver(tr: Train, at: Pos) {
+    const loads = [...(this.haul.get(tr.id) ?? [])].flatMap(([crop, n]) => Array.from({ length: Math.ceil(n / TR) }, (_, i) => ({ crop, add: Math.min(TR, n - TR * i) })));
+    if (!loads.length) return;
     sparkles(this, at.x, at.y, Z.flying);
-    const icons = Math.ceil(n / TR);
-    for (let i = 0; i < icons; i++) {
-      const add = Math.min(TR, n - TR * i);
-      const ico = addIcon(this, at.x, at.y, 'harvest', 70).setDepth(Z.hud + 2);
+    for (const [i, { crop, add }] of loads.entries()) {
+      const ico = addCropIcon(this, crop, at.x, at.y, 76).setDepth(Z.hud + 2);
       flyTo(
         this,
         ico,
@@ -748,7 +794,7 @@ export class LevelScene extends Phaser.Scene {
     if (this.level === 1 && first && !tutDone('l1')) {
       let stuck: Train | null = null;
       const riding = () => [...this.moving.values()][0]?.units ?? [];
-      const got = () => [...this.haul.values()].reduce((s, n) => s + n, 0);
+      const got = () => [...this.haul.values()].reduce((s, m) => s + [...m.values()].reduce((a, n) => a + n, 0), 0);
       const c = () => this.coach!;
       // Закрытый поезд, которому мешает поезд со свободным путём: его можно сразу и выпустить.
       const opens = (q: Train) => ((o) => (o && G.pathFree(o) && G.room(o) ? o : null))(this.blockerOf(q));

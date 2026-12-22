@@ -2,7 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { genLayout, lvCfg, mechanics } from '../src/core/gen';
-import { LevelGame, mechanicsOf, PUMPKIN, WEED, yardPath, type Dir, type LevelData, type LevelEvent, type TrainSpec } from '../src/core/level';
+import { botRandom, sim } from '../src/core/bots';
+import { levelData } from '../src/data/levels';
+import { capacity, LevelGame, mechanicsOf, PUMPKIN, WEED, yardPath, type Dir, type LevelData, type LevelEvent, type TrainSpec } from '../src/core/level';
 
 const train = (id: number, c: number, trailers: number, x: number, y: number, d: Dir, over: Partial<TrainSpec> = {}): TrainSpec => ({ id, c, cap: trailers * 3, len: trailers + 1, x, y, d, ...over });
 const level = (over: Partial<LevelData>): LevelData => ({ L: 50, N: 2, cols: [0, 1], g: [[0, 0], [0, 1]], rows: 5, yc: 5, SL: 6, RC: 12, moves: Infinity, trains: [], E: [], ...over });
@@ -17,13 +19,18 @@ function run(G: LevelGame, seconds: number) {
 const kinds = (log: LevelEvent[]) => log.flatMap((e) => (e.type === 'collect' ? [e.what] : []));
 
 describe('сорняки', () => {
-  it('срывает первый проезжающий поезд любой культуры, сорняк занимает место в прицепе', () => {
-    const G = new LevelGame(level({ g: [[WEED, 0], [WEED, 0]], trains: [train(1, 0, 1, 0, 0, 0)] }));
+  it('первый проезжающий поезд любой культуры выбрасывает сорняк: места не занимает, но в этой полосе больше ничего не берёт', () => {
+    const G = new LevelGame(level({ N: 3, g: [[1, 1, 1], [WEED, 0, 1], [1, 1, 1]], trains: [train(1, 0, 1, 0, 0, 0)] }));
     G.launchTrain(G.headOf(1)!);
-    const log = run(G, 10);
-    expect(kinds(log).filter((k) => k === 'weed')).toHaveLength(2);
-    expect(kinds(log).filter((k) => k === 'crop')).toHaveLength(1); // третье место — последнее
-    expect(G.left).toBe(1);
+    const first = run(G, 1.6);
+    expect(first.filter((e) => e.type === 'weed')).toHaveLength(1);
+    expect(kinds(first)).toEqual([]);
+    expect(G.ring[0].a).toBe(3);
+    // Со следующего круга грядка за сорняком открыта.
+    run(G, 10);
+    expect(G.shed).toHaveLength(1);
+    G.launchShed(0);
+    expect(kinds(run(G, 2))).toEqual(['crop']);
   });
 
   it('для победы сорняки не нужны и в урожай не идут', () => {
@@ -60,7 +67,7 @@ describe('брезент', () => {
 
 describe('тыква', () => {
   const g = () => [[PUMPKIN, PUMPKIN, 0], [PUMPKIN, PUMPKIN, 0], [1, 1, 1]];
-  it('занимает целый пустой прицеп оранжевого поезда', () => {
+  it('оранжевый поезд увозит её целиком, если есть три места', () => {
     const G = new LevelGame(level({ N: 3, g: g(), big: [[0, 0]], trains: [train(1, 0, 2, 0, 0, 0)] }));
     G.launchTrain(G.headOf(1)!);
     const log = run(G, 10);
@@ -68,18 +75,36 @@ describe('тыква', () => {
     expect(G.pumpkins).toBe(0);
     expect(G.left).toBe(3);
   });
-  it('поезд другого цвета и прицеп с грядками её не берут', () => {
-    const G = new LevelGame(level({ N: 3, g: [[0, PUMPKIN, PUMPKIN], [0, PUMPKIN, PUMPKIN], [1, 1, 1]], big: [[1, 0]], trains: [train(1, 0, 1, 0, 0, 0), train(2, 1, 1, 1, 0, 0)] }));
-    G.launchTrain(G.headOf(1)!); // берёт 2 моркови — пустого прицепа для тыквы нет
-    G.launchTrain(G.headOf(2)!);
-    run(G, 6);
-    expect(G.pumpkins).toBe(1);
-  });
-  it('поезд с одной тыквой в остатке и без пустого прицепа уезжает, а не ждёт', () => {
-    const G = new LevelGame(level({ N: 3, g: [[0, PUMPKIN, PUMPKIN], [0, PUMPKIN, PUMPKIN], [1, 1, 1]], big: [[1, 0]], trains: [train(1, 0, 1, 0, 0, 0)] }));
+  it('мест не хватает — увозят по долькам, остаток ждёт следующего оранжевого', () => {
+    const G = new LevelGame(level({ N: 3, g: [[0, PUMPKIN, PUMPKIN], [0, PUMPKIN, PUMPKIN], [0, 1, 1]], big: [[1, 0]], trains: [train(1, 0, 1, 0, 0, 0), train(2, 0, 1, 1, 0, 0), train(3, 1, 1, 2, 0, 0)] }));
+    const log: LevelEvent[] = [];
+    G.on((e) => log.push(e));
+    G.launchTrain(G.headOf(3)!); // чужой цвет тыкву не трогает
     G.launchTrain(G.headOf(1)!);
-    expect(run(G, 10).some((e) => e.type === 'leave')).toBe(true);
-    expect(G.shed).toHaveLength(0);
+    G.launchTrain(G.headOf(2)!);
+    run(G, 14);
+    for (let i = 0; i < 3 && G.shed.length; i++) G.launchShed(0), run(G, 14);
+    const slices = log.flatMap((e) => (e.type === 'collect' && e.what === 'pumpkin' ? [e] : []));
+    expect(slices.reduce((s, e) => s + e.n, 0)).toBe(3);
+    expect(slices.at(-1)!.rest).toBe(0);
+    expect(slices.every((e) => e.train.c === 0)).toBe(true);
+    expect(G.status).toBe('win');
+  });
+});
+
+describe('мест столько же, сколько урожая', () => {
+  it('любая раскладка генератора — равенство по каждому цвету, на картинках лишних меньше прицепа', () => {
+    for (let L = 1; L <= 90; L += 4) {
+      for (let s = 0; s < 6; s++) {
+        const lay = genLayout(L, 300 + s);
+        if (lay) for (const q of capacity(lay)) expect(q.seats, `L${L}, цвет ${q.color}`).toBe(q.crop);
+      }
+    }
+    const pic = [[0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 1, 0], [0, 1, 0, 0, 1, 0], [0, 1, 1, 1, 1, 0], [0, 0, 0, 0, 0, null]];
+    for (const q of capacity(genLayout(8, 5, { pic, N: 6, k: 2, cols: [0, 1] }) ?? level({}))) expect(q.seats - q.crop).toBeLessThan(3);
+  });
+  it('случайный бот не застревает без поездов', () => {
+    for (const L of [13, 17, 33, 38, 47, 58, 83]) for (let seed = 1; seed <= 15; seed++) expect(sim(levelData(L), botRandom, seed).why, `L${L}`).not.toBe('stuck');
   });
 });
 

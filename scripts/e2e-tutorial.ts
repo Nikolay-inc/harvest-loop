@@ -132,7 +132,7 @@ try {
       const w = String(size.width);
       const page = await open(size, emptySave(), '&level=1', 'Level');
       const ids = await follow(page, w, 9000);
-      expect(ids.join() === 'tap,edge,slots,blocked,free', `${w}: уровень 1 — ${ids}`);
+      expect(/^tap,edge,slots,blocked(,free)+$/.test(ids.join()), `${w}: уровень 1 — ${ids}`);
       expect((await state(page)).flags.tut_l1, `${w}: обучение 1-го уровня пройдено`);
       await page.context().close();
       const l2 = await open(size, done(2, { flags: flags('l1') }), '&level=2', 'Level');

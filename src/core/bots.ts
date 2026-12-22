@@ -2,7 +2,7 @@
 // botRandom). Ими генератор проверяет, что уровень решается, и подбирает сложность: «по плану» и «терпеливые» должны
 // выигрывать, случайный и жадный — чаще проигрывать.
 
-import { LevelGame, type LevelData, type Train } from './level';
+import { LevelGame, type LevelData, type Train, type Why } from './level';
 
 export interface BotState {
   /** Номер следующего поезда в плане (для botPlan). */
@@ -96,9 +96,9 @@ export function rng(seed: number): () => number {
 
 /**
  * Сыграть уровень ботом: решение раз в 1/15 с, логика — шагами 1/30, как в сцене (иначе итог на экране другой).
- * До 9000 решений. Возвращает победу и потраченные ходы.
+ * До 9000 решений. Возвращает победу, потраченные ходы и причину проигрыша (time — бот так и не доиграл).
  */
-export function sim(data: LevelData, bot: Bot, seed = 1, thr?: number): { win: boolean; used: number } {
+export function sim(data: LevelData, bot: Bot, seed = 1, thr?: number): { win: boolean; used: number; why: Why | 'time' | null } {
   const G = new LevelGame(data);
   const s: BotState = { i: 0, r: rng(seed), thr };
   for (let k = 0; k < 9000 && G.status === 'play'; k++) {
@@ -106,5 +106,5 @@ export function sim(data: LevelData, bot: Bot, seed = 1, thr?: number): { win: b
     G.update(1 / 30);
     G.update(1 / 30);
   }
-  return { win: G.status === 'win', used: G.used };
+  return { win: G.status === 'win', used: G.used, why: G.status === 'win' ? null : (G.why ?? 'time') };
 }

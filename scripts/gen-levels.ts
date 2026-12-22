@@ -12,7 +12,7 @@ import { levelPath, parseRange, readPic } from './levelsIO';
 const VARIANTS: Partial<LevelCfg>[] = [{}, { pat: 'rings1' }, { pat: 'halves' }, { pat: 'quads' }, { perturb: 0.6 }, { pat: 'rings1', perturb: 0.6 }, { pat: 'halves', perturb: 0.6 }, { pat: 'quads', perturb: 0.6 }, { dens: 1 }, { dens: 1, perturb: 0.6 }];
 
 /** Сколько искать уровень, попадающий в цели, прежде чем взять лучший из найденных. */
-const BUDGET_MS = 45_000;
+const BUDGET_MS = Number(process.env.BUDGET ?? 45) * 1000;
 
 /** Собрать один уровень и записать JSON. false — мимо целей (и не исключение). */
 function build(L: number): boolean {

@@ -20,15 +20,19 @@
 // - ходы кончились, дорога пуста, грядки остались — пауза «ходы»; поездов не осталось совсем, а грядки есть — «stuck».
 //
 // Механики этапов (этап 4), в данных уровня — необязательные поля:
-// - сорняк (WEED на поле): его срывает первый проезжающий поезд любой культуры, он занимает 1 место в прицепе;
-//   для победы сорняки собирать не нужно;
+// - сорняк (WEED на поле): первый проезжающий поезд любой культуры выдёргивает его и выбрасывает — места в прицепе он
+//   не занимает, но в этой полосе на этом круге поезд больше ничего не берёт; для победы сорняки не нужны;
 // - брезент (TrainSpec.tarp): правил не меняет, экран прячет поезд, пока его путь не свободен (revealed);
-// - тыква (PUMPKIN на поле, 2×2 в big): целиком занимает пустой прицеп оранжевого цвета (цвет моркови);
+// - тыква (PUMPKIN на поле, 2×2 в big): PUMPKIN_PARTS долек; оранжевый поезд (цвет моркови) увозит столько, сколько
+//   у него свободных мест, остаток ждёт следующего;
 // - разноцветные прицепы (TrainSpec.cs): каждый прицеп собирает свой цвет;
 // - шлагбаум (gate): его клетки двора закрыты, пока не выехал поезд с ключом;
 // - стог (hay): первый проезжающий поезд снимает стог, грядка под ним — уже для следующей полосы;
 // - повороты (turns): поезд, въехав на клетку со стрелкой, едет дальше туда, куда она показывает; состав — за ним;
 // - комбайн (TrainSpec.comb): собирает все грядки своего цвета в ряду, а не одну крайнюю.
+//
+// Тупика «поезда кончились» не бывает, если мест каждого цвета не меньше урожая этого цвета (capacity): поезд уезжает,
+// только когда он полон или его цвета больше нет. Генератор делает их равными, проверяет npm run verify.
 
 export const DIRS = [
   [0, -1],
@@ -44,6 +48,8 @@ export const TR = 3;
 /** Особые значения клетки поля (обычные — номер цвета 0…k−1). */
 export const WEED = -1;
 export const PUMPKIN = -2;
+/** Долек в тыкве: столько мест в прицепах она занимает. */
+export const PUMPKIN_PARTS = 3;
 /** Культура, поездом которой возят тыкву (морковь — тоже оранжевая). */
 export const PUMPKIN_CROP = 0;
 /** Ширина двора по умолчанию (клеток). */
@@ -120,6 +126,16 @@ export function mechanicsOf(d: LevelData): Mechanic[] {
   return out;
 }
 
+/** По каждому цвету: сколько мест в прицепах и сколько урожая на поле (тыква — PUMPKIN_PARTS мест оранжевого). */
+export function capacity(d: LevelData): { color: number; seats: number; crop: number }[] {
+  const pc = d.cols.indexOf(PUMPKIN_CROP);
+  return d.cols.map((_, color) => ({
+    color,
+    seats: TR * d.trains.reduce((s, t) => s + Array.from({ length: t.len - 1 }, (_, i) => t.cs?.[i] ?? t.c).filter((c) => c === color).length, 0),
+    crop: d.g.flat().filter((c) => c === color).length + (color === pc ? PUMPKIN_PARTS * (d.big?.length ?? 0) : 0),
+  }));
+}
+
 /** Прицеп: цвет и сколько мест занято. */
 export interface Car {
   c: number;
@@ -158,7 +174,9 @@ export type Why = 'shed' | 'moves' | 'stuck';
 export type LevelEvent =
   | { type: 'launch'; train: Train; from: 'yard' | 'shed'; tow?: boolean }
   | { type: 'enter'; train: Train }
-  | { type: 'collect'; train: Train; x: number; y: number; color: number; car: number; what: 'crop' | 'weed' | 'pumpkin' }
+  /** n — сколько мест занято; у тыквы rest — сколько долек осталось на поле. */
+  | { type: 'collect'; train: Train; x: number; y: number; color: number; car: number; what: 'crop' | 'pumpkin'; n: number; rest: number }
+  | { type: 'weed'; train: Train; x: number; y: number }
   | { type: 'hay'; train: Train; x: number; y: number }
   | { type: 'gate' }
   | { type: 'reveal'; train: Train }
@@ -267,8 +285,8 @@ export class LevelGame {
   left: number;
   /** Сколько грядок каждого цвета осталось. */
   readonly cl: Record<number, number> = {};
-  /** Сколько тыкв осталось и каким цветом их возят (−1 — такого цвета на уровне нет). */
-  pumpkins = 0;
+  /** Сколько долек осталось у каждой тыквы (порядок — как в big) и каким цветом их возят (−1 — такого цвета на уровне нет). */
+  readonly parts: number[];
   readonly pumpkinColor: number;
   readonly hay = new Set<number>();
   gateOpen = true;
@@ -305,7 +323,7 @@ export class LevelGame {
     }
     this.left = left;
     this.total = left;
-    this.pumpkins = data.big?.length ?? 0;
+    this.parts = (data.big ?? []).map(() => PUMPKIN_PARTS);
     this.pumpkinColor = data.cols.indexOf(PUMPKIN_CROP);
     for (const [x, y] of data.hay ?? []) this.hay.add(y * this.N + x);
     for (const [x, y] of data.gate?.cells ?? []) this.gateCells.add(y * this.yc + x);
@@ -386,7 +404,12 @@ export class LevelGame {
     return [...this.yard.values()].filter((t) => this.pathFree(t));
   }
 
-  /** Сколько открытых с краёв грядок каждого цвета (тыква считается один раз, под ключом PUMPKIN; стога — нет). */
+  /** Сколько долек тыкв осталось на поле. */
+  get pumpkins() {
+    return this.parts.reduce((s, n) => s + n, 0);
+  }
+
+  /** Сколько открытых с краёв грядок каждого цвета (тыква — дольками, под ключом PUMPKIN; стога — нет). */
   exCount(): Record<number, number> {
     const o: Record<number, number> = {};
     const seen = new Set<number>();
@@ -397,6 +420,8 @@ export class LevelGame {
         const i = this.bigAt(x, y);
         if (seen.has(i)) continue;
         seen.add(i);
+        o[c] = (o[c] ?? 0) + this.parts[i];
+        continue;
       }
       o[c] = (o[c] ?? 0) + 1;
     }
@@ -416,13 +441,13 @@ export class LevelGame {
       done.add(car.c);
       n += ex[car.c] ?? 0;
     }
-    if (ex[PUMPKIN] && t.cars.some((c) => c.n === 0 && c.c === this.pumpkinColor)) n += TR * ex[PUMPKIN];
+    if (done.has(this.pumpkinColor)) n += ex[PUMPKIN] ?? 0;
     return n;
   }
 
   /** Есть ли на поле ещё что-то, что поезд может забрать. */
   canTake(t: Train): boolean {
-    return t.cars.some((car) => (car.n < TR && this.cl[car.c] > 0) || (car.n === 0 && car.c === this.pumpkinColor && this.pumpkins > 0));
+    return t.cars.some((car) => car.n < TR && (this.cl[car.c] > 0 || (car.c === this.pumpkinColor && this.pumpkins > 0)));
   }
 
   /** Поезд со двора (tow — буксиром, поверх остальных). Ход тратится. */
@@ -497,7 +522,7 @@ export class LevelGame {
     return null;
   }
 
-  /** Поезд проезжает полосу: стог — снять, сорняк, тыкву или грядку — забрать, если есть место. */
+  /** Поезд проезжает полосу: стог — снять, сорняк — выбросить, тыкву или грядку — забрать, если есть место. */
   private work(v: Train, l: Lane) {
     const at = this.target(l);
     if (!at) return;
@@ -505,22 +530,25 @@ export class LevelGame {
     const c = this.g[y][x]!;
     if (this.hay.delete(y * this.N + x)) return this.emit({ type: 'hay', train: v, x, y });
     if (c === WEED) {
-      const car = v.cars.findIndex((q) => q.n < TR);
       this.g[y][x] = null;
-      v.cars[car].n++;
-      v.a--;
-      return this.emit({ type: 'collect', train: v, x, y, color: WEED, car, what: 'weed' });
+      return this.emit({ type: 'weed', train: v, x, y });
     }
     if (c === PUMPKIN) {
-      const car = v.cars.findIndex((q) => q.n === 0 && q.c === this.pumpkinColor);
-      if (car < 0) return;
-      const [bx, by] = this.data.big![this.bigAt(x, y)];
-      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) this.g[by + j][bx + i] = null;
-      this.left -= 4;
-      this.pumpkins--;
-      v.cars[car].n = TR;
-      v.a -= TR;
-      return this.emit({ type: 'collect', train: v, x: bx, y: by, color: PUMPKIN, car, what: 'pumpkin' });
+      const at = this.bigAt(x, y);
+      const [bx, by] = this.data.big![at];
+      v.cars.forEach((q, car) => {
+        const n = q.c === this.pumpkinColor ? Math.min(TR - q.n, this.parts[at]) : 0;
+        if (!n) return;
+        q.n += n;
+        v.a -= n;
+        this.parts[at] -= n;
+        if (!this.parts[at]) {
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) this.g[by + j][bx + i] = null;
+          this.left -= 4;
+        }
+        this.emit({ type: 'collect', train: v, x: bx, y: by, color: PUMPKIN, car, what: 'pumpkin', n, rest: this.parts[at] });
+      });
+      return;
     }
     this.take(v, x, y, c);
     if (!v.comb) return;
@@ -539,7 +567,7 @@ export class LevelGame {
     this.cl[c]--;
     v.cars[car].n++;
     v.a--;
-    this.emit({ type: 'collect', train: v, x, y, color: c, car, what: 'crop' });
+    this.emit({ type: 'collect', train: v, x, y, color: c, car, what: 'crop', n: 1, rest: 0 });
   }
 
   update(dt: number) {

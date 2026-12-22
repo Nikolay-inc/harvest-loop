@@ -181,6 +181,15 @@ export function addExtra(scene: Phaser.Scene, kind: 'weed' | 'pumpkin' | 'haysta
   return g;
 }
 
+/** Культура или тыква в точке: картинка листа crops, иначе кодом. s — сторона квадрата. */
+export function addCropIcon(scene: Phaser.Scene, crop: FieldItem, x: number, y: number, s: number): FieldObject {
+  if (crop === 'weed' || crop === 'pumpkin') return addExtra(scene, crop, x, y, s);
+  if (hasArt(scene, ART.crop(crop))) return fitImage(scene, x, y, ART.crop(crop), s);
+  const g = scene.add.graphics({ x, y });
+  drawCrop(g, crop, 0, 0, s);
+  return g;
+}
+
 export function addField(scene: Phaser.Scene, l: LevelLayout, grid: (FieldItem | null)[][], hayAt: [number, number][] = []): FieldView {
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
@@ -505,7 +514,7 @@ export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'comb
     box.setFill = () => undefined;
     return box;
   }
-  // Сверху кузова — груз: кучка урожая от сцепки, сорняки — в следующих отсеках, тыква — на весь прицеп.
+  // Сверху кузова — груз: кучка урожая от сцепки, дольки тыквы — в следующих отсеках, целая тыква — на весь прицеп.
   const cargo = scene.add.container(0, 0);
   const height = c * 0.95;
   let pile: ((n: number) => void) | null = null;
@@ -531,18 +540,18 @@ export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'comb
   }
   let shown = '';
   box.setFill = (load: Load) => {
-    const weeds = Math.min(load.weeds ?? 0, load.n);
-    const key = `${load.n}|${weeds}|${load.pumpkin ? 1 : 0}`;
+    const parts = Math.min(load.pumpkin ?? 0, load.n);
+    const key = `${load.n}|${parts}`;
     if (key === shown) return;
     shown = key;
     cargo.removeAll(true);
-    if (load.pumpkin) {
+    if (parts >= 3) {
       cargo.add(addExtra(scene, 'pumpkin', 0, height * 0.06, c * 0.56));
       return;
     }
-    const n = Math.max(0, Math.min(3, load.n - weeds));
+    const n = Math.max(0, Math.min(3, load.n - parts));
     if (n > 0 || !art) pile!(n);
-    for (let i = 0; i < weeds; i++) cargo.add(addExtra(scene, 'weed', 0, height * (-0.2 + (n + i) * 0.22), c * 0.34));
+    for (let i = 0; i < parts; i++) cargo.add(addExtra(scene, 'pumpkin', 0, height * (-0.2 + (n + i) * 0.22), c * 0.34));
   };
   box.setFill(fill);
   return box;

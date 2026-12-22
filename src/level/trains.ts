@@ -23,11 +23,10 @@ export interface TrainView {
   key?: boolean;
 }
 
-/** Груз прицепа: занятых мест (0–3), из них сорняков; тыква — весь прицеп. */
+/** Груз прицепа: занятых мест (0–3), из них долек тыквы. */
 export interface Load {
   n: number;
-  weeds?: number;
-  pumpkin?: boolean;
+  pumpkin?: number;
 }
 
 /** Шаг от головы к прицепам — против направления движения. */
