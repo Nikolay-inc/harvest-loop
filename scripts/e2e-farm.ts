@@ -22,7 +22,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors: string[] = [];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = ''): Promise<Page> {
+async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off'): Promise<Page> {
   const ctx = await browser.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
   const page = await ctx.newPage();
@@ -137,7 +137,7 @@ function richSave(): SaveData {
 try {
   if (process.argv.includes('--skins')) {
     // Все модели тракторов: крупно, каждая с прицепом.
-    const page = await open({ width: 1200, height: 1000 }, emptySave(), 'ru', process.argv.includes('--code') ? '&art=code' : '');
+    const page = await open({ width: 1200, height: 1000 }, emptySave(), 'ru', process.argv.includes('--code') ? '&art=code&coach=off' : '&coach=off');
     await page.evaluate(async (ids) => {
       const s = (window as any).game.scene.getScene('Farm');
       const { addSkin } = await (0, eval)(`import('/src/ui/tractorSkins.ts')`);
@@ -157,7 +157,7 @@ try {
     await page.screenshot({ path: `${OUT}/skins.png` });
   } else if (process.argv.includes('--items')) {
     for (const mode of process.argv.includes('--code') ? ['code'] : ['art']) {
-      const page = await open({ width: 1000, height: 1100 }, emptySave(), 'ru', mode === 'code' ? '&art=code' : '');
+      const page = await open({ width: 1000, height: 1100 }, emptySave(), 'ru', mode === 'code' ? '&art=code&coach=off' : '&coach=off');
       await page.evaluate(async (types) => {
         const s = (window as any).game.scene.getScene('Farm');
         const { addItemImage } = await (0, eval)(`import('/src/ui/itemArt.ts')`);

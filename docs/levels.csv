@@ -1,6 +1,6 @@
 level,mechanics,field,crops,trains,shed,road,best,moves,random_fail,greedy_fail,target_random,target_greedy,status
 1,,6x6,2,10,10,12,10,inf,0.00,0.00,,,"ok"
-2,,6x6,2,9,10,12,9,inf,0.00,0.00,,,"ok"
+2,,6x6,2,8,10,12,8,inf,0.00,0.00,,,"ok"
 3,,6x6,3,11,8,10,11,16,0.13,0.13,0.45-0.84,0.15-0.5,"exception: shed 8 and +5 moves: random and greedy bots lose less often than the target"
 4,,6x6,3,10,8,10,10,15,0.50,0.00,0.45-0.84,0.15-0.5,"exception: shed 8 and +5 moves: the greedy bot never loses (target 15%)"
 5,,6x6,3,9,7,9,10,13,1.00,0.50,0.65-1,0.3-0.84,"ok"

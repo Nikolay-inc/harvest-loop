@@ -1,0 +1,182 @@
+// npm run e2e-tutorial — обучение как у новичка: бот нажимает только туда, куда показывает пёс (или в любое место, если
+// это рассказ), а когда шага нет — уровень доигрывает бот. Проверяет порядок шагов, снимает каждый в
+// e2e-out/tut-<шаг>-<ширина>.png, падает при ошибке в консоли или если обучение застряло.
+import { mkdirSync } from 'node:fs';
+import { chromium, type Page } from 'playwright-core';
+import { createServer } from 'vite';
+import { emptySave, type SaveData } from '../src/state/save';
+
+const OUT = 'e2e-out';
+const PORT = 5197;
+const SIZES = [
+  { width: 375, height: 667 },
+  { width: 430, height: 932 },
+];
+mkdirSync(OUT, { recursive: true });
+const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' });
+await server.listen();
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errors: string[] = [];
+// Прогон короче минуты; дольше — значит, что-то зависло.
+setTimeout(() => {
+  console.error('ошибка: прогон завис');
+  process.exit(1);
+}, 100_000).unref();
+let checks = 0;
+function expect(ok: boolean, what: string) {
+  checks++;
+  if (!ok) errors.push(`не выполнено: ${what}`);
+  console.log(`${ok ? '✓' : '✗'} ${what}`);
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function open(size: (typeof SIZES)[number], save: SaveData, query: string, scene: string, lang = 'ru'): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: size, locale: 'ru-RU' });
+  await ctx.addInitScript((s) => localStorage.getItem('harvest-loop.save') ?? localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`);
+  await page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, scene, { timeout: 30_000 });
+  await page.evaluate(() => {
+    const w = window as any;
+    w.game.loop.sleep();
+    w.hlNow = performance.now();
+    // Активная сцена, шаг без отрисовки, кадр.
+    w.hlScene = () => ['Level', 'Farm'].map((k) => w.game.scene.getScene(k)).find((s: any) => w.game.scene.isActive(s.sys.settings.key));
+    w.hlGo = (ms: number) => {
+      for (let k = 0; k < ms; k += 33) {
+        w.game.scene.processQueue();
+        const s = w.hlScene();
+        s.tweens.getDelta = () => 33;
+        s.sys.step((w.hlNow += 33), 33);
+      }
+    };
+    w.hlDraw = () => w.game.step((w.hlNow += 16), 16);
+  });
+  return page;
+}
+const go = (page: Page, ms: number) => page.evaluate((ms) => (window as any).hlGo(ms), ms);
+
+/** Шаг обучения на экране: куда нажать (CSS px). */
+const step = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as any;
+    const s = w.hlScene();
+    const c = s.coach?.step;
+    if (!c) return null;
+    const cam = s.cameras.main;
+    const k = w.game.canvas.getBoundingClientRect().width / w.game.scale.width;
+    const h = c.tap ? { x: 540 - 10, y: s.cameras.main.midPoint.y, w: 20, h: 20 } : c.hole();
+    return { id: c.id as string, name: s.coach.name as string, x: (h.x + h.w / 2 - cam.worldView.x) * cam.zoom * k, y: (h.y + h.h / 2 - cam.worldView.y) * cam.zoom * k };
+  });
+
+/** Идти за псом: вернуть шаги по порядку. Останавливается, когда шагов нет idle мс игрового времени. */
+async function follow(page: Page, tag: string, idle: number, until?: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (let quiet = 0, guard = 0; quiet < idle && guard < 400; guard++) {
+    const s = await step(page);
+    if (!s) {
+      await go(page, 200);
+      quiet += 200;
+      continue;
+    }
+    quiet = 0;
+    if (ids[ids.length - 1] === s.id && ids.length > 3 && ids.slice(-4).every((q) => q === s.id)) {
+      errors.push(`${tag}: обучение застряло на «${s.id}»`);
+      break;
+    }
+    await go(page, 700);
+    const p = (await step(page)) ?? s;
+    await page.evaluate(() => (window as any).hlDraw());
+    if (!ids.includes(p.id)) await page.screenshot({ path: `${OUT}/tut-${p.id}-${tag}.png` });
+    ids.push(p.id);
+    if (process.env.DBG) console.log(tag, p.id, Math.round(p.x), Math.round(p.y));
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await go(page, 60);
+    await page.mouse.up();
+    await go(page, 350);
+    if (p.id === until) break;
+  }
+  return ids;
+}
+const state = (page: Page): Promise<SaveData> => page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
+const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], ...over });
+const flags = (...names: string[]) => Object.fromEntries(names.map((n) => [`tut_${n}`, true]));
+/** Выпускать со двора поезда, которым собирать нечего, пока пёс не заговорит или уровень не кончится: кто-то да встанет под навес. */
+const rush = (page: Page, seconds: number) =>
+  page.evaluate((seconds) => {
+    const w = window as any;
+    const s = w.hlScene();
+    for (let k = 0; k < seconds * 5 && s.G.status === 'play' && !s.coach?.active; k++) {
+      const ex = s.G.exCount();
+      const tr = s.G.freeList().sort((a: any, b: any) => s.G.seen(a, ex) - s.G.seen(b, ex))[0];
+      if (tr) s.G.launchTrain(tr);
+      w.hlGo(200);
+    }
+  }, seconds);
+/** Часть прогона: `-- levels` или `-- farm`. */
+const part = process.argv.slice(2).find((a) => a !== '--');
+const only = <T>(name: string, list: T[]) => (part && part !== name ? [] : list);
+
+try {
+  await Promise.all([
+    ...only('levels', SIZES).map(async (size) => {
+      const w = String(size.width);
+      const page = await open(size, emptySave(), '&level=1', 'Level');
+      const ids = await follow(page, w, 9000);
+      expect(ids.join() === 'tap,edge,slots,blocked,free', `${w}: уровень 1 — ${ids}`);
+      expect((await state(page)).flags.tut_l1, `${w}: обучение 1-го уровня пройдено`);
+      await page.context().close();
+      const l2 = await open(size, done(2, { flags: flags('l1') }), '&level=2', 'Level');
+      await rush(l2, 120);
+      const two = await follow(l2, w, 1500);
+      expect(two.join() === 'shed,long', `${w}: навес — ${two}`);
+      await l2.context().close();
+    }),
+    ...only('levels', SIZES).map(async (size) => {
+      const w = String(size.width);
+      for (const [L, want] of [[3, 'moves'], [4, 'tow,tow_pick'], [11, 'mech_weed'], [51, 'mech_gate']] as const) {
+        const page = await open(size, done(L, { flags: { mech_weed: L > 11, mech_tarp: L > 21, mech_pumpkin: true, mech_multi: true } }), `&level=${L}`, 'Level');
+        const ids = await follow(page, w, 1200);
+        expect(ids.join() === want, `${w}: уровень ${L} — ${ids}`);
+        await page.context().close();
+      }
+    }),
+    ...only('farm', SIZES).map(async (size) => {
+      const w = String(size.width);
+      const page = await open(size, done(2, { flags: flags('l1'), harvest: 156 }), '', 'Farm');
+      const ids = await follow(page, w, 3000, 'wait');
+      expect(ids.join() === 'shop,buy,place,wait', `${w}: ферма, покупка — ${ids}`);
+      // Полминуты до первых монет: сдвигаем начало цикла.
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => d.buildings.filter((b: any) => b.type === 'coop').forEach((b: any) => (b.t0 -= 3600_000)));
+      });
+      const rest = await follow(page, w, 3000, 'play');
+      expect(rest.join() === 'collect,play', `${w}: ферма, сбор — ${rest}`);
+      await page.context().close();
+      const more = await open(size, done(8, { flags: flags('shop'), coins: 400 }), '', 'Farm');
+      const list = await follow(more, w, 3000);
+      expect(list[0] === 'chest' && list[1] === 'open', `${w}: сундук — ${list}`);
+      await more.context().close();
+      const tips = await open(size, done(6, { flags: flags('shop', 'chest'), coins: 400 }), '', 'Farm');
+      const t1 = await follow(tips, w, 3000);
+      expect(t1.join() === 'beds,quests', `${w}: за заход — не больше двух: ${t1}`);
+      await tips.context().close();
+      const late = await open(size, done(6, { flags: flags('shop', 'chest', 'beds', 'quests'), coins: 400 }), '', 'Farm', size.width === 375 ? 'qps' : 'ru');
+      const t2 = await follow(late, w, 3000);
+      expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
+      await late.context().close();
+    }),
+  ]);
+} catch (e) {
+  errors.push((e as Error).stack ?? String(e));
+} finally {
+  await browser.close();
+  await server.close();
+}
+for (const e of errors) console.error('ошибка:', e);
+console.log(`Проверок: ${checks}, ошибок: ${errors.length}`);
+process.exit(errors.length ? 1 : 0);

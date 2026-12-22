@@ -8,7 +8,7 @@
 // 5. Боты: «по плану» и «терпеливые» дают лучшее решение → ходы = лучшее + запас; случайный и жадный — сложность.
 
 import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from './bots';
-import { DIRS, exposedCells, PUMPKIN, PUMPKIN_CROP, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
+import { DIRS, exposedCells, LevelGame, PUMPKIN, PUMPKIN_CROP, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
 
 export type Pattern = 'sides' | 'rings1' | 'rings2' | 'halves' | 'quads';
 
@@ -108,7 +108,7 @@ export function lvCfg(l: number): LevelCfg {
     perturb: tut ? 0 : hutor && l <= 7 ? 0.4 : Math.min(0.6, 0.25 + l * 0.04),
     jump: tut ? 1 : Math.min(6, 2 + Math.floor(l / 2)),
     // Передышка — простой узор (кольца или половины) на поле 6×6: короче и понятнее, цели ботов те же.
-    pat: tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : (['rings1', 'halves', 'quads'] as const)[l % 3],
+    pat: l === SHED_LESSON ? 'rings1' : tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : (['rings1', 'halves', 'quads'] as const)[l % 3],
     target,
     gt,
     gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : intro ? 0.75 : 1,
@@ -460,6 +460,26 @@ export function botFails(data: LevelData, runs = BOT_RUNS): { rf: number; gf: nu
 }
 
 /** Выполнены ли цели плана по ботам (обучение — без целей). */
+/** Урок навеса — на 2-м уровне: доля случайных игр (выезд раз в 2 с), где под навес кто-то встал. */
+export const SHED_LESSON = 2;
+export const SHED_LESSON_MIN = 0.95;
+export function parkRate(data: LevelData, runs = 200): number {
+  let parked = 0;
+  for (let seed = 1; seed <= runs; seed++) {
+    const r = rng(seed);
+    const G = new LevelGame(data);
+    for (let k = 0; k < 9000 && G.status === 'play' && !G.shed.length; k++) {
+      if (k % 60 === 0) {
+        const free = G.freeList().filter((t) => G.room(t));
+        if (free.length) G.launchTrain(free[Math.floor(r() * free.length)]);
+      }
+      G.update(1 / 30);
+    }
+    if (G.shed.length) parked++;
+  }
+  return parked / runs;
+}
+
 export function meetsTarget(L: number, rep: { rf: number; gf: number }, C: LevelCfg = lvCfg(L)): boolean {
   if (!C.target) return true;
   return rep.rf >= C.target && rep.rf <= Math.max(C.rmax, C.target) && rep.gf >= C.gt && rep.gf <= C.gmax;

@@ -166,7 +166,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       if (why === 'level') return pair(scene, card, 0, y, 'lock', t('level_title', { n: it.level }), TYPE.body, cardW - 40);
       if (why === 'farmer') return pair(scene, card, 0, y, 'lock', t('farmer_level', { n: it.farmer! }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));
-      const b = button(scene, 0, y, '', () => (win.close(), on.buy(type)), 380, why ? 'cream' : 'green', 92);
+      const b = button(scene, 0, y, '', () => (win.close(), on.buy(type)), 380, why ? 'cream' : 'green', 92).setName(`buy_${type}`);
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);
       if (why) b.setEnabled(false);
       card.add(b);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBig, lvCfg, mechanics, TARGET_EXCEPTIONS } from '../src/core/gen';
+import { isBig, lvCfg, mechanics, parkRate, SHED_LESSON, SHED_LESSON_MIN, TARGET_EXCEPTIONS } from '../src/core/gen';
 import { LevelGame, mechanicsOf, WEED, PUMPKIN } from '../src/core/level';
 import { sim, botPlan, botPatient } from '../src/core/bots';
 import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
@@ -74,4 +74,10 @@ describe('уровни в JSON', () => {
       expect(why.length).toBeGreaterThan(10);
     }
   });
+});
+
+describe('урок навеса на 2-м уровне', () => {
+  it('под навес кто-то встаёт почти в любой игре', () => {
+    expect(parkRate(levelData(SHED_LESSON))).toBeGreaterThanOrEqual(SHED_LESSON_MIN);
+  }, 20_000);
 });

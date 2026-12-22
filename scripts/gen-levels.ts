@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { genLevel, lvCfg, meetsTarget, TARGET_EXCEPTIONS, type GenReport, type LevelCfg } from '../src/core/gen';
+import { botFails, genLevel, lvCfg, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN, TARGET_EXCEPTIONS, type GenReport, type LevelCfg } from '../src/core/gen';
 import { mechanicsOf } from '../src/core/level';
 import { toJson } from '../src/data/levels';
 import { levelPath, parseRange, readPic } from './levelsIO';
@@ -22,6 +22,19 @@ function build(L: number): boolean {
   let used: Partial<LevelCfg> = {};
   // Последний запасной на Хуторе — поле на клетку больше или меньше (в пределах 6×6–7×7 плана).
   const other = { N: lvCfg(L).N === 6 ? 7 : 6 };
+  // 2-й уровень учит навесу: нужен такой, где под навес кто-то встаёт почти в любой игре, но проиграть нельзя.
+  if (L === SHED_LESSON) {
+    for (let from = 0; from < 600; from++) {
+      const lv = genLevel(L, { tries: 1, from });
+      if (!lv || parkRate(lv) < SHED_LESSON_MIN) continue;
+      const f = botFails(lv);
+      if (f.rf || f.gf) continue;
+      writeFileSync(levelPath(L), JSON.stringify(toJson(lv)) + '\n');
+      console.log(`L${L} кандидат ${from} поездов ${lv.trains.length} best ${lv.best} навес в ${Math.round(parkRate(lv) * 100)}% игр ✓ ${Date.now() - t0} мс`);
+      return true;
+    }
+    return false;
+  }
   const variants: Partial<LevelCfg>[] = pic ? [{ pic, N: pic.length }] : L <= 30 && L > 2 ? [...VARIANTS, other, { ...other, perturb: 0.6 }] : VARIANTS;
   // Волнами: все варианты по 140 кандидатов, не вышло — следующие кандидаты тех же вариантов, пока есть время.
   // Известные исключения (TARGET_EXCEPTIONS) и картинки — одна волна.

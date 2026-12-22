@@ -72,7 +72,7 @@ async function open(query: string, size: (typeof SIZES)[number], save?: object):
   const page = await ctx.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${query}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${query}: ${e.message}`));
-  await page.goto(`http://localhost:${PORT}/?lang=ru&${query}`);
+  await page.goto(`http://localhost:${PORT}/?lang=ru&coach=off&${query}`);
   return page;
 }
 

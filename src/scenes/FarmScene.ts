@@ -12,7 +12,7 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
 import { sfx } from '../audio/sfx';
-import { popBack, pushBack } from '../backNav';
+import { openWindows, popBack, pushBack } from '../backNav';
 import { Account } from '../cloud/account';
 import { BOOSTER_ICON } from '../data/boosters';
 import { CHEST, chestsReady, claimFarmer, farmerUnlocks, openStarChest, type Reward } from '../data/chests';
@@ -29,6 +29,7 @@ import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openAuthDialog } from '../ui/AuthDialog';
 import { addDog } from '../ui/farmArt';
 import { itemName, openDistrictWindow, openItem, openPlotWindow, openSeeds, openShop, timeText, type ShopTab } from '../ui/farmWindows';
+import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
@@ -105,6 +106,15 @@ export class FarmScene extends Phaser.Scene {
   /** Награды показываются по одной. */
   private rewards: (() => { once(e: string, fn: () => void): unknown })[] = [];
   private rewarding = false;
+  private shopBtn!: RoundButton;
+  private garageBtn!: RoundButton;
+  private coach: Coach | null = null;
+  /** Сколько обучений ещё можно показать за этот заход — чтобы не читать лекцию. */
+  private lessons = 2;
+  /** Награды за вход показаны — можно учить. */
+  private settled = false;
+  /** Для обучения: что собрали за этот заход. */
+  private got = { coop: 0, bed: 0 };
   private playUi: Faded[] = [];
   private playBtn!: Button;
   private buildUi!: Phaser.GameObjects.Container;
@@ -137,6 +147,9 @@ export class FarmScene extends Phaser.Scene {
     this.brief = this.rewarding = false;
     this.rewards = [];
     this.badges = [];
+    this.coach = null;
+    this.lessons = 2;
+    this.got = { coop: 0, bed: 0 };
     this.newDay();
     const bounds = stretchLayout(this);
     const { topY, rowY } = edgeRows(bounds);
@@ -167,8 +180,8 @@ export class FarmScene extends Phaser.Scene {
 
     // Боковые кнопки значками.
     const side = (x: number, row: number, icon: IconName, onClick: () => void) => addRoundButton(this, x, topY + 175 + row * 160, icon, onClick, 68).setDepth(HUD) as RoundButton;
-    side(40 + 68, 0, 'shop', () => this.shop());
-    side(40 + 68, 1, 'garage', () => this.garage());
+    this.shopBtn = side(40 + 68, 0, 'shop', () => this.shop());
+    this.garageBtn = side(40 + 68, 1, 'garage', () => this.garage());
     this.questBtn = side(W - 40 - 68, 0, 'quests', () => this.quests());
     side(W - 40 - 68, 2, 'gear', () => openAuthDialog(Account.user ? 'account' : 'login'));
     this.buildBtn = side(W - 40 - 68, 1, 'build', () => (this.mode === 'build' ? this.exitBuild() : this.enterBuild()));
@@ -189,7 +202,11 @@ export class FarmScene extends Phaser.Scene {
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
     this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay()) });
-    this.time.delayedCall(450, () => this.progress());
+    this.settled = false;
+    this.time.delayedCall(450, () => {
+      this.progress();
+      this.settled = true;
+    });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
     this.events.once('shutdown', () => {
@@ -515,6 +532,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   update(_t: number, dt: number) {
+    this.teach();
     const g = this.gesture;
     if (!g && (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5)) {
       // Прокрутка по инерции.
@@ -633,6 +651,8 @@ export class FarmScene extends Phaser.Scene {
     this.flying--;
     const r = got as F.Collected | null;
     if (!r) return;
+    if (r.crop) this.got.bed++;
+    else if (id === this.coop()?.id) this.got.coop++;
     const root = this.world.sprite(id);
     if (root) jump(this, root, 0.1);
     sfx('coin');
@@ -945,6 +965,94 @@ export class FarmScene extends Phaser.Scene {
     });
     if (id) this.select(id);
     this.syncTools();
+  }
+
+  // ── Обучение (этап 7) ─────────────────────────────────────────────────────────────────────────────────────
+
+  private coop() {
+    return this.save.buildings.find((b) => b.type === 'coop');
+  }
+
+  /** Клетки предмета на экране вместе с крышей; ушёл за край — карта подъезжает к нему. */
+  private cellsRect(x: number, y: number, n: number, roof = 0.35): Rect {
+    const v = this.view;
+    const at = () => {
+      const [a, b] = [this.world.toScreen(x * CELL, (y - n * roof) * CELL), this.world.toScreen((x + n) * CELL, (y + n) * CELL)];
+      return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+    };
+    const r = at();
+    if (r.x > v.x + 170 && r.x + r.w < v.x + v.w - 170 && r.y > v.y + 280 && r.y + r.h < this.rowY - 140) return r;
+    this.world.centerOn(x + n / 2, y + n / 2, W / 2, (v.y + this.rowY) / 2);
+    return at();
+  }
+
+  private named(name: string) {
+    let hit: Phaser.GameObjects.Container | null = null;
+    const walk = (o: Phaser.GameObjects.GameObject) => {
+      if (o.name === name) hit = o as Phaser.GameObjects.Container;
+      else if ('list' in o) (o as Phaser.GameObjects.Container).list.forEach(walk);
+    };
+    for (const o of this.children.list) if ((o as unknown as { depth: number }).depth === 20000) walk(o);
+    return hit as Phaser.GameObjects.Container | null;
+  }
+
+  /** Обучение фермы: выбрать следующее, если сейчас ничего не идёт. */
+  private teach() {
+    if (this.coach) return this.coach.update();
+    if (!this.settled || this.lessons <= 0 || !coachOn() || !this.calm()) return;
+    const next = this.lesson();
+    if (!next) return;
+    this.lessons--;
+    this.coach = new Coach(this, next.name, next.steps, next.finished, () => (this.coach = null));
+  }
+
+  /** Экран свободен: нет окон, стройки, наград и жеста. */
+  private calm() {
+    return this.mode === 'play' && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture;
+  }
+
+  private lesson(): { name: string; steps: CoachStep[]; finished: () => boolean } | null {
+    const d = this.save;
+    const c = () => this.coach!;
+    const calm = () => this.calm();
+    const say = (id: string) => t(`coach_${id}` as Parameters<typeof t>[0]);
+    const tell = (id: string, hole: () => Rect | null, when: () => boolean = calm): CoachStep => ({ id, text: say(id), tap: true, when, hole });
+    const act = (id: string, when: () => boolean, hole: () => Rect | null): CoachStep => ({ id, text: say(id), when, hole });
+    // Первая сессия: магазин → курятник → поставить → первый сбор → играть.
+    if (d.level >= 2 && d.level <= 6 && !tutDone('shop')) {
+      const cost = def('coop').price;
+      const coopRect = () => ((b) => b && this.cellsRect(b.x, b.y, 2))(this.coop()) ?? null;
+      const ripe = () => ((b) => !!b && F.ready(b, farmNow()))(this.coop());
+      return {
+        name: 'shop',
+        steps: [
+          act('shop', () => !this.coop() && calm() && this.save.harvest >= cost, () => around(this.shopBtn)),
+          act('buy', () => !this.coop() && !!this.named('buy_coop'), () => around(this.named('buy_coop'))),
+          act('place', () => this.ghost?.type === 'coop', () => around(this.placeBtn)),
+          tell('wait', coopRect, () => !!this.coop() && !ripe() && !this.got.coop && calm()),
+          act('collect', () => ripe() && !this.got.coop && calm(), coopRect),
+          tell('play', () => around(this.playBtn), () => this.got.coop > 0 && calm()),
+        ],
+        finished: () => c().did('play') || (!this.coop() && !this.ghost && this.save.harvest < cost),
+      };
+    }
+    if (chestsReady(d) && !d.chests && !tutDone('chest'))
+      return {
+        name: 'chest',
+        steps: [act('chest', () => calm() && chestsReady(this.save) > 0, () => around(this.rank.chest)), act('open', () => !!this.named('chest_open'), () => around(this.named('chest_open')))],
+        finished: () => this.save.chests > 0,
+      };
+    const bed = () => this.save.buildings.find((b) => b.type === 'bed' && F.ready(b, farmNow()));
+    if (d.level >= 3 && bed() && !tutDone('beds')) return { name: 'beds', steps: [act('beds', () => calm() && !!bed(), () => ((b) => b && this.cellsRect(b.x, b.y, 1, 0))(bed()) ?? null)], finished: () => this.got.bed > 0 || !bed() };
+    if (d.level >= 3 && !tutDone('quests')) return { name: 'quests', steps: [tell('quests', () => around(this.questBtn))], finished: () => c().did('quests') };
+    if (d.level >= 4 && !tutDone('garage')) return { name: 'garage', steps: [tell('garage', () => around(this.garageBtn)), tell('boosters', () => around(this.shopBtn))], finished: () => c().did('boosters') };
+    const plot = d.level >= 2 && !tutDone('plot') ? d.plots.findIndex((_, p) => F.plotWhyNot(d, p) === null) : -1;
+    if (plot >= 0) {
+      const q = plotCell(plot);
+      return { name: 'plot', steps: [tell('plot', () => this.cellsRect(q.x, q.y, 3, 0))], finished: () => c().did('plot') };
+    }
+    if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn))], finished: () => c().did('build') };
+    return null;
   }
 
   // ── Пёс ───────────────────────────────────────────────────────────────────────────────────────────────────

@@ -121,7 +121,7 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
   if (ready) {
     pulse(scene, chest, 0.07);
     c.add(fitText(text(scene, 95, top + 62, t('chest_ready', { n: ready })), 600));
-    c.add(button(scene, 95, top + 150, t('open'), () => (win.close(), on.chest()), 420, 'green', 108));
+    c.add(button(scene, 95, top + 150, t('open'), () => (win.close(), on.chest()), 420, 'green', 108).setName('chest_open'));
   } else {
     const have = total % CHEST.stars;
     c.add(fitText(text(scene, 95, top + 72, t('chest_next', { n: CHEST.stars - have })), 600));

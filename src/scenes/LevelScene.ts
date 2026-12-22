@@ -29,7 +29,6 @@ import {
   addIcon,
   addNote,
   addPlaque,
-  addPointer,
   addRoundButton,
   addStar,
   addToast,
@@ -41,6 +40,7 @@ import {
 import { addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, setTractorModel, type FieldItem, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
 import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
+import { around, box, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { motionOn } from '../ui/motion';
 import { confetti, dust, splash, sparkles } from '../ui/particles';
 import { W } from '../ui/theme';
@@ -68,7 +68,7 @@ interface Ghost {
 
 type Pos = { x: number; y: number };
 
-type HintStep = '' | 'tap' | 'slots' | 'shed' | 'moves' | 'long' | 'tow' | 'turn' | 'tow_intro' | `mech_${Mechanic}`;
+type HintStep = '' | 'tow' | 'turn';
 
 /** Событие игры «на уровне впервые встретилась механика» ({ mechanic, level }) — для обучения (этап 7). */
 export const MECHANIC_INTRO = 'mechanicIntro';
@@ -99,9 +99,15 @@ export class LevelScene extends Phaser.Scene {
   private hud!: { moves: Phaser.GameObjects.Text; shed: Phaser.GameObjects.Text; road: Phaser.GameObjects.Text; last: string };
   private over = false;
   private hint: Phaser.GameObjects.Container | null = null;
-  private pointer: Phaser.GameObjects.Container | null = null;
+  /** Обучение этого уровня; пока шаг на экране — логика стоит. */
+  private coach: Coach | null = null;
+  /** Следующие уроки уровня по порядку. */
+  private lessons: (() => Coach)[] = [];
+  /** Для обучения: тапы по закрытым поездам и вытащенные буксиром. */
+  private blockedTaps = 0;
+  private towed = 0;
+  private shedSent = 0;
   private hintStep: HintStep = '';
-  private shedHinted = false;
   /** Бустер ждёт выбора поезда («Буксир», «Разворот»). */
   private picking: BoosterKind | null = null;
   private boosterUi = new Map<BoosterKind, { btn: RoundButton; badge: Phaser.GameObjects.Container | null; x: number; y: number; pulse: Phaser.Tweens.Tween | null }>();
@@ -126,9 +132,10 @@ export class LevelScene extends Phaser.Scene {
     this.delivered = 0;
     this.over = false;
     this.hint = null;
-    this.pointer = null;
+    this.coach = null;
+    this.lessons = [];
+    this.blockedTaps = this.towed = this.shedSent = 0;
     this.hintStep = '';
-    this.shedHinted = false;
     this.picking = null;
     this.boosterUi = new Map();
   }
@@ -205,7 +212,7 @@ export class LevelScene extends Phaser.Scene {
     });
     this.syncShed();
     this.syncHud();
-    this.startHints();
+    this.startCoach();
 
     // «Назад» на Android и Escape — на ферму.
     const back = () => this.toFarm();
@@ -217,14 +224,14 @@ export class LevelScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     const dt = Math.min(delta / 1000, 0.1);
-    if (!this.over) {
+    if (!this.over) this.coach?.update();
+    if (!this.over && !this.coach?.active) {
       for (let left = dt; left > 1e-6; left -= 1 / 30) this.G.update(Math.min(left, 1 / 30));
     }
     this.syncMoving();
     this.syncGhosts(dt);
     if (this.shedDirty) this.syncShed();
     this.syncHud();
-    this.syncHints();
   }
 
   // ---------- двор ----------
@@ -247,7 +254,10 @@ export class LevelScene extends Phaser.Scene {
     if (this.picking === 'turn') return this.turnTrain(tr);
     if (this.picking === 'tow') return this.towTrain(tr);
     if (this.G.movesLeft() <= 0) return this.refuse(t('no_moves'), view);
-    if (!this.G.pathFree(tr)) return this.refuse(null, view);
+    if (!this.G.pathFree(tr)) {
+      this.blockedTaps++;
+      return this.refuse(null, view);
+    }
     if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
     this.G.launchTrain(tr);
   }
@@ -262,6 +272,7 @@ export class LevelScene extends Phaser.Scene {
   private onLaunch(tr: Train, from: 'yard' | 'shed') {
     sfx('whoosh');
     if (from === 'shed') {
+      this.shedSent++;
       this.shedDirty = true;
       return;
     }
@@ -537,7 +548,6 @@ export class LevelScene extends Phaser.Scene {
 
   private tapBooster(k: BoosterKind) {
     if (this.over) return;
-    if (this.hintStep === 'tow_intro') this.setHint('');
     if (this.picking) {
       const same = this.picking === k;
       this.endPicking();
@@ -590,6 +600,7 @@ export class LevelScene extends Phaser.Scene {
     if (!this.G.room(tr)) return this.refuse(t('road_full'), view);
     this.endPicking();
     this.G.launchTrain(tr, true);
+    this.towed++;
     this.spend('tow');
   }
 
@@ -670,40 +681,115 @@ export class LevelScene extends Phaser.Scene {
     this.setPill(this.hud.road, t('hud_road', { n: G.roadLen(), max: G.RC }));
   }
 
-  /** Обучение уровней 1–4 (как в прототипе): подсказка и рука до верного действия. */
-  private startHints() {
-    if (this.level === 1) this.setHint('tap');
-    else if (this.level === 3) {
-      // Ходы и буксир появляются на 3-м уровне: сначала про ходы, потом рука на буксир (один раз за игру).
-      this.setHint('moves', 6000);
-      if (!SaveService.load().flags.tow_intro) this.time.delayedCall(6200, () => !this.over && !this.hintStep && this.setHint('tow_intro', 8000));
-    }
-    else if (this.level === 4) this.setHint('long', 6000);
-    else this.introMechanic();
+  // ---------- обучение (этап 7) ----------
+
+  /** Поезд целиком: клетки двора под ним. */
+  private trainRect(tr: Train | null | undefined): Rect | null {
+    if (!tr) return null;
+    const { x, y, cell } = this.L.yard;
+    const cells = this.G.occ.flatMap((row, cy) => row.flatMap((o, cx) => (o === tr ? [[cx, cy]] : [])));
+    if (!cells.length) return null;
+    const [xs, ys] = [cells.map((c) => c[0]), cells.map((c) => c[1])];
+    const [x1, y1] = [Math.min(...xs), Math.min(...ys)];
+    return { x: x + x1 * cell, y: y + y1 * cell, w: (Math.max(...xs) - x1 + 1) * cell, h: (Math.max(...ys) - y1 + 1) * cell };
   }
 
-  /** Механика встретилась впервые — подсказка и рука на первый такой предмет (один раз за игру) и событие для обучения. */
+  /** Поезд, которому мешает другой: полезнее всего выпустить (больше открытых грядок). */
+  private blockedTrain(ok: (q: Train) => boolean = () => true): Train | null {
+    const list = [...this.G.yard.values()].filter((q) => q.open && !this.G.pathFree(q) && ok(q));
+    const ex = this.G.exCount();
+    const use = (q: Train) => Math.min(q.cap, this.G.seen(q, ex));
+    return list.sort((a, b) => use(b) - use(a))[0] ?? null;
+  }
+
+  /** Сценарий уровня: 1 — выезд и сбор, 2 — навес, 3 — ходы, 4 — буксир, дальше — первая встреча с механикой. */
+  private startCoach() {
+    if (!coachOn()) return;
+    const save = SaveService.load();
+    // Уровни 1–4 учат только при первом прохождении; навес — на первом уровне, где поезд под него встал.
+    const first = save.level <= this.level;
+    const say = (id: string) => t(`coach_${id}` as Parameters<typeof t>[0]);
+    const G = this.G;
+    const make = (name: string, steps: CoachStep[], finished: () => boolean) => this.lessons.push(() => new Coach(this, name, steps, finished, () => this.nextLesson()));
+    if (this.level === 1 && first && !tutDone('l1')) {
+      let stuck: Train | null = null;
+      const riding = () => [...this.moving.values()][0]?.units ?? [];
+      const got = () => [...this.haul.values()].reduce((s, n) => s + n, 0);
+      const c = () => this.coach!;
+      // Закрытый поезд, которому мешает поезд со свободным путём: его можно сразу и выпустить.
+      const opens = (q: Train) => ((o) => (o && G.pathFree(o) && G.room(o) ? o : null))(this.blockerOf(q));
+      const tight = () => this.blockedTrain((q) => !!opens(q));
+      const exit = () => (this.blockedTaps && stuck ? opens(stuck) : null);
+      make('l1', [
+        { id: 'tap', text: say('tap'), when: () => G.launched === 0, hole: () => this.trainRect(G.freeList()[0]) },
+        { id: 'edge', text: say('edge'), tap: true, when: () => got() >= 1, hole: () => this.L.frame },
+        { id: 'slots', text: say('slots'), tap: true, when: () => c().did('edge'), hole: () => around(...riding()) },
+        { id: 'blocked', text: say('blocked'), when: () => c().did('slots') && !this.blockedTaps && !!(stuck = tight()), hole: () => this.trainRect(stuck) },
+        { id: 'free', text: say('free'), when: () => !!exit(), hole: () => this.trainRect(exit()) },
+      ], () => c().did('slots') && (this.blockedTaps ? !exit() : !tight()));
+    }
+    if (this.level === 3 && first && !tutDone('moves')) make('moves', [{ id: 'moves', text: say('moves'), tap: true, when: () => true, hole: () => box(W / 2 - 330, this.hud.moves.y, 270, 86) }], () => this.coach!.did('moves'));
+    if (this.level === 4 && first && !tutDone('tow')) {
+      // Буксир для обучения — подарок, один раз.
+      if (!save.flags.tow_gift) {
+        SaveService.update((d) => {
+          d.boosters.tow++;
+          d.flags.tow_gift = true;
+        });
+        this.syncBadge('tow');
+      }
+      const btn = () => this.boosterUi.get('tow')!;
+      make('tow', [
+        { id: 'tow', text: say('tow'), when: () => !this.towed && this.picking !== 'tow' && !!this.blockedTrain(), hole: () => box(btn().x, btn().y, 170) },
+        { id: 'tow_pick', text: say('tow_pick'), when: () => this.picking === 'tow', hole: () => this.trainRect(this.blockedTrain()) },
+      ], () => this.towed > 0 || SaveService.load().boosters.tow < 1);
+    }
+    this.introMechanic();
+    // Последним: он ждёт первого поезда под навесом, остальные — с самого начала.
+    if (this.level >= 2 && save.level <= 10 && !tutDone('shed')) {
+      const c = () => this.coach!;
+      make('shed', [
+        { id: 'shed', text: say('shed'), when: () => !this.shedSent && G.shed.length > 0 && !this.shedDirty && G.movesLeft() > 0 && G.room(G.shed[0]), hole: () => around(this.shedZones[0]) },
+        { id: 'long', text: say('long'), tap: true, when: () => this.shedSent > 0, hole: () => box(W / 2, this.hud.shed.y, 330, 86) },
+      ], () => c().did('long'));
+    }
+    this.nextLesson();
+  }
+
+  private nextLesson() {
+    this.coach = this.lessons.shift()?.() ?? null;
+  }
+
+  /** Кто стоит на пути поезда (без поворотов двора — на 1-м уровне их нет). */
+  private blockerOf(tr: Train): Train | null {
+    const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][tr.d];
+    for (let k = 1; k < 10; k++) {
+      const o = this.G.occ[tr.y + dy * k]?.[tr.x + dx * k];
+      if (o && o !== tr) return o;
+    }
+    return null;
+  }
+
+  /** Механика встретилась впервые — короткая сцена на первом таком предмете (один раз за игру) и событие. */
   private introMechanic() {
     const flags = SaveService.load().flags;
     const m = mechanicsOf(this.lv).find((k) => !flags[`mech_${k}`]);
     if (!m) return;
-    SaveService.update((d) => void (d.flags[`mech_${m}`] = true));
+    const id = `mech_${m}` as const;
+    this.lessons.push(() => new Coach(this, id, [{ id, text: t(`hint_${id}`).replace('\n', ' '), tap: true, when: () => true, hole: () => this.mechanicAt(m) }], () => this.coach!.did(id), () => {
+      SaveService.update((d) => void (d.flags[id] = true));
+      this.nextLesson();
+    }));
     this.game.events.emit(MECHANIC_INTRO, { mechanic: m, level: this.level });
-    this.setHint(`mech_${m}`, 9000);
-    const at = this.mechanicAt(m);
-    if (at) this.pointer = addPointer(this, at.x + 10, at.y + 10);
   }
 
   /** Где на экране первый предмет механики. */
-  private mechanicAt(m: Mechanic): Pos | null {
+  private mechanicAt(m: Mechanic): Rect | null {
     const { field, yard } = this.L;
-    const bed = (x: number, y: number, s = 1) => ({ x: field.x + (x + s / 2) * field.cell, y: field.y + (y + s / 2) * field.cell });
-    const slot = (x: number, y: number) => ({ x: yard.x + (x + 0.5) * yard.cell, y: yard.y + (y + 0.5) * yard.cell });
+    const bed = (x: number, y: number, s = 1) => ({ x: field.x + x * field.cell, y: field.y + y * field.cell, w: s * field.cell, h: s * field.cell });
+    const slot = (x: number, y: number) => ({ x: yard.x + x * yard.cell, y: yard.y + y * yard.cell, w: yard.cell, h: yard.cell });
     const { lv, G } = this;
-    const train = (ok: (t: Train) => boolean) => {
-      const tr = [...G.yard.values()].find(ok);
-      return tr ? slot(tr.x, tr.y) : null;
-    };
+    const train = (ok: (t: Train) => boolean) => this.trainRect([...G.yard.values()].find(ok));
     if (m === 'weed') {
       const y = lv.g.findIndex((r) => r.includes(WEED));
       return bed(lv.g[y].indexOf(WEED), y);
@@ -717,45 +803,18 @@ export class LevelScene extends Phaser.Scene {
     return train((t) => !!t.comb);
   }
 
-  private setHint(step: HintStep, hold = 0) {
+  /** Подсказка у навеса, пока бустер ждёт выбора поезда. */
+  private setHint(step: HintStep) {
     this.hint?.destroy();
-    this.pointer?.destroy();
-    this.hint = this.pointer = null;
+    this.hint = null;
     this.hintStep = step;
-    if (!step) return;
-    const { shed, frame } = this.L;
-    const y = step === 'shed' ? frame.y + frame.h - 70 : shed.y + shed.h / 2;
-    const hint = addNote(this, W / 2, y, t(`hint_${step}`)).setDepth(Z.hint);
+    // В обучении буксиру то же самое говорит пёс.
+    if (!step || this.coach) return;
+    const { shed } = this.L;
+    const hint = addNote(this, W / 2, shed.y + shed.h / 2, t(`hint_${step}`)).setDepth(Z.hint);
     if (hint.width > W - 80) hint.setScale((W - 80) / hint.width);
     pop(this, hint);
     this.hint = hint;
-    if (hold) this.time.delayedCall(hold, () => this.hint === hint && this.setHint(''));
-    if (step === 'tap') {
-      const tr = this.G.freeList()[0];
-      const v = tr && this.yardViews.get(tr.id);
-      if (v) this.pointer = addPointer(this, v.x + 10, v.y + 10);
-    }
-    if (step === 'tow_intro') {
-      const ui = this.boosterUi.get('tow');
-      if (ui) this.pointer = addPointer(this, ui.x + 20, ui.y + 10);
-      SaveService.update((d) => void (d.flags.tow_intro = true));
-    }
-    if (step === 'shed') {
-      const zone = this.shedZones[0];
-      if (zone) this.pointer = addPointer(this, zone.x + zone.width / 2 - 30, zone.y);
-    }
-  }
-
-  private syncHints() {
-    const G = this.G;
-    if (this.hintStep === 'tap' && G.launched > 0) this.setHint('slots', 6000);
-    // Подсказка о механике — до первого выезда.
-    if (this.hintStep.startsWith('mech_') && G.launched > 0) this.setHint('');
-    if (this.level === 2 && !this.shedHinted && G.shed.length && !this.shedDirty) {
-      this.shedHinted = true;
-      this.setHint('shed');
-    }
-    if (this.hintStep === 'shed' && !G.shed.length) this.setHint('');
   }
 
   // ---------- конец уровня ----------
