@@ -1,0 +1,497 @@
+// Рисунки предметов фермы (этап 5): у каждого типа каталога (src/data/buildings.ts) — картинка с листа или рисунок
+// кодом. Рисунок кодом один раз превращается в текстуру `item:<тип>`, поэтому и на карте, и в магазине, и призраком
+// при расстановке предмет — обычная картинка. Дорожки и заборы — текстуры по соседям (16 вариантов).
+// Листов новых построек и декора ещё нет — промпты в docs/ART-TODO.md; появятся файлы — подхватятся сами.
+
+import Phaser from 'phaser';
+import type { ItemType } from '../data/buildings';
+import { def } from '../data/buildings';
+import { artKey, hasArt, itemArtName } from './art';
+import { drawAppleTree, drawBarn, drawFlowerbed, drawForestTree, drawHouse, drawSign } from './farmArt';
+import { OUTLINE } from './icons';
+import { drawFlower } from './kit';
+import { drawBed } from './levelArt';
+
+/** Клетка карты — 44 pt узкого экрана (план, шаг 5.1). */
+export const CELL = 132;
+
+// ── Перо: рисование в долях стороны предмета, (0, 0) — середина нижнего края, вверх — минус ─────────────────────
+
+class Pen {
+  readonly lw: number;
+  constructor(readonly g: Phaser.GameObjects.Graphics, readonly ox: number, readonly oy: number, readonly s: number, cells: number) {
+    this.lw = cells > 1 ? 5 : 4;
+  }
+  X = (x: number) => this.ox + x * this.s;
+  Y = (y: number) => this.oy + y * this.s;
+  shadow(w = 0.9, h = 0.16, y = -0.05) {
+    this.g.fillStyle(0x1d3a12, 0.22).fillEllipse(this.X(0), this.Y(y), w * this.s, h * this.s);
+    return this;
+  }
+  /** Прямоугольник: x — середина, y — низ. */
+  box(x: number, y: number, w: number, h: number, fill: number, r = 0.015) {
+    const { g, s, lw } = this;
+    const [l, t] = [this.X(x - w / 2), this.Y(y - h)];
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(l - lw / 2, t - lw / 2, w * s + lw, h * s + lw, r * s + lw / 2);
+    g.fillStyle(fill, 1).fillRoundedRect(l + lw / 2, t + lw / 2, w * s - lw, h * s - lw, Math.max(1, r * s - lw / 2));
+    return this;
+  }
+  /** Без контура — полосы, блики, проёмы. */
+  flat(x: number, y: number, w: number, h: number, fill: number, a = 1) {
+    this.g.fillStyle(fill, a).fillRect(this.X(x - w / 2), this.Y(y - h), w * this.s, h * this.s);
+    return this;
+  }
+  poly(pts: [number, number][], fill: number) {
+    const v = pts.map(([x, y]) => new Phaser.Math.Vector2(this.X(x), this.Y(y)));
+    this.g.fillStyle(fill, 1).fillPoints(v, true);
+    this.g.lineStyle(this.lw, OUTLINE, 1).strokePoints(v, true, true);
+    return this;
+  }
+  oval(x: number, y: number, w: number, h: number, fill: number) {
+    const { g, s, lw } = this;
+    g.fillStyle(OUTLINE, 1).fillEllipse(this.X(x), this.Y(y), w * s + lw, h * s + lw);
+    g.fillStyle(fill, 1).fillEllipse(this.X(x), this.Y(y), w * s - lw, h * s - lw);
+    return this;
+  }
+  spot(x: number, y: number, w: number, h: number, fill: number, a = 1) {
+    this.g.fillStyle(fill, a).fillEllipse(this.X(x), this.Y(y), w * this.s, h * this.s);
+    return this;
+  }
+  line(x1: number, y1: number, x2: number, y2: number, color: number = OUTLINE, w = 1) {
+    this.g.lineStyle(this.lw * w, color, 1).lineBetween(this.X(x1), this.Y(y1), this.X(x2), this.Y(y2));
+    return this;
+  }
+  /** Палка с контуром. */
+  rod(x1: number, y1: number, x2: number, y2: number, color: number, w = 0.05) {
+    this.g.lineStyle(w * this.s + this.lw, OUTLINE, 1).lineBetween(this.X(x1), this.Y(y1), this.X(x2), this.Y(y2));
+    this.g.lineStyle(w * this.s - this.lw * 0.6, color, 1).lineBetween(this.X(x1), this.Y(y1), this.X(x2), this.Y(y2));
+    return this;
+  }
+  flower(x: number, y: number, r: number, color: number) {
+    drawFlower(this.g, this.X(x), this.Y(y), r * this.s, color);
+    return this;
+  }
+  /** Куст-облачко: тёмный низ, светлый верх. */
+  bush(x: number, y: number, r: number, light = 0x62bf4a, dark = 0x3f9a3a) {
+    this.oval(x, y, r * 2, r * 1.8, dark);
+    return this.spot(x - r * 0.15, y - r * 0.2, r * 1.35, r * 1.1, light);
+  }
+  window(x: number, y: number, w = 0.12, h = 0.13) {
+    this.box(x, y, w, h, 0xffd86a);
+    this.flat(x - w * 0.18, y - h * 0.5, w * 0.24, h * 0.32, 0xfff3b0);
+    return this.line(x, y - h * 0.12, x, y - h * 0.88, 0xfff1d6, 0.7).line(x - w * 0.38, y - h * 0.5, x + w * 0.38, y - h * 0.5, 0xfff1d6, 0.7);
+  }
+  door(x: number, y: number, w: number, h: number, fill: number) {
+    this.box(x, y, w, h, fill, w * 0.35);
+    this.flat(x, y, w - 0.02, h * 0.3, fill);
+    this.spot(x + w * 0.27, y - h * 0.42, 0.02, 0.02, 0xffd86a);
+    return this;
+  }
+}
+
+interface House {
+  wall: number;
+  roof: number;
+  dark: number;
+  /** Высота стен, ширина. */
+  h?: number;
+  w?: number;
+  /** Полосы на стенах. */
+  trim?: number;
+  chimney?: boolean;
+}
+/** Домик по параметрам: цоколь, стены, крыша-трапеция с черепицей. Дверь и вывеску дорисовывает предмет. */
+function hut(p: Pen, o: House) {
+  const h = o.h ?? 0.42;
+  const w = o.w ?? 0.8;
+  p.shadow(w + 0.14, 0.18);
+  p.box(0, -0.06, w, h, o.wall);
+  p.box(0, -0.05, w, 0.07, 0xc9bca6);
+  if (o.trim !== undefined) for (const k of [-0.46, 0.46]) p.flat(k * w, -0.12, 0.035, h - 0.08, o.trim);
+  const b = -0.06 - h + 0.05;
+  if (o.chimney) p.box(w * 0.28, b - 0.24, 0.1, 0.2, 0xb9ad9c).box(w * 0.28, b - 0.42, 0.13, 0.045, 0x9a8e7d);
+  p.poly([[-w / 2 - 0.07, b], [w / 2 + 0.07, b], [w / 2 - 0.1, b - 0.32], [-w / 2 + 0.1, b - 0.32]], o.roof);
+  for (let i = 1; i < 4; i++) p.line(-w / 2 - 0.05 + i * 0.043, b - i * 0.08, w / 2 + 0.05 - i * 0.043, b - i * 0.08, o.dark, 0.8);
+  p.flat(0, b - 0.28, w - 0.24, 0.022, 0xffffff, 0.35);
+  return b;
+}
+/** Вывеска-круг со значком. */
+const badge = (p: Pen, x: number, y: number, fill: number, r = 0.18) => p.oval(x, y, r, r, 0xfff1d6).spot(x, y, r * 0.72, r * 0.72, fill);
+/** Полосатый навес от x1 до x2. */
+function awning(p: Pen, x: number, y: number, w: number, h: number, a: number, b = 0xfff6e4, n = 8) {
+  p.box(x, y, w, h, b);
+  for (let i = 0; i < n; i += 2) p.flat(x - w / 2 + (w * (i + 0.5)) / n, y - 0.008, w / n, h - 0.016, a);
+  for (let i = 0; i < n; i++) p.spot(x - w / 2 + (w * (i + 0.5)) / n, y, w / n, 0.05, i % 2 ? b : a);
+}
+const WOOD = 0xb9793f;
+const IRON = 0x2f4a48;
+
+/** Рисунки кодом. У дома, амбара, яблони, клумбы, куста, камня и таблички — функции этапа 1Б. */
+const DRAW: Partial<Record<ItemType, (p: Pen) => void>> = {
+  house: (p) => drawHouse(p.g, p.X(-0.5), p.Y(-1), p.s),
+  barn: (p) => drawBarn(p.g, p.X(-0.5), p.Y(-1), p.s),
+  tree: (p) => drawAppleTree(p.g, p.X(-0.5), p.Y(-1), p.s),
+  flowers: (p) => drawFlowerbed(p.g, p.X(-0.5), p.Y(-1), p.s),
+  bush: (p) => drawForestTree(p.g, p.X(0), p.Y(-0.06), p.s * 0.36, 0x6cbd4e, 0x408d38),
+  rock: (p) => void p.shadow(0.6, 0.2).oval(0, -0.2, 0.56, 0.36, 0xa7a39b).spot(-0.06, -0.26, 0.26, 0.13, 0xd3cfc6),
+  sign: (p) => drawSign(p.g, p.X(0), p.Y(-0.04), p.s * 0.8),
+  bed: (p) => drawBed(p.g, p.X(-0.47), p.Y(-0.97), p.s * 0.94, false, 7),
+
+  coop: (p) => {
+    hut(p, { wall: 0xc8423b, roof: 0x6b6f78, dark: 0x50545c, trim: 0xfff6e4, w: 0.7 });
+    p.door(0, -0.1, 0.18, 0.24, 0x5a3416).window(0.24, -0.24).window(-0.24, -0.24);
+    p.oval(-0.36, -0.08, 0.14, 0.12, 0xffffff).oval(-0.41, -0.15, 0.08, 0.08, 0xffffff).spot(-0.41, -0.2, 0.05, 0.03, 0xe8423f).spot(-0.46, -0.15, 0.03, 0.02, 0xff9a1f);
+  },
+  cottage: (p) => {
+    hut(p, { wall: 0xfff6e4, roof: 0x4c8fd6, dark: 0x3a6fae, chimney: true, trim: 0xb9793f });
+    p.door(0, -0.09, 0.17, 0.26, 0x3a7f56).window(-0.25, -0.2).window(0.25, -0.2);
+    for (const [i, x] of [-0.4, -0.33, 0.33, 0.4].entries()) p.bush(x, -0.09, 0.06).flower(x, -0.13, 0.03, i % 2 ? 0xffffff : 0xff8fb1);
+  },
+  mill: (p) => {
+    p.shadow(0.7, 0.18).poly([[-0.26, -0.06], [0.26, -0.06], [0.18, -0.62], [-0.18, -0.62]], 0xe6d6b8);
+    p.poly([[-0.22, -0.6], [0.22, -0.6], [0, -0.88]], 0xd9533f).door(0, -0.07, 0.16, 0.24, 0xb5622b).window(0, -0.4, 0.09, 0.1);
+    for (const a of [0.4, 1.97, 3.54, 5.11]) {
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      p.poly([[c * 0.06, -0.66 + s * 0.06], [c * 0.42 - s * 0.03, -0.66 + s * 0.42 + c * 0.03], [c * 0.42 - s * 0.14, -0.66 + s * 0.42 + c * 0.14], [c * 0.12 - s * 0.12, -0.66 + s * 0.12 + c * 0.12]], 0xfff1d6);
+    }
+    p.oval(0, -0.66, 0.1, 0.1, WOOD);
+  },
+  garage: (p) => {
+    hut(p, { wall: 0xe9dcc4, roof: 0x6d8fae, dark: 0x54718c, w: 0.86, h: 0.44 });
+    p.box(-0.08, -0.06, 0.52, 0.34, 0x9fb3c4);
+    for (let i = 0; i < 4; i++) p.flat(-0.08, -0.09 - i * 0.08, 0.48, 0.035, i % 2 ? 0xffffff : 0xff9a3f);
+    p.window(0.3, -0.2, 0.12, 0.13);
+    badge(p, 0, -0.6, 0xff8a1f, 0.2);
+    p.oval(0.42, -0.07, 0.16, 0.16, 0x3b3f46).spot(0.42, -0.07, 0.07, 0.07, 0xffc928);
+  },
+  smithy: (p) => {
+    hut(p, { wall: 0x9d968c, roof: 0x5b5f6b, dark: 0x444855, chimney: true });
+    p.box(-0.14, -0.06, 0.3, 0.28, 0x3a2418, 0.1).spot(-0.14, -0.13, 0.22, 0.13, 0xff7a1f).spot(-0.14, -0.12, 0.12, 0.08, 0xffe07a);
+    p.window(0.24, -0.2, 0.12, 0.13);
+    p.box(0.32, -0.02, 0.09, 0.09, 0x8d5a32).poly([[0.2, -0.17], [0.46, -0.17], [0.4, -0.1], [0.25, -0.1]], 0x59606b);
+    badge(p, 0, -0.6, 0x59606b, 0.2);
+  },
+  bakery: (p) => {
+    hut(p, { wall: 0xffe9c6, roof: 0xf08a3c, dark: 0xc4651f, chimney: true });
+    awning(p, 0.2, -0.3, 0.36, 0.09, 0xe8423f, 0xfff6e4, 6);
+    p.box(0.2, -0.1, 0.3, 0.15, 0x8fd0e8).oval(0.12, -0.13, 0.09, 0.06, 0xd98a3a).oval(0.22, -0.13, 0.09, 0.06, 0xe5a14e).oval(0.3, -0.13, 0.07, 0.06, 0xd98a3a);
+    p.door(-0.2, -0.09, 0.17, 0.26, 0x9a5a2a);
+    p.oval(0, -0.6, 0.22, 0.18, 0xd98a3a).spot(-0.045, -0.6, 0.06, 0.07, 0xf08a3c).spot(0.045, -0.6, 0.06, 0.07, 0xf08a3c);
+  },
+  dairy: (p) => {
+    p.box(0.36, -0.08, 0.2, 0.62, 0xdfe6ea, 0.03).poly([[0.25, -0.69], [0.47, -0.69], [0.36, -0.82]], 0x8fa3ad);
+    for (let i = 1; i < 5; i++) p.line(0.27, -0.08 - i * 0.12, 0.45, -0.08 - i * 0.12, 0xb4c2c9, 0.7);
+    hut(p, { wall: 0xf6fbf4, roof: 0x58b89a, dark: 0x3d9379, w: 0.72, h: 0.36, trim: 0x9fdcc4 });
+    p.door(-0.05, -0.08, 0.2, 0.24, 0x3d9379).window(-0.26, -0.18, 0.1, 0.11).window(0.2, -0.18, 0.1, 0.11);
+    badge(p, 0, -0.52, 0x8fd0e8, 0.15);
+    for (const x of [-0.42, -0.34]) p.box(x, -0.03, 0.07, 0.12, 0xc9d3d9, 0.02).box(x, -0.14, 0.04, 0.03, 0xaab6bd);
+  },
+  market: (p) => {
+    p.shadow(0.96, 0.18);
+    for (const x of [-0.4, 0, 0.4]) p.rod(x, -0.08, x, -0.55, WOOD, 0.035);
+    p.box(0, -0.06, 0.86, 0.17, 0xc98a4a).flat(0, -0.18, 0.84, 0.025, 0xe5b070);
+    const c = [0xff8a1f, 0x45b844, 0xe8423f, 0x8a4fd0, 0xf0bf25];
+    c.forEach((k, i) => {
+      const x = -0.34 + i * 0.17;
+      p.box(x, -0.21, 0.14, 0.06, 0x9a5a2a);
+      for (const dx of [-0.04, 0, 0.04]) p.oval(x + dx, -0.28, 0.055, 0.055, k);
+    });
+    awning(p, -0.23, -0.5, 0.48, 0.16, 0xe8423f);
+    awning(p, 0.23, -0.5, 0.48, 0.16, 0x3b78e0);
+    p.rod(0, -0.66, 0, -0.82, WOOD, 0.025).poly([[0.01, -0.82], [0.2, -0.77], [0.01, -0.71]], 0xffc928);
+  },
+  workshop: (p) => {
+    hut(p, { wall: 0xe5c79a, roof: 0x5a9f4a, dark: 0x3f7a35, trim: 0x8d5a32 });
+    p.box(-0.12, -0.06, 0.36, 0.28, 0x8d5a32).flat(-0.12, -0.08, 0.02, 0.24, OUTLINE).window(0.25, -0.2);
+    for (let i = 0; i < 8; i++) p.oval(Math.cos((i * Math.PI) / 4) * 0.11, -0.62 + Math.sin((i * Math.PI) / 4) * 0.11, 0.07, 0.07, 0xb7c0c8);
+    p.oval(0, -0.62, 0.22, 0.22, 0xb7c0c8).oval(0, -0.62, 0.08, 0.08, 0x5a9f4a);
+    p.rod(0.4, -0.04, 0.44, -0.34, 0x8d5a32, 0.025).box(0.44, -0.32, 0.13, 0.06, 0x7b848c);
+  },
+  cheese: (p) => {
+    hut(p, { wall: 0xfff1cf, roof: 0xf2b632, dark: 0xc98d17, w: 0.86, h: 0.36, chimney: true, trim: 0xd99b55 });
+    p.door(0, -0.08, 0.22, 0.25, 0xa8642c);
+    for (const x of [-0.31, -0.2, 0.2, 0.31]) p.window(x, -0.18, 0.08, 0.11);
+    p.oval(0, -0.56, 0.24, 0.24, 0xffd23f).spot(-0.05, -0.6, 0.05, 0.05, 0xd99a1a).spot(0.05, -0.55, 0.06, 0.06, 0xd99a1a).spot(-0.02, -0.51, 0.04, 0.04, 0xd99a1a);
+    p.oval(0.4, -0.05, 0.16, 0.1, 0xffd23f).oval(0.38, -0.11, 0.13, 0.08, 0xffc21f);
+  },
+  townhall: (p) => {
+    p.shadow(0.98, 0.18);
+    p.box(0, -0.5, 0.22, 0.36, 0xf6ead0).poly([[-0.15, -0.85], [0.15, -0.85], [0, -1.04]], 0x3f7f9f).oval(0, -0.72, 0.15, 0.15, 0xffffff);
+    p.line(0, -0.72, 0, -0.77, OUTLINE, 0.8).line(0, -0.72, 0.035, -0.7, OUTLINE, 0.8);
+    p.rod(0, -1.02, 0, -1.18, 0x8d5a32, 0.015).poly([[0.005, -1.18], [0.13, -1.145], [0.005, -1.11]], 0xe8423f);
+    p.box(0, -0.06, 0.88, 0.4, 0xf6ead0);
+    p.poly([[-0.48, -0.45], [0.48, -0.45], [0.36, -0.56], [-0.36, -0.56]], 0x3f7f9f).poly([[-0.24, -0.45], [0.24, -0.45], [0, -0.62]], 0xfff6e4);
+    p.door(0, -0.09, 0.15, 0.25, 0x8a3f2a);
+    for (const x of [-0.2, -0.11, 0.11, 0.2]) p.box(x, -0.08, 0.045, 0.35, 0xffffff, 0.01);
+    for (const x of [-0.34, 0.34]) p.window(x, -0.18, 0.1, 0.15);
+    p.box(0, -0.02, 0.54, 0.05, 0xdcd3c0).box(0, -0.06, 0.48, 0.04, 0xece4d2);
+  },
+
+  lamp: (p) => void p.shadow(0.4, 0.14).spot(0, -0.86, 0.6, 0.6, 0xfff0a0, 0.3).rod(0, -0.06, 0, -0.78, WOOD, 0.08).box(0, -0.74, 0.24, 0.26, 0xffd86a, 0.04).flat(-0.04, -0.8, 0.06, 0.14, 0xfff6c8).poly([[-0.17, -0.99], [0.17, -0.99], [0, -1.14]], 0x7a4b2a),
+  scarecrow: (p) => {
+    p.shadow(0.5, 0.14).rod(0, -0.05, 0, -0.6, WOOD, 0.06).rod(-0.38, -0.58, 0.38, -0.58, WOOD, 0.05);
+    p.poly([[-0.34, -0.68], [0.34, -0.68], [0.32, -0.5], [0.17, -0.52], [0.19, -0.26], [-0.19, -0.26], [-0.17, -0.52], [-0.32, -0.5]], 0x3f78d0);
+    p.box(0.05, -0.34, 0.11, 0.1, 0xe8423f).oval(0, -0.8, 0.28, 0.26, 0xf3d9a0).spot(-0.05, -0.82, 0.03, 0.04, 0x2a1a10).spot(0.05, -0.82, 0.03, 0.04, 0x2a1a10).line(-0.05, -0.74, 0.05, -0.74, 0x8a3f2a, 0.8);
+    p.oval(0, -0.91, 0.46, 0.1, 0xf2c45a).poly([[-0.13, -0.92], [0.13, -0.92], [0.05, -1.1], [-0.07, -1.08]], 0xf2c45a).flat(0, -0.92, 0.24, 0.035, 0xe8423f);
+  },
+  hay: (p) => {
+    p.shadow(0.95, 0.22);
+    for (const [x, y] of [[-0.2, -0.24], [0.22, -0.2]]) p.oval(x, y, 0.46, 0.42, 0xf0c24a).spot(x, y, 0.3, 0.27, 0xd9a62f).spot(x, y, 0.22, 0.19, 0xf0c24a).spot(x, y, 0.1, 0.09, 0xd9a62f);
+  },
+  bench: (p) => {
+    p.shadow(0.9, 0.18);
+    for (const x of [-0.3, 0.3]) p.box(x, -0.06, 0.07, 0.26, 0x8d5a32);
+    p.box(0, -0.42, 0.84, 0.09, WOOD).box(0, -0.54, 0.84, 0.09, 0xcf8c4c).box(0, -0.26, 0.9, 0.1, 0xd99b55);
+  },
+  mailbox: (p) => void p.shadow(0.4, 0.14).rod(0, -0.05, 0, -0.5, WOOD, 0.08).box(0, -0.48, 0.46, 0.3, 0xe8423f, 0.12).flat(0, -0.5, 0.4, 0.05, 0xb8322f).box(-0.08, -0.6, 0.16, 0.07, 0xfff6e4).rod(0.26, -0.6, 0.26, -0.9, 0xffc928, 0.03).box(0.32, -0.82, 0.13, 0.09, 0xffc928),
+  woodpile: (p) => {
+    p.shadow(0.95, 0.2);
+    for (const [n, y] of [[4, -0.17], [3, -0.35], [2, -0.53]]) for (let i = 0; i < n; i++) p.oval((i - (n - 1) / 2) * 0.22, y, 0.22, 0.21, 0xe5b878).spot((i - (n - 1) / 2) * 0.22, y, 0.1, 0.09, 0xc98a4a);
+  },
+  well: (p) => {
+    p.shadow(0.9, 0.22).rod(-0.27, -0.3, -0.27, -0.78, WOOD, 0.06).rod(0.27, -0.3, 0.27, -0.78, WOOD, 0.06).rod(-0.24, -0.62, 0.24, -0.62, 0x8d5a32, 0.04);
+    p.line(0, -0.6, 0, -0.46, 0xe8d4a8).box(0, -0.36, 0.15, 0.13, 0x9a5a2a).box(0, -0.08, 0.72, 0.3, 0xb9ad9c, 0.08).oval(0, -0.37, 0.72, 0.17, 0xd5cbbd).spot(0, -0.37, 0.54, 0.1, 0x3b78a8);
+    for (const [x, y] of [[-0.22, -0.14], [0.02, -0.19], [0.24, -0.13]]) p.box(x, y, 0.17, 0.09, 0xcfc4b4, 0.03);
+    p.poly([[-0.44, -0.74], [0.44, -0.74], [0.24, -1.02], [-0.24, -1.02]], 0xd9533f).line(-0.36, -0.84, 0.36, -0.84, 0xa8372a);
+  },
+  beehive: (p) => {
+    p.shadow(0.6, 0.18);
+    [[0.6, -0.16], [0.62, -0.32], [0.52, -0.47], [0.34, -0.6]].forEach(([w, y], i) => p.oval(0, y, w, 0.22, i % 2 ? 0xffc21f : 0xf0ae1a));
+    p.spot(0, -0.2, 0.15, 0.14, 0x4a2e1b);
+    for (const [x, y] of [[-0.36, -0.62], [0.36, -0.5]]) p.spot(x, y - 0.06, 0.1, 0.07, 0xffffff, 0.9).oval(x, y, 0.13, 0.09, 0xffd23f).flat(x, y + 0.035, 0.025, 0.07, OUTLINE);
+  },
+  cart: (p) => {
+    p.shadow(0.95, 0.2).rod(0.34, -0.26, 0.5, -0.12, WOOD, 0.04);
+    [0xff8fb1, 0xffffff, 0xffd23f, 0xc79bff, 0xff5d7a].forEach((c, i) => p.bush(-0.28 + i * 0.13, -0.5 - (i % 2) * 0.05, 0.1).flower(-0.28 + i * 0.13, -0.56 - (i % 2) * 0.05, 0.075, c));
+    p.poly([[-0.42, -0.5], [0.38, -0.5], [0.32, -0.22], [-0.36, -0.22]], WOOD).line(-0.39, -0.36, 0.35, -0.36, 0x8d5a32);
+    for (const x of [-0.2, 0.18]) p.oval(x, -0.17, 0.27, 0.27, 0x8d5a32).spot(x, -0.17, 0.15, 0.15, 0xd99b55).spot(x, -0.17, 0.06, 0.06, OUTLINE);
+  },
+  swing: (p) => {
+    p.shadow(0.9, 0.18).rod(-0.42, -0.05, -0.3, -0.95, WOOD, 0.06).rod(0.42, -0.05, 0.3, -0.95, WOOD, 0.06).rod(-0.38, -0.95, 0.38, -0.95, 0xcf8c4c, 0.07);
+    p.line(-0.16, -0.92, -0.16, -0.32, 0xf0dcae, 1.2).line(0.16, -0.92, 0.16, -0.32, 0xf0dcae, 1.2).box(0, -0.26, 0.42, 0.08, 0xe8423f);
+  },
+  pond: (p) => {
+    p.spot(0, -0.42, 0.98, 0.7, 0x4a7a2a, 0.35).oval(0, -0.44, 0.9, 0.62, 0xb9ad9c).oval(0, -0.44, 0.76, 0.5, 0x4fb4e0).spot(-0.08, -0.52, 0.42, 0.18, 0x9adcf5);
+    for (let i = 0; i < 14; i++) p.oval(Math.cos((i / 14) * 6.283) * 0.43, -0.44 + Math.sin((i / 14) * 6.283) * 0.29, 0.13, 0.1, i % 2 ? 0xd5cbbd : 0xb9ad9c);
+    p.spot(0.2, -0.32, 0.15, 0.08, 0x45a844).flower(0.2, -0.34, 0.04, 0xffb3cf).spot(-0.22, -0.34, 0.13, 0.07, 0x45a844);
+    p.oval(0.04, -0.47, 0.17, 0.1, 0xffffff).oval(0.1, -0.56, 0.09, 0.09, 0xffffff).spot(0.155, -0.555, 0.05, 0.025, 0xff9a1f).spot(0.11, -0.575, 0.014, 0.014, 0x2a1a10);
+  },
+  fountain: (p) => fountain(p, 0xcfc4b4, 2),
+
+  pots: (p) => {
+    p.shadow(0.85, 0.2);
+    for (const [x, y, w, c] of [[-0.25, -0.08, 0.26, 0xff5d7a], [0.24, -0.08, 0.28, 0xffd23f], [0, -0.02, 0.3, 0xc79bff]]) {
+      p.bush(x, y - w * 1.15, w * 0.55).flower(x - 0.05, y - w * 1.3, 0.08, c).flower(x + 0.07, y - w * 1.1, 0.07, 0xffffff);
+      p.poly([[x - w / 2, y - w * 0.8], [x + w / 2, y - w * 0.8], [x + w * 0.35, y], [x - w * 0.35, y]], 0xd9743f);
+    }
+  },
+  birch: (p) => {
+    p.shadow(0.7, 0.2).rod(0, -0.06, 0, -0.8, 0xffffff, 0.12);
+    for (const [y, d] of [[-0.18, 1], [-0.32, -1], [-0.46, 1]]) p.line(d * 0.05, y, d * -0.01, y, 0x3b3f46);
+    for (const [x, y, r] of [[-0.22, -0.8, 0.24], [0.22, -0.82, 0.24], [0, -1.05, 0.28], [0, -0.78, 0.22]]) p.bush(x, y, r, 0xc3e56a, 0x8fbf3e);
+  },
+  pumpkins: (p) => {
+    p.shadow(0.95, 0.24);
+    for (const [x, y, w] of [[-0.24, -0.24, 0.42], [0.25, -0.22, 0.4], [0, -0.42, 0.42]]) p.box(x, y - w * 0.36, 0.05, 0.1, 0x5a9f4a).oval(x, y, w, w * 0.8, 0xff8a1f).spot(x, y, w * 0.4, w * 0.7, 0xffa64a).spot(x - w * 0.15, y - w * 0.18, w * 0.16, w * 0.1, 0xffd9a8);
+  },
+  picnic: (p) => {
+    p.poly([[-0.46, -0.34], [0.1, -0.56], [0.46, -0.26], [-0.12, -0.04]], 0xe8423f);
+    for (let i = 1; i < 4; i++) p.line(-0.46 + i * 0.14, -0.34 - i * 0.055, -0.12 + i * 0.145, -0.04 - i * 0.055, 0xffffff, 1.4).line(-0.46 + i * 0.085, -0.34 + i * 0.075, 0.1 + i * 0.09, -0.56 + i * 0.075, 0xffffff, 1.4);
+    p.box(0.02, -0.26, 0.32, 0.2, 0xc98a4a, 0.04).line(-0.12, -0.36, 0.16, -0.36, 0x8d5a32).oval(-0.2, -0.26, 0.12, 0.12, 0xe8423f);
+  },
+  birdhouse: (p) => void p.shadow(0.4, 0.14).rod(0, -0.05, 0, -0.62, WOOD, 0.06).box(0, -0.6, 0.38, 0.32, 0x58b8c4).spot(0, -0.74, 0.13, 0.13, 0x4a2e1b).poly([[-0.29, -0.9], [0.29, -0.9], [0, -1.14]], 0xe8623f).oval(0.27, -0.68, 0.15, 0.12, 0x4c8fd6).spot(0.35, -0.69, 0.05, 0.03, 0xffb02e),
+  vane: (p) => void p.shadow(0.4, 0.14).rod(0, -0.05, 0, -1.0, WOOD, 0.05).rod(-0.32, -0.92, 0.3, -0.92, 0x8fa3ad, 0.03).poly([[0.26, -1.02], [0.44, -0.92], [0.26, -0.82]], 0xe8423f).poly([[-0.42, -1.02], [-0.26, -0.96], [-0.26, -0.88], [-0.42, -0.82]], 0xe8423f).oval(0, -1.12, 0.22, 0.16, 0xffc928).poly([[0.06, -1.16], [0.16, -1.2], [0.12, -1.09]], 0xe8423f),
+  cafe: (p) => {
+    p.shadow(0.95, 0.2);
+    for (const x of [-0.34, 0.34]) p.rod(x, -0.06, x, -0.26, 0x7a4b2a, 0.035).oval(x, -0.28, 0.26, 0.13, 0xd99b55).box(x * 1.32, -0.3, 0.06, 0.3, 0xcf8c4c);
+    p.rod(0, -0.06, 0, -0.4, 0x7a4b2a, 0.05).oval(0, -0.44, 0.5, 0.22, 0xffffff).spot(0, -0.46, 0.38, 0.14, 0xffd9e2).box(-0.07, -0.44, 0.09, 0.09, 0x8fd0e8).flower(0.09, -0.52, 0.06, 0xff5d7a);
+  },
+  rooster: (p) => {
+    p.shadow(0.6, 0.18).box(0, -0.05, 0.5, 0.22, 0xb9ad9c, 0.03).rod(0, -0.26, 0, -0.42, 0xffb02e, 0.05);
+    p.poly([[-0.16, -0.6], [-0.42, -0.9], [-0.44, -0.62], [-0.3, -0.46]], 0x3f8f5a).oval(-0.02, -0.56, 0.4, 0.34, 0xd9743f).oval(0.15, -0.78, 0.2, 0.26, 0xf0a04a).poly([[0.24, -0.8], [0.37, -0.76], [0.24, -0.72]], 0xffc928);
+    for (const x of [0.08, 0.15, 0.22]) p.oval(x, -0.93, 0.09, 0.11, 0xe8423f);
+    p.spot(0.18, -0.81, 0.03, 0.04, 0x2a1a10);
+  },
+  lanterns: (p) => {
+    p.shadow(0.95, 0.14).rod(-0.42, -0.05, -0.42, -0.95, WOOD, 0.05).rod(0.42, -0.05, 0.42, -0.95, WOOD, 0.05);
+    p.line(-0.42, -0.92, -0.2, -0.78).line(-0.2, -0.78, 0.2, -0.78).line(0.2, -0.78, 0.42, -0.92);
+    [0xe8423f, 0xffc928, 0x45b844, 0x4c8fd6].forEach((c, i) => p.oval(-0.27 + i * 0.18, -0.68 + (i === 0 || i === 3 ? -0.05 : 0), 0.15, 0.18, c).spot(-0.29 + i * 0.18, -0.72, 0.05, 0.07, 0xffffff, 0.6));
+  },
+  arch: (p) => garland(p, 0xffffff, 0xff8fb1),
+  gazebo: (p) => {
+    p.shadow(0.95, 0.22).oval(0, -0.16, 0.84, 0.26, 0xe8e0d2);
+    for (const x of [-0.34, -0.12, 0.12, 0.34]) p.rod(x, -0.12, x, -0.56, 0xffffff, 0.035);
+    p.box(0, -0.14, 0.72, 0.09, 0xffffff).flat(0, -0.12, 0.2, 0.13, 0xe8e0d2).poly([[-0.46, -0.54], [0.46, -0.54], [0.2, -0.82], [-0.2, -0.82]], 0x58b89a).poly([[-0.14, -0.8], [0.14, -0.8], [0, -0.96]], 0x58b89a).line(-0.37, -0.63, 0.37, -0.63, 0x3d9379).oval(0, -0.98, 0.07, 0.07, 0xffc928);
+  },
+  stage: (p) => {
+    p.shadow(0.98, 0.2).box(0, -0.2, 0.8, 0.5, 0x9a4a5a).poly([[-0.44, -0.72], [-0.2, -0.72], [-0.36, -0.22], [-0.44, -0.22]], 0xe8423f).poly([[0.44, -0.72], [0.2, -0.72], [0.36, -0.22], [0.44, -0.22]], 0xe8423f);
+    p.box(0, -0.06, 0.94, 0.17, 0xc98a4a).flat(0, -0.17, 0.9, 0.03, 0xe5b070).rod(0, -0.2, 0, -0.42, 0x59606b, 0.015).oval(0, -0.45, 0.06, 0.08, 0x3b3f46);
+    for (let i = 0; i < 7; i++) p.poly([[-0.42 + i * 0.12, -0.74], [-0.3 + i * 0.12, -0.74], [-0.36 + i * 0.12, -0.63]], [0xffc928, 0x45b844, 0x4c8fd6][i % 3]);
+  },
+
+  planter: (p) => {
+    p.shadow(0.85, 0.2);
+    for (let i = 0; i < 5; i++) p.bush(-0.26 + i * 0.13, -0.46 - (i % 2) * 0.1, 0.13).flower(-0.26 + i * 0.13, -0.53 - (i % 2) * 0.1, 0.09, [0xff5d7a, 0xffffff, 0xffd23f, 0xc79bff, 0xff8fb1][i]);
+    p.poly([[-0.4, -0.38], [0.4, -0.38], [0.3, -0.06], [-0.3, -0.06]], 0xd5cbbd).box(0, -0.34, 0.86, 0.09, 0xe8e0d2);
+  },
+  topiary: (p) => void p.shadow(0.55, 0.18).box(0, -0.05, 0.36, 0.2, 0xd9743f, 0.02).rod(0, -0.24, 0, -0.9, WOOD, 0.05).bush(0, -0.48, 0.25, 0x57b04a, 0x2f8038).bush(0, -0.9, 0.18, 0x57b04a, 0x2f8038),
+  citybench: (p) => {
+    p.shadow(0.9, 0.18);
+    for (const x of [-0.36, 0.36]) p.rod(x, -0.06, x, -0.56, IRON, 0.05).rod(x, -0.36, x * 0.82, -0.36, IRON, 0.04);
+    p.box(0, -0.42, 0.72, 0.07, 0xb5622b).box(0, -0.52, 0.72, 0.07, 0xcf7a3a).box(0, -0.24, 0.8, 0.09, 0xcf7a3a);
+  },
+  citylamp: (p) => {
+    p.shadow(0.4, 0.14).spot(0, -0.98, 0.8, 0.5, 0xfff0a0, 0.28).box(0, -0.05, 0.2, 0.1, IRON).rod(0, -0.1, 0, -0.96, IRON, 0.05).rod(-0.24, -0.82, 0.24, -0.82, IRON, 0.035);
+    for (const [x, y] of [[-0.24, -0.92], [0.24, -0.92], [0, -1.08]]) p.oval(x, y, 0.19, 0.19, 0xfff0a0).spot(x - 0.03, y - 0.03, 0.06, 0.06, 0xffffff);
+  },
+  parasol: (p) => {
+    p.shadow(0.95, 0.2).rod(0, -0.06, 0, -0.9, 0xe8e0d2, 0.03).oval(0, -0.34, 0.46, 0.18, 0xffffff);
+    for (const x of [-0.36, 0.36]) p.box(x, -0.05, 0.16, 0.18, 0xcf7a3a);
+    p.poly([[-0.48, -0.68], [0.48, -0.68], [0.26, -0.92], [0, -1.02], [-0.26, -0.92]], 0xffc928).poly([[-0.17, -0.68], [0.17, -0.68], [0, -1.02]], 0xfff6e4);
+  },
+  column: (p) => void p.shadow(0.55, 0.18).box(0, -0.05, 0.5, 0.1, IRON).box(0, -0.14, 0.42, 0.62, 0xf3e6c8).box(-0.08, -0.36, 0.17, 0.24, 0xe8423f).box(0.1, -0.24, 0.15, 0.22, 0x4c8fd6).box(0.09, -0.5, 0.17, 0.17, 0xffc928).box(0, -0.75, 0.52, 0.08, IRON).oval(0, -0.86, 0.42, 0.24, 0x3f8f5a).oval(0, -1.0, 0.08, 0.1, 0xffc928),
+  rosearch: (p) => garland(p, 0xf6f6f2, 0xe8283f),
+  bust: (p) => {
+    p.shadow(0.55, 0.18).box(0, -0.05, 0.48, 0.12, 0xb9b3a8).box(0, -0.16, 0.36, 0.34, 0xd5cfc4).box(0, -0.49, 0.44, 0.07, 0xb9b3a8);
+    p.poly([[-0.2, -0.56], [0.2, -0.56], [0.13, -0.74], [-0.13, -0.74]], 0xc9c3b8).oval(0, -0.83, 0.22, 0.26, 0xdcd6cb).oval(0, -0.93, 0.4, 0.09, 0xc9c3b8).box(0, -0.94, 0.2, 0.1, 0xc9c3b8, 0.04).flat(0, -0.28, 0.2, 0.06, 0xffc928);
+  },
+  clock: (p) => void p.shadow(0.45, 0.14).box(0, -0.05, 0.26, 0.13, IRON).rod(0, -0.16, 0, -0.76, IRON, 0.07).oval(0, -0.92, 0.42, 0.42, IRON).oval(0, -0.92, 0.32, 0.32, 0xfffaf0).line(0, -0.92, 0, -1.03).line(0, -0.92, 0.08, -0.88).oval(0, -1.17, 0.08, 0.08, 0xffc928),
+  kiosk: (p) => {
+    p.shadow(0.8, 0.2).box(0, -0.06, 0.66, 0.6, 0xfff1f4).box(0, -0.3, 0.5, 0.24, 0x8fd0e8).box(0, -0.26, 0.6, 0.06, 0xffffff);
+    awning(p, 0, -0.6, 0.82, 0.16, 0xff8fb1, 0xffffff, 8);
+    p.poly([[-0.09, -0.84], [0.09, -0.84], [0, -0.7]], 0xe5a14e).oval(0, -0.92, 0.22, 0.2, 0xffb3cf).spot(0, -1.02, 0.06, 0.06, 0xe8283f).flat(0, -0.1, 0.5, 0.09, 0xffc3d5);
+  },
+  balloon: (p) => {
+    p.shadow(0.5, 0.14).line(-0.2, -0.72, -0.11, -0.3).line(0.2, -0.72, 0.11, -0.3).box(0, -0.1, 0.27, 0.2, WOOD, 0.03).flat(0, -0.2, 0.24, 0.03, 0x8d5a32);
+    p.oval(0, -0.94, 0.72, 0.76, 0xe8423f).spot(0, -0.94, 0.42, 0.72, 0xffd23f).spot(0, -0.94, 0.17, 0.72, 0xe8423f).spot(-0.2, -1.1, 0.1, 0.16, 0xffffff, 0.5);
+  },
+  bigfountain: (p) => fountain(p, 0xf0ebe2, 3),
+};
+
+/** Фонтан: чаши одна над другой, вода и брызги. */
+function fountain(p: Pen, stone: number, tiers: number) {
+  p.shadow(0.98, 0.3, -0.18).oval(0, -0.26, 0.92, 0.44, stone).oval(0, -0.3, 0.8, 0.34, 0x4fb4e0).spot(0, -0.32, 0.5, 0.14, 0x9adcf5);
+  for (let i = 0; i < tiers - 1; i++) {
+    const [w, y] = [0.48 - i * 0.18, -0.52 - i * 0.2];
+    p.box(0, y + 0.18, 0.1, 0.2, stone).oval(0, y, w, w * 0.34, stone).spot(0, y - 0.01, w * 0.78, w * 0.2, 0x7fd0f0);
+    for (const k of [-0.42, -0.2, 0.2, 0.42]) p.line(k * w, y + 0.02, k * w * 1.15, y + 0.17, 0xbfeaff, 1.2);
+  }
+  const top = -0.52 - (tiers - 2) * 0.2;
+  for (const [x, y] of [[0, -0.2], [-0.07, -0.13], [0.07, -0.13]]) p.spot(x, top + y, 0.06, 0.12, 0xdff5ff);
+}
+/** Арка в цветах. */
+function garland(p: Pen, frame: number, flower: number) {
+  p.shadow(0.95, 0.16);
+  const pts = Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * (i / 12);
+    return [-Math.cos(a) * 0.38, -0.6 - Math.sin(a) * 0.42] as [number, number];
+  });
+  p.rod(-0.38, -0.05, -0.38, -0.62, frame, 0.07).rod(0.38, -0.05, 0.38, -0.62, frame, 0.07);
+  for (let i = 1; i < pts.length; i++) p.rod(...pts[i - 1], ...pts[i], frame, 0.06);
+  const all: [number, number][] = [[-0.38, -0.2], [-0.4, -0.42], ...pts, [0.4, -0.42], [0.38, -0.2]];
+  all.forEach(([x, y], i) => i % 2 === 0 && p.bush(x, y, 0.09));
+  all.forEach(([x, y], i) => p.flower(x + (i % 2 ? 0.02 : -0.02), y, 0.075, i % 3 === 2 ? 0xffffff : flower));
+}
+
+// ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Ширина картинки в долях стороны предмета и точка опоры снизу. */
+const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93] };
+
+export interface ItemLook {
+  key: string;
+  /** Масштаб и опора картинки на карте (клетка — CELL). */
+  scale: number;
+  originY: number;
+}
+
+/** Поля текстуры рисунка кодом вокруг квадрата клеток: по бокам и сверху. */
+const PAD = 0.12;
+const TOP = 0.35;
+
+/** Текстура предмета. Дорожки и заборы — отдельно (`tileKey`), здесь — их одиночный вид. */
+export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
+  const kind = def(t).kind;
+  if (kind === 'path' || kind === 'fence') return { key: tileKey(scene, t, kind === 'path' ? 15 : 10), scale: 1, originY: kind === 'path' ? 1 : TILE_BASE };
+  const side = def(t).size * CELL;
+  const name = itemArtName(t);
+  if (hasArt(scene, name)) {
+    const [w, base] = FIT[t] ?? [1.02, 0.95];
+    const src = scene.textures.get(artKey(name)).getSourceImage();
+    return { key: artKey(name), scale: (side * w) / src.width, originY: base };
+  }
+  const key = `item:${t}`;
+  const [w, h] = [side * (1 + PAD * 2), side * (1 + TOP) + 8];
+  if (!scene.textures.exists(key)) {
+    const g = scene.make.graphics({}, false);
+    DRAW[t]?.(new Pen(g, w / 2, side * (1 + TOP), side, def(t).size));
+    g.generateTexture(key, Math.ceil(w), Math.ceil(h));
+    g.destroy();
+  }
+  return { key, scale: 1, originY: (side * (1 + TOP)) / h };
+}
+
+/** Предмет картинкой с наибольшей стороной size (магазин, окна). x, y — центр. */
+export function addItemImage(scene: Phaser.Scene, x: number, y: number, t: ItemType, size: number): Phaser.GameObjects.Image {
+  const img = scene.add.image(x, y, itemLook(scene, t).key);
+  // У рисунка кодом сверху и по бокам поля — без них он выглядел бы мельче соседей.
+  const pad = img.texture.key.startsWith('item:') ? 1.22 : 1;
+  return img.setScale((size * pad) / Math.max(img.width, img.height));
+}
+
+// ── Дорожки и заборы: соединяются с соседями ───────────────────────────────────────────────────────────────────
+
+/** Соседи клетки: бит 1 — сверху, 2 — справа, 4 — снизу, 8 — слева. */
+export const JOIN = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+/** Опора текстуры забора (над клеткой — запас на столбы). */
+const TILE_BASE = 1;
+
+const PATHS: Partial<Record<ItemType, [number, number, number]>> = { path: [0xc39457, 0xe2bd82, 0xcfa468], stonepath: [0x9a8e7d, 0xd5cbbd, 0xb9ad9c] };
+
+/** Текстура клетки дорожки или забора по маске соседей. */
+export function tileKey(scene: Phaser.Scene, t: ItemType, mask: number): string {
+  const key = `tile:${t}:${mask}`;
+  if (scene.textures.exists(key)) return key;
+  const g = scene.make.graphics({}, false);
+  const c = CELL / 2;
+  if (def(t).kind === 'path') {
+    const [edge, face, dot] = PATHS[t]!;
+    const half = CELL * 0.27;
+    // Сначала тёмный край, потом светлая дорожка: рукава доходят до края клетки, стыка не видно.
+    for (const [color, r] of [[edge, half + 6], [face, half]] as const) {
+      g.fillStyle(color, 1).fillCircle(c, c, r);
+      if (mask & 1) g.fillRect(c - r, 0, r * 2, c);
+      if (mask & 2) g.fillRect(c, c - r, c, r * 2);
+      if (mask & 4) g.fillRect(c - r, c, r * 2, c);
+      if (mask & 8) g.fillRect(0, c - r, c, r * 2);
+    }
+    if (t === 'stonepath') {
+      // Плиты: светлые камни с тёмными швами.
+      for (const [x, y, w, h] of [[-0.12, -0.12, 0.22, 0.2], [0.12, -0.1, 0.2, 0.22], [-0.11, 0.12, 0.2, 0.22], [0.12, 0.13, 0.22, 0.2]]) g.fillStyle(dot, 1).fillRoundedRect(c + (x - w / 2) * CELL - 2, c + (y - h / 2) * CELL - 2, w * CELL + 4, h * CELL + 4, 12).fillStyle(0xe8e0d2, 1).fillRoundedRect(c + (x - w / 2) * CELL + 2, c + (y - h / 2) * CELL + 2, w * CELL - 4, h * CELL - 4, 10);
+    } else for (const [x, y, w] of [[-0.12, -0.08, 16], [0.1, 0.05, 20], [-0.04, 0.16, 13]]) g.fillStyle(dot, 1).fillEllipse(c + x * CELL, c + y * CELL, w, w * 0.65);
+    g.generateTexture(key, CELL, CELL);
+  } else {
+    // Забор: столб посередине, перекладины к соседям; вертикальные видны сверху — уже и темнее.
+    const H = CELL;
+    const base = H * 0.72;
+    const rail = (x: number, y: number, w: number, h: number, fill: number) => {
+      g.fillStyle(OUTLINE, 1).fillRect(x, y - 3, w, h + 6);
+      g.fillStyle(fill, 1).fillRect(x, y + 1, w, h - 2);
+    };
+    const upright = (y: number, h: number) => {
+      g.fillStyle(OUTLINE, 1).fillRect(c - 12, y, 24, h);
+      g.fillStyle(0xc98a4a, 1).fillRect(c - 8, y, 16, h);
+      g.fillStyle(0xe5b070, 1).fillRect(c - 8, y, 6, h);
+    };
+    if (mask & 1) upright(0, base - 44);
+    for (const [bit, x] of [[8, 0], [2, c]] as const) if (mask & bit) for (const y of [base - 48, base - 24]) rail(x, y, c, 13, 0xd99b55);
+    g.fillStyle(0x1d3a12, 0.2).fillEllipse(c, base + 2, 44, 14);
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(c - 17, base - 70, 34, 72, 8);
+    g.fillStyle(0xcf8c4c, 1).fillRoundedRect(c - 13, base - 66, 26, 64, 6);
+    g.fillStyle(0xf0c080, 1).fillEllipse(c, base - 60, 22, 11);
+    if (mask & 4) upright(base - 40, H - base + 40);
+    g.generateTexture(key, CELL, H);
+  }
+  g.destroy();
+  return key;
+}

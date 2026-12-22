@@ -9,6 +9,7 @@
 import type Phaser from 'phaser';
 import files from 'virtual:art-manifest';
 import { track } from '../analytics';
+import { def, type ItemType } from '../data/buildings';
 
 export interface ArtFile {
   /** Путь от public/art/ с расширением. */
@@ -61,6 +62,18 @@ export const ART = {
   map: (m: 'forest_plot' | 'sign_wood' | 'bush' | 'rock' | 'fence_h' | 'fence_v') => `map/${m}`,
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
+
+/** Предметы фермы, у которых картинка уже есть на листах farm_start, farm_land и beds. */
+const ITEM_NAMES: Partial<Record<ItemType, string>> = {
+  tree: ART.building('tree_apple'),
+  flowers: ART.building('flowerbed'),
+  bush: ART.map('bush'),
+  rock: ART.map('rock'),
+  sign: ART.map('sign_wood'),
+  bed: ART.bed(false, false),
+};
+/** Картинка предмета фермы: buildings/<тип>_1 или decor/<тип>; нет файла — рисунок кодом (src/ui/itemArt.ts). */
+export const itemArtName = (t: ItemType) => ITEM_NAMES[t] ?? (def(t).kind === 'deco' ? `decor/${t}` : `buildings/${t}_1`);
 
 // ── Чистые правила (тест tests/art.test.ts) ────────────────────────────────────────────────────────────────────
 

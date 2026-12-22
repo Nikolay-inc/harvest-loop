@@ -12,6 +12,9 @@ export type BoosterKind = 'tow' | 'shed' | 'turn';
 
 export const BOOSTER_PRICE: Record<BoosterKind, number> = { tow: 60, shed: 50, turn: 70 };
 
+/** Значок бустера (имена — ICONS в src/ui/art.ts). */
+export const BOOSTER_ICON = { tow: 'tow', shed: 'shed_plus', turn: 'turn' } as const satisfies Record<BoosterKind, string>;
+
 /** С какого уровня виден «Разворот» (механика поворотов — уровни 71–80). */
 export const TURN_FROM = 71;
 

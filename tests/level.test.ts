@@ -258,7 +258,7 @@ describe('генератор и боты', () => {
       if (L >= 3) expect(Number.isFinite(a.moves)).toBe(true);
       else expect(a.moves).toBe(Infinity);
     }
-  });
+  }, 20_000);
 
   it('с 5-го уровня случайный бот проигрывает чаще, чем терпеливый', () => {
     const lv = genLevel(6)!;

@@ -8,13 +8,11 @@ describe('формат сохранения', () => {
     expect(s).toMatchObject({
       version: SAVE_VERSION,
       updatedAt: '2026-12-20T10:00:00.000Z',
-      harvest: 0,
-      coins: 0,
+      harvest: 120,
+      coins: 100,
       level: 1,
       stars: {},
-      boosters: { tow: 0, shed: 0, turn: 0 },
-      buildings: [],
-      plots: [],
+      boosters: { tow: 1, shed: 1, turn: 0 },
       inventory: [],
       cozyClaimed: 0,
       farmerXp: 0,
@@ -23,6 +21,15 @@ describe('формат сохранения', () => {
       flags: {},
     });
     expect(s.quests).toEqual({ day: '', list: [], chestClaimed: false });
+    expect(s.buildings.map((b) => b.type)).toEqual(expect.arrayContaining(['house', 'barn', 'bed']));
+    expect(s.plots.filter(Boolean)).toHaveLength(4);
+  });
+
+  it('v1 → v2: накопленное остаётся, появляются стартовая ферма и запас нового игрока', () => {
+    const d = migrate({ version: 1, harvest: 50, coins: 30, level: 4, boosters: { tow: 2 }, buildings: [], plots: [] });
+    expect(d).toMatchObject({ version: 2, harvest: 170, coins: 130, level: 4, boosters: { tow: 3, shed: 1, turn: 0 } });
+    expect(d.buildings.some((b) => b.type === 'house')).toBe(true);
+    expect(d.plots.filter(Boolean)).toHaveLength(4);
   });
 
   it('мусор, пустое и сохранение без версии — новое сохранение', () => {
@@ -33,7 +40,7 @@ describe('формат сохранения', () => {
 
   it('битые поля текущей версии — значения по умолчанию, хорошие остаются', () => {
     const d = migrate({
-      version: 1,
+      version: SAVE_VERSION,
       updatedAt: 'не дата',
       harvest: -5,
       coins: 12.7,
@@ -56,7 +63,8 @@ describe('формат сохранения', () => {
     expect(d.stars).toEqual({ 1: 3, 3: 1 });
     expect(d.boosters).toEqual({ tow: 2, shed: 0, turn: 0 });
     expect(d.buildings).toEqual([{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 3, t0: 100 }]);
-    expect(d.plots).toEqual([true, false, false]);
+    expect(d.plots).toHaveLength(36);
+    expect(d.plots.filter(Boolean)).toHaveLength(1);
     expect(d.inventory).toEqual([{ type: 'mill', lv: 2 }]);
     expect(d.tractorsOwned).toEqual(['classic', 'retro']);
     expect(d.tractorSkin).toBe('classic'); // golden не куплен

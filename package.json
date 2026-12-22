@@ -16,6 +16,8 @@
     "i18n-check": "vite-node scripts/i18n-check.ts",
     "art": "vite-node scripts/art.ts --",
     "gen-levels": "vite-node scripts/gen-levels.ts --",
+    "e2e-farm": "vite-node scripts/e2e-farm.ts",
+    "sim-economy": "vite-node scripts/sim-economy.ts",
     "verify": "vite-node scripts/verify.ts",
     "e2e": "vite-node scripts/e2e.ts --"
   },

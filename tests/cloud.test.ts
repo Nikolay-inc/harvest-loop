@@ -70,7 +70,7 @@ describe('синхронизация с облаком', () => {
     const d = SaveService.load();
     expect(d.stars).toEqual({ 1: 3, 2: 2 });
     expect(d.level).toBe(3);
-    expect(d.coins).toBe(0); // устройство новее — монеты с устройства
+    expect(d.coins).toBe(100); // устройство новее — монеты с устройства
     expect(saved.at(-1)!.stars).toEqual({ 1: 3, 2: 2 });
     expect(sync.status).toBe('synced');
   });

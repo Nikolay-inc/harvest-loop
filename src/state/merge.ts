@@ -50,5 +50,5 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
 
 /** Есть ли у гостя что терять (чтобы предложить войти и не потерять прогресс). */
 export function hasProgress(save: SaveData): boolean {
-  return save.level > 1 || Object.keys(save.stars).length > 0 || save.buildings.length > 0;
+  return save.level > 1 || Object.keys(save.stars).length > 0 || save.farmerXp > 0 || save.buildings.some((b) => !b.id.startsWith('s'));
 }

@@ -1,0 +1,538 @@
+// Мир фермы (этап 5): всё, что двигается вместе с картой, — земля, река и площадь, лес закрытых участков, предметы,
+// пузыри готового, таблички участков. Лежит в одном контейнере: прокрутка и зум — его сдвиг и масштаб, интерфейс
+// остаётся на месте. Правила (что где стоит) — src/farm/, здесь только рисование и перевод координат.
+
+import Phaser from 'phaser';
+import { BOOSTER_ICON } from '../data/boosters';
+import { def, isSeed, SEEDS } from '../data/buildings';
+import { cycles, ready, sizeOf, typeOf } from '../farm/farm';
+import { DISTRICT_ROWS, DISTRICT_STEP, DISTRICTS, districtOpen, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotCell, PLOT_CELLS, PLOT_COUNT, type District } from '../farm/map';
+import type { Building, SaveData } from '../state/save';
+import { ART, artKey, hasArt, type IconName } from './art';
+import { drawForestTree, houseChimney } from './farmArt';
+import { OUTLINE } from './icons';
+import { CELL, itemLook, JOIN, tileKey } from './itemArt';
+import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
+import { drawBed, drawCrop } from './levelArt';
+import { motionOn } from './motion';
+import { C } from './theme';
+import { TYPE } from './typo';
+import type { ViewRect } from './viewport';
+
+export const ZOOM_MIN = 0.7;
+export const ZOOM_MAX = 1.4;
+
+/** Пары цветов крон леса: светлая шапка и тёмная тень. */
+const FOREST = [
+  [0x5aac45, 0x347a32],
+  [0x6cbd4e, 0x408d38],
+  [0x4f9c40, 0x2c6a2e],
+  [0x7cc756, 0x4a9a3e],
+] as const;
+
+/** Слои по глубине внутри контейнера; предметы и лес — по низу (y), то есть от −400 до 6000. */
+const Z = { ground: -9000, band: -8900, decal: -8800, path: -8000, grid: -7000, cells: -6900, top: 9000, cloud: 9500 } as const;
+
+type Obj = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Depth & Phaser.GameObjects.Components.Visible;
+
+interface Sprite {
+  root: Phaser.GameObjects.Container;
+  /** Вид собран для этого состояния — меняется, только когда изменилось оно. */
+  sig: string;
+  crop?: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  cropScale: number;
+}
+
+export class FarmWorld {
+  readonly root: Phaser.GameObjects.Container;
+  private ground: Phaser.GameObjects.TileSprite | null = null;
+  private forest: Obj[] = [];
+  private decals: Obj[] = [];
+  private sprites = new Map<string, Sprite>();
+  private bubbles = new Map<string, Phaser.GameObjects.Container>();
+  private signs: Phaser.GameObjects.Container[] = [];
+  private grid: Phaser.GameObjects.Graphics;
+  private cells: Phaser.GameObjects.Graphics;
+  private plotsSig = '';
+  private view: ViewRect;
+  scale = 1;
+
+  constructor(private scene: Phaser.Scene, view: ViewRect) {
+    this.view = view;
+    if (hasArt(scene, ART.tex('grass'))) this.ground = scene.add.tileSprite(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h, artKey(ART.tex('grass'))).setDepth(-100);
+    else scene.add.rectangle(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h, C.grass).setDepth(-100);
+    this.root = scene.add.container(0, 0).setDepth(-50);
+    this.grid = this.put(scene.add.graphics(), Z.grid).setAlpha(0).setVisible(false);
+    this.cells = this.put(scene.add.graphics(), Z.cells);
+    this.bands();
+    this.clouds();
+  }
+
+  private put<T extends Obj>(o: T, depth: number): T {
+    this.root.add(o as unknown as Phaser.GameObjects.GameObject);
+    o.setDepth(depth);
+    return o;
+  }
+
+  // ── Камера ──────────────────────────────────────────────────────────────────────────────────────────────
+
+  toWorld(x: number, y: number) {
+    return { x: (x - this.root.x) / this.scale, y: (y - this.root.y) / this.scale };
+  }
+  toScreen(x: number, y: number) {
+    return { x: this.root.x + x * this.scale, y: this.root.y + y * this.scale };
+  }
+  /** Клетка под точкой экрана (дробная). */
+  toCell(x: number, y: number) {
+    const w = this.toWorld(x, y);
+    return { x: w.x / CELL, y: w.y / CELL };
+  }
+
+  /** Поставить карту: левый верх контейнера и масштаб — в пределах открытых районов с каймой леса. */
+  moveTo(x: number, y: number, scale = this.scale) {
+    this.scale = Phaser.Math.Clamp(scale, ZOOM_MIN, ZOOM_MAX);
+    const s = this.scale * CELL;
+    const v = this.view;
+    const fit = (pos: number, from: number, size: number, a: number, b: number) => {
+      const max = from - a * s;
+      const min = from + size - b * s;
+      return min > max ? (min + max) / 2 : Phaser.Math.Clamp(pos, min, max);
+    };
+    this.root.setPosition(fit(x, v.x, v.w, -1.6, MAP_COLS + 1.6), fit(y, v.y, v.h, -3.2, this.bottom + 3.4)).setScale(this.scale);
+    this.ground?.setTileScale(this.scale).setTilePosition((v.x - this.root.x) / this.scale, (v.y - this.root.y) / this.scale);
+    this.cull();
+  }
+  pan(dx: number, dy: number) {
+    this.moveTo(this.root.x + dx, this.root.y + dy);
+  }
+  /** Зум вокруг точки экрана. */
+  zoomAt(x: number, y: number, scale: number) {
+    const w = this.toWorld(x, y);
+    const k = Phaser.Math.Clamp(scale, ZOOM_MIN, ZOOM_MAX);
+    this.moveTo(x - w.x * k, y - w.y * k, k);
+  }
+  /** Показать клетку в точке экрана. */
+  centerOn(cx: number, cy: number, x: number, y: number) {
+    this.moveTo(x - cx * CELL * this.scale, y - cy * CELL * this.scale);
+  }
+
+  /** До какого ряда доступна карта: последний открытый район и начало следующего (он зовёт к себе). */
+  private bottom = DISTRICT_ROWS;
+
+  private cull() {
+    const a = this.toWorld(this.view.x, this.view.y);
+    const b = this.toWorld(this.view.x + this.view.w, this.view.y + this.view.h);
+    const m = CELL * 3.2;
+    const see = (o: Obj) => o.setVisible(o.x > a.x - m && o.x < b.x + m && o.y > a.y - m && o.y < b.y + m);
+    this.forest.forEach(see);
+    this.decals.forEach(see);
+    for (const s of this.sprites.values()) see(s.root as unknown as Obj);
+  }
+
+  // ── Земля ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Река с мостом между Хутором и Деревней, мощёная улица между Деревней и Городком — через всю ширину экрана. */
+  private bands() {
+    const x0 = -9 * CELL;
+    const w = (MAP_COLS + 18) * CELL;
+    const s = this.scene;
+    const river = DISTRICT_ROWS * CELL;
+    const g = this.put(s.add.graphics(), Z.band);
+    g.fillStyle(0xd9c28a, 1).fillRect(x0, river + 2, w, CELL - 4);
+    g.fillStyle(0x2f86b8, 1).fillRect(x0, river + 14, w, CELL - 28);
+    if (hasArt(s, 'tiles/tex_water')) this.put(s.add.tileSprite(x0 + w / 2, river + CELL / 2, w, CELL - 34, artKey('tiles/tex_water')).setTileScale(0.5), Z.band + 1);
+    else {
+      g.fillStyle(0x4fb4e0, 1).fillRect(x0, river + 20, w, CELL - 38);
+      const r = rng(9);
+      for (let i = 0; i < 70; i++) g.fillStyle(0xbfeaff, 0.7).fillEllipse(x0 + r() * w, river + 32 + r() * (CELL - 64), 30 + r() * 46, 6);
+    }
+    this.bridge((MAP_COLS / 2) * CELL, river);
+    const road = (DISTRICT_STEP + DISTRICT_ROWS) * CELL;
+    g.fillStyle(0x9a8e7d, 1).fillRect(x0, road + 6, w, CELL - 12);
+    if (hasArt(s, 'tiles/tex_plaza')) this.put(s.add.tileSprite(x0 + w / 2, road + CELL / 2, w, CELL - 24, artKey('tiles/tex_plaza')).setTileScale(0.5), Z.band + 1);
+    else {
+      g.fillStyle(0xcfc2ab, 1).fillRect(x0, road + 12, w, CELL - 24);
+      const r = rng(4);
+      for (let y = 0; y < 3; y++) for (let x = 0; x < w / 48; x++) g.fillStyle([0xe3d8c4, 0xdacdb6, 0xe9e0cf][Math.floor(r() * 3)], 1).fillRoundedRect(x0 + x * 48 + (y % 2) * 24, road + 16 + y * 34, 43, 29, 10);
+    }
+  }
+
+  private bridge(x: number, y: number) {
+    const s = this.scene;
+    if (hasArt(s, 'map/bridge')) {
+      const img = this.put(s.add.image(x, y + CELL / 2, artKey('map/bridge')), Z.band + 2);
+      img.setScale((CELL * 1.5) / img.height);
+      return;
+    }
+    const g = this.put(s.add.graphics(), Z.band + 2);
+    const w = CELL * 1.05;
+    const [t, h] = [y - 14, CELL + 28];
+    g.fillStyle(0x1d3a12, 0.25).fillRect(x - w / 2 + 6, t + 10, w, h);
+    g.fillStyle(OUTLINE, 1).fillRect(x - w / 2, t, w, h);
+    for (let i = 0; i < 7; i++) g.fillStyle(i % 2 ? 0xd99b55 : 0xcb8b48, 1).fillRect(x - w / 2 + 4, t + 3 + (i * (h - 4)) / 7, w - 8, (h - 4) / 7 - 3);
+    for (const k of [-1, 1]) {
+      const rx = x + k * (w / 2);
+      g.fillStyle(OUTLINE, 1).fillRoundedRect(rx - 11, t - 10, 22, h + 20, 8);
+      g.fillStyle(0xb9793f, 1).fillRoundedRect(rx - 7, t - 6, 14, h + 12, 6);
+      for (const py of [t - 8, t + h - 8]) {
+        g.fillStyle(OUTLINE, 1).fillCircle(rx, py + 8, 17);
+        g.fillStyle(0xf0c080, 1).fillCircle(rx, py + 8, 13);
+      }
+    }
+  }
+
+  /** Живая трава: пучки и цветы на открытой земле (маленькие картинки — их дёшево прятать за краем экрана). */
+  private grass(plots: readonly boolean[]) {
+    for (const o of this.decals) o.destroy();
+    this.decals = [];
+    const keys = ['tuft', 'flower0', 'flower1', 'flower2'].map((k) => `fx:${k}`);
+    if (!this.scene.textures.exists(keys[0])) {
+      const g = this.scene.make.graphics({}, false);
+      drawTuft(g, 20, 32, 22, C.grassDark);
+      g.generateTexture(keys[0], 40, 36);
+      [0xffffff, 0xff8fb1, 0xffd23f].forEach((c, i) => {
+        g.clear();
+        drawFlower(g, 16, 16, 13, c);
+        g.generateTexture(keys[i + 1], 32, 32);
+      });
+      g.destroy();
+    }
+    const rand = rng(21);
+    for (let i = 0; i < 560; i++) {
+      const [x, y, k, f] = [rand() * MAP_COLS, rand() * MAP_ROWS, rand(), rand()];
+      if (!isOpen(plots, Math.floor(x), Math.floor(y))) continue;
+      this.decals.push(this.put(this.scene.add.image(x * CELL, y * CELL, k < 0.7 ? keys[0] : keys[1 + Math.floor(f * 3)]).setScale(0.8 + f * 0.4), Z.decal));
+    }
+  }
+
+  // ── Лес, таблички, сетка ────────────────────────────────────────────────────────────────────────────────
+
+  /** Земля изменилась (открыли участок или район): лес, сетка, таблички. */
+  setLand(d: SaveData) {
+    const sig = d.plots.map(Number).join('');
+    if (sig !== this.plotsSig) {
+      this.plotsSig = sig;
+      const last = Math.max(...Array.from({ length: DISTRICTS }, (_, k) => (districtOpen(d.plots, k as District) ? k : 0)));
+      this.bottom = Math.min(DISTRICTS - 1, last + 1) * DISTRICT_STEP + (last + 1 < DISTRICTS ? 4 : DISTRICT_ROWS);
+      this.grass(d.plots);
+      this.woods(d.plots);
+      this.drawGrid(d.plots);
+    }
+  }
+
+  private woods(plots: readonly boolean[]) {
+    for (const o of this.forest) o.destroy();
+    this.forest = [];
+    const art = hasArt(this.scene, ART.map('forest_plot'));
+    const size = art ? 2.4 * CELL : 0;
+    const step = art ? 1.5 : 0.95;
+    const reach = art ? 1 : 0.55;
+    if (!art) this.treeTextures();
+    /** Полосы реки и улицы остаются чистыми. */
+    const onBand = (y: number) => [DISTRICT_ROWS, DISTRICT_STEP + DISTRICT_ROWS].some((b) => y > b - (art ? 1 : 0.1) && y < b + (art ? 2.1 : 1.5));
+    const nearOpen = (x: number, y: number) => {
+      for (let yy = Math.floor(y - 1); yy <= Math.floor(y + 1); yy++) {
+        for (let xx = Math.floor(x - 1); xx <= Math.floor(x + 1); xx++) {
+          if (isOpen(plots, xx, yy) && Math.max(xx - x, 0, x - xx - 1, yy - y, y - yy - 1) < reach) return true;
+        }
+      }
+      return false;
+    };
+    let row = 0;
+    for (let y = -4; y <= MAP_ROWS + 4; y += step * 0.8, row++) {
+      for (let x = -4 + (row % 2) * step * 0.5; x <= MAP_COLS + 4; x += step) {
+        const rand = rng(Math.round((x + 40) * 97 + (y + 40) * 7919));
+        const px = x + (rand() - 0.5) * 0.5;
+        const py = y + (rand() - 0.5) * 0.4;
+        if (onBand(py) || nearOpen(px, py)) continue;
+        const key = art ? artKey(ART.map('forest_plot')) : `fx:tree${Math.floor(rand() * 4)}`;
+        const img = this.scene.add.image(px * CELL, py * CELL, key);
+        if (art) img.setScale((size * (0.9 + rand() * 0.2)) / img.width).setFlipX(rand() < 0.5);
+        else img.setOrigin(0.5, 0.92).setScale(0.9 + rand() * 0.3);
+        this.forest.push(this.put(img, py * CELL + (art ? img.displayHeight * 0.4 : 0)));
+      }
+    }
+  }
+
+  private treeTextures() {
+    FOREST.forEach(([light, dark], i) => {
+      const key = `fx:tree${i}`;
+      if (this.scene.textures.exists(key)) return;
+      const g = this.scene.make.graphics({}, false);
+      drawForestTree(g, 80, 158, 62, light, dark);
+      g.generateTexture(key, 160, 172);
+      g.destroy();
+    });
+  }
+
+  /** Сетка стройки: светлые линии клеток с тёмной тенью; границ участков нет (план: «Два режима фермы»). */
+  private drawGrid(plots: readonly boolean[]) {
+    const g = this.grid.clear();
+    for (let y = 0; y < MAP_ROWS; y++) {
+      for (let x = 0; x < MAP_COLS; x++) {
+        if (!isOpen(plots, x, y)) continue;
+        const [px, py] = [x * CELL, y * CELL];
+        if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.08).fillRect(px, py, CELL, CELL);
+        g.lineStyle(6, 0x1e3a12, 0.16).strokeRect(px + 3, py + 5, CELL - 6, CELL - 6);
+        g.lineStyle(4, 0xffffff, 0.6).strokeRect(px + 3, py + 3, CELL - 6, CELL - 6);
+      }
+    }
+  }
+  showGrid(on: boolean) {
+    this.scene.tweens.killTweensOf(this.grid);
+    if (on) this.grid.setVisible(true);
+    this.scene.tweens.add({ targets: this.grid, alpha: on ? 1 : 0, duration: 200, onComplete: () => this.grid.setVisible(on) });
+  }
+
+  /** Клетки под предметом: свободные зелёные, занятые красные. */
+  showCells(list: { x: number; y: number; ok: boolean }[]) {
+    const g = this.cells.clear();
+    for (const c of list) {
+      g.fillStyle(c.ok ? 0x6fe05a : 0xf0483e, 0.6).fillRoundedRect(c.x * CELL + 3, c.y * CELL + 3, CELL - 6, CELL - 6, 14);
+      g.lineStyle(5, 0xffffff, 0.9).strokeRoundedRect(c.x * CELL + 5, c.y * CELL + 5, CELL - 10, CELL - 10, 12);
+    }
+  }
+
+  /**
+   * Таблички: у каждого участка рядом с открытыми — цена или уровень, на закрытом районе — его условия.
+   * Тап по табличке ловит сцена (по клетке участка).
+   */
+  setSigns(d: SaveData, plotLabel: (p: number) => { icon: IconName; text: string; dim: boolean } | null, gate: (k: District) => { text: string; ready: boolean } | null) {
+    for (const s of this.signs) s.destroy();
+    this.signs = [];
+    for (let p = 0; p < PLOT_COUNT; p++) {
+      if (d.plots[p] || !neighbours(p).some((q) => d.plots[q])) continue;
+      const l = plotLabel(p);
+      if (!l) continue;
+      const c = plotCell(p);
+      const board = this.board((c.x + PLOT_CELLS / 2) * CELL, (c.y + PLOT_CELLS / 2) * CELL, l.icon, l.text);
+      if (l.dim) board.setAlpha(0.85);
+      this.signs.push(board);
+    }
+    for (const k of [1, 2] as District[]) {
+      if (districtOpen(d.plots, k) || !districtOpen(d.plots, (k - 1) as District)) continue;
+      const l = gate(k);
+      if (!l) continue;
+      const board = this.board((MAP_COLS / 2) * CELL, (k * DISTRICT_STEP + 2) * CELL, l.ready ? 'star' : 'lock', l.text, 1.25);
+      if (l.ready && motionOn()) this.scene.tweens.add({ targets: board, scale: 1.35, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      this.signs.push(board);
+    }
+    this.sort();
+  }
+
+  /** Деревянная доска со значком и подписью. */
+  private board(x: number, y: number, icon: IconName, text: string, k = 1): Phaser.GameObjects.Container {
+    const s = this.scene;
+    const c = s.add.container(x, y);
+    const label = s.add.text(0, 0, text, labelStyle(TYPE.body)).setOrigin(0, 0.5).setAlign('center');
+    const w = label.width + 118;
+    const h = Math.max(84, label.height + 34);
+    label.setX(-w / 2 + 84);
+    const g = s.add.graphics();
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(-14, h / 2 - 10, 28, 62, 6);
+    g.fillStyle(0x9a5a2a, 1).fillRoundedRect(-9, h / 2 - 10, 18, 57, 4);
+    g.fillStyle(0x000000, 0.25).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 20);
+    g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 20);
+    g.fillStyle(0xa8642c, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 16);
+    g.fillStyle(0xe2ad6b, 1).fillRoundedRect(-w / 2 + 10, -h / 2 + 9, w - 20, h - 24, 12);
+    g.fillStyle(0xffffff, 0.25).fillRoundedRect(-w / 2 + 20, -h / 2 + 12, w - 40, 9, 4);
+    c.add([g, addIcon(s, -w / 2 + 46, -2, icon, 66), label]);
+    c.setScale(k);
+    return this.put(c, Z.top);
+  }
+
+  // ── Предметы ────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Привести предметы к сохранению: появились, исчезли, передвинулись, изменили вид. held — их двигает рука. */
+  sync(d: SaveData, now: number, held?: string) {
+    const alive = new Set(d.buildings.map((b) => b.id));
+    for (const [id, s] of this.sprites) {
+      if (alive.has(id)) continue;
+      this.scene.tweens.killTweensOf(s.root);
+      s.root.destroy();
+      this.sprites.delete(id);
+    }
+    const joined = new Set(d.buildings.filter((b) => def(typeOf(b)).kind === 'path' || def(typeOf(b)).kind === 'fence').map((b) => `${b.type}:${b.x}:${b.y}`));
+    for (const b of d.buildings) {
+      const kind = def(typeOf(b)).kind;
+      const mask = kind === 'path' || kind === 'fence' ? JOIN.reduce((m, [dx, dy], i) => m | (joined.has(`${b.type}:${b.x + dx}:${b.y + dy}`) ? 1 << i : 0), 0) : 0;
+      const sig = `${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}`;
+      let s = this.sprites.get(b.id);
+      if (!s || s.sig !== sig) {
+        s?.root.destroy();
+        s = this.build(b, mask, sig);
+        this.sprites.set(b.id, s);
+      }
+      if (b.id !== held) this.place(b.id, b, b.x, b.y);
+      if (s.crop && isSeed(b.crop)) {
+        // Росток растёт: от трети до полного размера.
+        const k = Phaser.Math.Clamp((now - b.t0) / (SEEDS[b.crop].time * 1000), 0, 1);
+        s.crop.setScale(s.cropScale * (0.35 + 0.65 * k)).setAlpha(k < 1 ? 0.9 : 1);
+      }
+    }
+    this.syncBubbles(d, now);
+    this.sort();
+    this.cull();
+  }
+
+  /** Поставить картинку предмета на клетку (дробную — пока тащат). */
+  place(id: string, b: { type: string }, x: number, y: number, lift = 0) {
+    const s = this.sprites.get(id);
+    if (!s) return;
+    const n = sizeOf(b);
+    s.root.setPosition((x + n / 2) * CELL, (y + n) * CELL - lift);
+    s.root.setDepth(def(typeOf(b)).kind === 'path' ? Z.path : (y + n) * CELL + (lift ? 8000 : 0));
+    if (lift) this.sort();
+  }
+
+  sprite(id: string) {
+    return this.sprites.get(id)?.root;
+  }
+
+  private build(b: Building, mask: number, sig: string): Sprite {
+    const s = this.scene;
+    const t = typeOf(b);
+    const root = this.put(s.add.container(0, 0), 0);
+    const kind = def(t).kind;
+    if (kind === 'path' || kind === 'fence') {
+      root.add(s.add.image(0, 0, tileKey(s, t, mask)).setOrigin(0.5, 1));
+      return { root, sig, cropScale: 1 };
+    }
+    if (kind === 'bed') return this.buildBed(b, root, sig);
+    const look = itemLook(s, t);
+    const img = s.add.image(0, 0, look.key).setOrigin(0.5, look.originY);
+    img.setScale(look.scale * (1 + 0.04 * (b.lv - 1))).setFlipX(!!b.flip);
+    root.add(img);
+    // Улучшенная постройка: флажки по уровню у подножия.
+    for (let i = 1; i < b.lv; i++) {
+      const x = (i === 1 ? -0.44 : 0.44) * sizeOf(b) * CELL;
+      const g = s.add.graphics({ x, y: -14 });
+      g.fillStyle(OUTLINE, 1).fillRect(-5, -78, 10, 80);
+      g.fillStyle(0xf0c080, 1).fillRect(-2, -75, 5, 74);
+      g.fillStyle(OUTLINE, 1).fillTriangle(3, -80, 48, -62, 3, -42);
+      g.fillStyle(0xffc928, 1).fillTriangle(5, -74, 39, -62, 5, -49);
+      root.add(g);
+    }
+    if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
+    if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    return { root, sig, cropScale: 1 };
+  }
+
+  private buildBed(b: Building, root: Phaser.GameObjects.Container, sig: string): Sprite {
+    const s = this.scene;
+    const mid = -CELL / 2;
+    if (hasArt(s, ART.bed(false, false))) root.add(s.add.image(0, mid, artKey(ART.bed(false, b.id.charCodeAt(b.id.length - 1) % 2 === 1))).setDisplaySize(CELL * 0.94, CELL * 0.94));
+    else {
+      const g = s.add.graphics();
+      drawBed(g, -CELL * 0.47, mid - CELL * 0.47, CELL * 0.94, false, 7);
+      root.add(g);
+    }
+    if (!isSeed(b.crop)) return { root, sig, cropScale: 1 };
+    let crop: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+    let k = 1;
+    if (hasArt(s, ART.crop(b.crop))) {
+      const img = s.add.image(0, mid - CELL * 0.06, artKey(ART.crop(b.crop)));
+      k = (CELL * 0.74) / Math.max(img.width, img.height);
+      crop = img;
+    } else {
+      crop = s.add.graphics({ x: 0, y: mid - CELL * 0.04 });
+      drawCrop(crop as Phaser.GameObjects.Graphics, b.crop, 0, 0, CELL * 0.74);
+    }
+    root.add(crop);
+    return { root, sig, crop, cropScale: k };
+  }
+
+  /** Пузыри над готовым: монета, бустер; над созревшей грядкой — монета поменьше. Полный запас — пузырь больше. */
+  private syncBubbles(d: SaveData, now: number) {
+    const want = new Map(d.buildings.filter((b) => ready(b, now)).map((b) => [b.id, b]));
+    for (const [id, c] of this.bubbles) {
+      if (want.has(id)) continue;
+      this.scene.tweens.killTweensOf(c.list);
+      c.destroy();
+      this.bubbles.delete(id);
+    }
+    for (const [id, b] of want) {
+      const it = def(typeOf(b));
+      const small = b.type === 'bed';
+      let c = this.bubbles.get(id);
+      if (!c) {
+        const icon: IconName = it.booster ? BOOSTER_ICON[it.booster] : 'coin';
+        c = this.put(this.scene.add.container(0, 0), Z.top - 10);
+        const r = small ? 34 : 54;
+        const g = this.scene.add.graphics();
+        g.fillStyle(0x000000, 0.18).fillCircle(0, 6, r + 3);
+        g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
+        g.fillStyle(0xfff6e4, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
+        const body = this.scene.add.container(0, 0, [g, addIcon(this.scene, 0, 0, icon, r * 1.45)]);
+        c.add(body);
+        if (motionOn()) this.scene.tweens.add({ targets: body, y: -10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: (b.x * 90 + b.y * 50) % 600 });
+        this.bubbles.set(id, c);
+      }
+      const n = sizeOf(b);
+      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.12 : n * CELL * 1.02));
+      // Пузырь растёт с запасом: один цикл — 0,85, полный — 1,1.
+      const full = it.kind === 'prod' ? cycles(b, now) / 4 : 1;
+      c.setScale(small ? 1 : 0.8 + 0.3 * full);
+    }
+  }
+  bubblePoint(id: string) {
+    const c = this.bubbles.get(id);
+    return c && this.toScreen(c.x, c.y);
+  }
+  /** Пузыри и таблички мешают строить. */
+  setQuiet(on: boolean) {
+    for (const c of [...this.bubbles.values(), ...this.signs]) c.setVisible(!on);
+  }
+
+  private sort() {
+    this.root.sort('depth');
+  }
+
+  // ── Жизнь ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Дымок из трубы: облачка поднимаются и тают. */
+  private smoke(root: Phaser.GameObjects.Container, from: { x: number; y: number }) {
+    if (!motionOn()) return;
+    const ev = this.scene.time.addEvent({
+      delay: 650,
+      loop: true,
+      callback: () => {
+        if (!root.visible) return;
+        const puff = this.scene.add.circle(from.x, from.y, 16, 0xffffff, 0.75);
+        root.add(puff);
+        this.scene.tweens.add({ targets: puff, x: from.x + 20 + Math.random() * 20, y: from.y - 140, scale: 2.2, alpha: 0, duration: 2400, ease: 'Sine.Out', onComplete: () => puff.destroy() });
+      },
+    });
+    root.once('destroy', () => ev.remove());
+  }
+
+  /** Тени облаков: большие мягкие пятна медленно плывут над экраном. */
+  private clouds() {
+    if (!motionOn()) return;
+    const { scene: s, view } = this;
+    if (!s.textures.exists('fx:cloud')) {
+      const t = s.textures.createCanvas('fx:cloud', 256, 256)!;
+      const ctx = t.getContext();
+      const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+      grad.addColorStop(0, 'rgba(20,40,10,1)');
+      grad.addColorStop(1, 'rgba(20,40,10,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      t.refresh();
+    }
+    const rand = rng(5);
+    for (let i = 0; i < 3; i++) {
+      const cloud = s.add.container(view.x - 600 + rand() * (view.w + 600), view.y + view.h * (0.2 + i * 0.3) + rand() * 120).setDepth(-40).setAlpha(0.13);
+      for (let k = 0; k < 3; k++) cloud.add(s.add.image((k - 1) * 170, (rand() - 0.5) * 80, 'fx:cloud').setScale(2.2 + rand(), 1.3 + rand() * 0.5));
+      const fly = () => {
+        const to = view.x + view.w + 700;
+        s.tweens.add({ targets: cloud, x: to, duration: ((to - cloud.x) / (view.w + 1400)) * 70000, onComplete: () => {
+          cloud.x = view.x - 700;
+          fly();
+        } });
+      };
+      fly();
+    }
+  }
+}
+

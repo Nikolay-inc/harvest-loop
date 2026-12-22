@@ -5,6 +5,7 @@
 import { SaveService, type SaveData } from '../state/save';
 import { mergeSaves, toCloudPayload } from '../state/merge';
 import type { CloudStore } from './store';
+import { syncClock } from '../farm/clock';
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'offline';
 
@@ -37,6 +38,8 @@ export class CloudSync {
     this.stop();
     this.userId = userId;
     this.setStatus('syncing');
+    // Время фермы — по серверу, если часы устройства спешат. Не ответил — играем по часам устройства.
+    void this.store.serverNow?.().then((ms) => ms !== null && syncClock(ms), () => undefined);
     try {
       const cloud = await this.store.load(userId);
       if (this.userId !== userId) return; // успели выйти

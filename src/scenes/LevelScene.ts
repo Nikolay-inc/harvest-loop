@@ -9,12 +9,14 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 import { sfx } from '../audio/sfx';
 import { levelData } from '../data/levels';
-import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
+import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE_PRICE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
+import { levelReward } from '../data/rewards';
+import { barnBonus } from '../farm/farm';
 import { SaveService, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
 import { flyTo, pop, pulse, shake } from '../ui/juice';
@@ -46,7 +48,6 @@ import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewp
 
 const DIR_NAME = ['up', 'right', 'down', 'left'] as const;
 
-const BOOSTER_ICON: Record<BoosterKind, IconName> = { tow: 'tow', shed: 'shed_plus', turn: 'turn' };
 
 /** Глубины слоёв. */
 const Z = { road: 0, field: 1, shed: 2, yard: 3, parked: 4, moving: 6, flying: 8, hud: 10, hint: 15 } as const;
@@ -761,14 +762,14 @@ export class LevelScene extends Phaser.Scene {
     const G = this.G;
     const left = Number.isFinite(G.MV) ? Math.max(0, G.movesLeft()) : 0;
     const stars = G.stars();
-    const harvest = G.total;
-    const bonus = 5 * left;
-    const coins = 20 + 4 * n + bonus;
+    const save = SaveService.load();
+    const { harvest, coins, bonus } = levelReward(n, G.total, left, barnBonus(save), n < save.level);
     SaveService.update((d) => {
       d.stars[n] = Math.max(d.stars[n] ?? 0, stars) as Stars;
       d.level = Math.max(d.level, n + 1);
       d.harvest += harvest;
       d.coins += coins;
+      d.farmerXp += harvest;
     });
     track('level_win', { level: n, stars, moves_left: left });
     sfx('win');

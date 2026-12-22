@@ -3,7 +3,11 @@
 // src/cloud/sync.ts. Формат — по плану (шаг 1.2); поля этапов 2–10 пока пустые и заполняются своими шагами.
 // Логика без Phaser — покрыта тестами (tests/save.test.ts).
 
-export const SAVE_VERSION = 1;
+import { isSeed, type Seed } from '../data/buildings';
+import { PLOT_COUNT, startPlots } from '../farm/map';
+import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
+
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -17,6 +21,10 @@ export interface Building {
   y: number;
   lv: number;
   t0: number;
+  /** Что растёт на грядке (t0 — когда посажено). */
+  crop?: Seed;
+  /** Повёрнут (зеркально). */
+  flip?: boolean;
 }
 
 /** Постройка на складе (этап 5.1). */
@@ -81,13 +89,13 @@ export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
   updatedAt: now.toISOString(),
-  harvest: 0,
-  coins: 0,
+  harvest: START_HARVEST,
+  coins: START_COINS,
   level: 1,
   stars: {},
-  boosters: { tow: 0, shed: 0, turn: 0 },
-  buildings: [],
-  plots: [],
+  boosters: { ...START_BOOSTERS },
+  buildings: startBuildings(),
+  plots: startPlots(),
   inventory: [],
   cozyClaimed: 0,
   farmerXp: 0,
@@ -123,7 +131,7 @@ function normalizeBuilding(raw: unknown): Building | null {
   const id = str(raw.id);
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0) };
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}) };
 }
 
 function normalizeQuests(raw: unknown): Quests {
@@ -154,10 +162,13 @@ export function normalize(raw: Raw): SaveData {
   if (isDate(raw.updatedAt)) d.updatedAt = new Date(raw.updatedAt).toISOString();
   d.harvest = count(raw.harvest);
   d.coins = count(raw.coins);
+  d.boosters = { tow: 0, shed: 0, turn: 0 };
   d.level = Math.max(1, count(raw.level, 1));
   d.stars = normalizeStars(raw.stars);
   if (isObj(raw.boosters)) d.boosters = { tow: count(raw.boosters.tow), shed: count(raw.boosters.shed), turn: count(raw.boosters.turn) };
-  if (Array.isArray(raw.buildings)) {
+  // Ферма без единой постройки — повреждённая: остаётся стартовая.
+  if (Array.isArray(raw.buildings) && raw.buildings.some(normalizeBuilding)) {
+    d.buildings = [];
     const seen = new Set<string>();
     for (const b of raw.buildings.map(normalizeBuilding)) {
       if (!b || seen.has(b.id)) continue;
@@ -165,7 +176,10 @@ export function normalize(raw: Raw): SaveData {
       d.buildings.push(b);
     }
   }
-  if (Array.isArray(raw.plots)) d.plots = raw.plots.map((p) => p === true);
+  if (Array.isArray(raw.plots) && raw.plots.includes(true)) {
+    const plots = raw.plots;
+    d.plots = Array.from({ length: PLOT_COUNT }, (_, i) => plots[i] === true);
+  }
   if (Array.isArray(raw.inventory)) {
     for (const it of raw.inventory) {
       const type = isObj(it) ? str(it.type) : null;
@@ -192,9 +206,23 @@ export type Migration = (data: Raw) => Raw;
 /**
  * Миграции по version. Каждое изменение формата: SAVE_VERSION + 1, шаг сюда (`[старая]: (d) => …`) и тест в
  * tests/save.test.ts. Шаги идут цепочкой, поэтому сохранение любой старой версии доходит до текущей.
- * v1 — первый формат (шаг 1.2).
+ * v1 — первый формат (шаг 1.2), фермы в нём ещё не было.
+ * v2 — ферма в сохранении (этап 5): стартовая расстановка, участки и запас нового игрока сверх накопленного.
  */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  1: (d) => {
+    const b = isObj(d.boosters) ? d.boosters : {};
+    return {
+      ...d,
+      harvest: count(d.harvest) + START_HARVEST,
+      coins: count(d.coins) + START_COINS,
+      boosters: { tow: count(b.tow) + START_BOOSTERS.tow, shed: count(b.shed) + START_BOOSTERS.shed, turn: count(b.turn) },
+      buildings: startBuildings(),
+      plots: startPlots(),
+      inventory: [],
+    };
+  },
+};
 
 /**
  * Приводит сырые данные любой версии к текущей. Мусор и сохранения без версии — новое сохранение;

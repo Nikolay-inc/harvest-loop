@@ -1,0 +1,286 @@
+// Правила фермы (этап 5) — чистые функции над сохранением, без Phaser: расстановка, покупки, склад, участки, районы,
+// производство по времени, грядки, улучшения, уют. Функции меняют переданное сохранение (внутри SaveService.update)
+// и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
+
+import type { BoosterKind } from '../data/boosters';
+import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, lastPlotCozy, MAX_CYCLES, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
+import type { Building, SaveData } from '../state/save';
+import { DISTRICT_RULES, districtOf, districtOpen, districtPlots, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotOffer, type District } from './map';
+
+export const typeOf = (b: { type: string }): ItemType => (isItem(b.type) ? b.type : 'rock');
+export const sizeOf = (b: { type: string }) => def(typeOf(b)).size;
+
+// ── Расстановка ──────────────────────────────────────────────────────────────
+
+/** Предмет на клетке (кроме except). */
+export function itemAt(d: SaveData, x: number, y: number, except?: string): Building | undefined {
+  return d.buildings.find((b) => b.id !== except && x >= b.x && x < b.x + sizeOf(b) && y >= b.y && y < b.y + sizeOf(b));
+}
+
+/** Свободна ли клетка: открытая земля и на ней ничего нет. */
+export const cellFree = (d: SaveData, x: number, y: number, except?: string) => isOpen(d.plots, x, y) && !itemAt(d, x, y, except);
+
+export function fits(d: SaveData, type: ItemType, x: number, y: number, except?: string): boolean {
+  const s = def(type).size;
+  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) if (!cellFree(d, x + i, y + j, except)) return false;
+  return true;
+}
+
+/** Свободное место для предмета, ближайшее к точке (клетки). */
+export function findSpot(d: SaveData, type: ItemType, cx: number, cy: number): { x: number; y: number } | null {
+  const s = def(type).size;
+  let best: { x: number; y: number; r: number } | null = null;
+  for (let y = 0; y <= MAP_ROWS - s; y++) {
+    for (let x = 0; x <= MAP_COLS - s; x++) {
+      const r = Math.hypot(x + s / 2 - cx, y + s / 2 - cy);
+      if ((!best || r < best.r) && fits(d, type, x, y)) best = { x, y, r };
+    }
+  }
+  return best && { x: best.x, y: best.y };
+}
+
+const nextId = (d: SaveData) => {
+  let n = 1;
+  for (const b of d.buildings) n = Math.max(n, Number(/^b(\d+)$/.exec(b.id)?.[1] ?? 0) + 1);
+  return `b${n}`;
+};
+
+export function move(d: SaveData, id: string, x: number, y: number): boolean {
+  const b = d.buildings.find((q) => q.id === id);
+  if (!b || !fits(d, typeOf(b), x, y, id)) return false;
+  [b.x, b.y] = [x, y];
+  return true;
+}
+
+/** Поворот декора и заборов — зеркально (картинки нарисованы с одной стороны). */
+export const canFlip = (t: ItemType) => def(t).kind === 'deco';
+export function flip(d: SaveData, id: string): boolean {
+  const b = d.buildings.find((q) => q.id === id);
+  if (!b || !canFlip(typeOf(b))) return false;
+  if (b.flip) delete b.flip;
+  else b.flip = true;
+  return true;
+}
+
+// ── Магазин и склад ──────────────────────────────────────────────────────────
+
+/** Сколько таких предметов есть — на карте и на складе. */
+export const owned = (d: SaveData, t: ItemType) => d.buildings.filter((b) => b.type === t).length + d.inventory.filter((b) => b.type === t).length;
+
+/** Уровень фермера по опыту: 10 · n · (n − 1) до уровня n, всего 30 уровней. */
+export const FARMER_MAX = 30;
+export const xpFor = (n: number) => 10 * n * (n - 1);
+export function farmerLevel(xp: number): number {
+  let n = 1;
+  while (n < FARMER_MAX && xp >= xpFor(n + 1)) n++;
+  return n;
+}
+
+/** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
+export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(16, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
+
+/** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
+export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).price);
+
+/** Почему нельзя купить: район закрыт, мал уровень, больше не положено, не хватает валюты. */
+export type Refusal = 'district' | 'level' | 'limit' | 'money';
+export function whyNot(d: SaveData, t: ItemType): Refusal | null {
+  const it = def(t);
+  if (it.era > 1 && !districtOpen(d.plots, (it.era - 1) as District)) return 'district';
+  if (d.level < it.level) return 'level';
+  if (owned(d, t) >= limitOf(d, t)) return 'limit';
+  if (d[currency(t)] < priceOf(d, t)) return 'money';
+  return null;
+}
+
+/** Купить и поставить. Опыт — 10 % цены постройки. Первый курятник готов через 30 с (план 7.2). */
+export function buy(d: SaveData, t: ItemType, x: number, y: number, now: number): Building | null {
+  if (def(t).fixed || whyNot(d, t) || !fits(d, t, x, y)) return null;
+  const price = priceOf(d, t);
+  d[currency(t)] -= price;
+  if (canUpgrade(t)) d.farmerXp += Math.round(price / 10);
+  const b: Building = { id: nextId(d), type: t, x, y, lv: 1, t0: now };
+  if (t === 'coop' && !d.flags.first_coop) {
+    d.flags.first_coop = true;
+    b.t0 = now - period(b) + 30_000;
+  }
+  d.buildings.push(b);
+  return b;
+}
+
+/** Убрать на склад (дом и амбар — нельзя); накопленное сначала собирается отдельно. */
+export function store(d: SaveData, id: string): boolean {
+  const i = d.buildings.findIndex((b) => b.id === id);
+  if (i < 0 || def(typeOf(d.buildings[i])).fixed) return false;
+  const [b] = d.buildings.splice(i, 1);
+  d.inventory.push({ type: b.type, lv: b.lv });
+  return true;
+}
+
+/** Достать со склада (index — номер в списке); производство начинается заново. */
+export function unstore(d: SaveData, index: number, x: number, y: number, now: number): Building | null {
+  const it = d.inventory[index];
+  if (!it || !fits(d, typeOf(it), x, y)) return null;
+  d.inventory.splice(index, 1);
+  const b: Building = { id: nextId(d), type: it.type, x, y, lv: it.lv, t0: now };
+  d.buildings.push(b);
+  return b;
+}
+
+// ── Участки и районы ─────────────────────────────────────────────────────────
+
+export type PlotRefusal = 'district' | 'neighbour' | 'level' | 'cozy' | 'money';
+export function plotWhyNot(d: SaveData, p: number): PlotRefusal | null {
+  if (!districtOpen(d.plots, districtOf(p))) return 'district';
+  if (!neighbours(p).some((q) => d.plots[q])) return 'neighbour';
+  const o = plotOffer(d.plots, p);
+  if (d.level < o.level) return 'level';
+  if (o.last && cozy(d) < lastPlotCozy(districtOf(p))) return 'cozy';
+  if (d.coins < o.price) return 'money';
+  return null;
+}
+
+export function openPlot(d: SaveData, p: number): boolean {
+  if (d.plots[p] || plotWhyNot(d, p)) return false;
+  d.coins -= plotOffer(d.plots, p).price;
+  d.plots[p] = true;
+  return true;
+}
+
+export const totalStars = (d: SaveData) => Object.values(d.stars).reduce<number>((s, v) => s + v, 0);
+
+/** Новый район: номером уровня и звёздами; даёт два участка у моста. */
+export const canOpenDistrict = (d: SaveData, k: District) =>
+  !districtOpen(d.plots, k) && (k === 0 || districtOpen(d.plots, (k - 1) as District)) && d.level >= DISTRICT_RULES[k].level && totalStars(d) >= DISTRICT_RULES[k].stars;
+export function openDistrict(d: SaveData, k: District): boolean {
+  if (!canOpenDistrict(d, k)) return false;
+  for (const p of districtPlots(k)) d.plots[p] = true;
+  return true;
+}
+
+// ── Производство ─────────────────────────────────────────────────────────────
+
+type Timed = Pick<Building, 'type' | 'lv' | 't0' | 'crop'>;
+
+/** Длина цикла, мс: у мастерских — короче в 1,5 раза за уровень. */
+export function period(b: Pick<Building, 'type' | 'lv'>): number {
+  const it = def(typeOf(b));
+  const base = (it.period ?? 0) * 1000;
+  return it.kind === 'work' ? base / 1.5 ** (b.lv - 1) : base;
+}
+
+/** Готовых циклов: у производства до 4, у мастерской — до 1. */
+export function cycles(b: Timed, now: number): number {
+  const k = def(typeOf(b)).kind;
+  if (k !== 'prod' && k !== 'work') return 0;
+  return Math.min(MAX_CYCLES[k], Math.max(0, Math.floor((now - b.t0) / period(b))));
+}
+
+export const coinsPerCycle = (b: Pick<Building, 'type' | 'lv'>) => (def(typeOf(b)).coins ?? 0) * b.lv;
+
+/** Грядка созрела. */
+export const grown = (b: Timed, now: number) => isSeed(b.crop) && now - b.t0 >= SEEDS[b.crop].time * 1000;
+
+/** Есть что собрать. */
+export const ready = (b: Timed, now: number) => (b.type === 'bed' ? grown(b, now) : cycles(b, now) > 0);
+
+/** Сколько до следующего цикла или урожая, мс (0 — уже полно или ждать нечего). */
+export function waitLeft(b: Timed, now: number): number {
+  if (b.type === 'bed') return isSeed(b.crop) ? Math.max(0, b.t0 + SEEDS[b.crop].time * 1000 - now) : 0;
+  const k = def(typeOf(b)).kind;
+  if (k !== 'prod' && k !== 'work') return 0;
+  const n = cycles(b, now);
+  return n >= MAX_CYCLES[k] ? 0 : b.t0 + (n + 1) * period(b) - now;
+}
+
+export interface Collected {
+  coins: number;
+  xp: number;
+  booster?: BoosterKind;
+  crop?: Seed;
+}
+
+/** Собрать готовое; незаконченный цикл продолжается. null — собирать нечего. */
+export function collect(d: SaveData, id: string, now: number): Collected | null {
+  const b = d.buildings.find((q) => q.id === id);
+  if (!b || !ready(b, now)) return null;
+  if (b.type === 'bed') {
+    const crop = b.crop as Seed;
+    const s = SEEDS[crop];
+    d.coins += s.coins;
+    d.farmerXp += s.xp;
+    delete b.crop;
+    b.t0 = now;
+    return { coins: s.coins, xp: s.xp, crop };
+  }
+  const it = def(typeOf(b));
+  const n = cycles(b, now);
+  // Полный запас — время сверх него не засчитывается, неполный — остаток цикла не теряется.
+  b.t0 = n >= MAX_CYCLES[it.kind as 'prod' | 'work'] ? now : b.t0 + n * period(b);
+  if (it.kind === 'work') {
+    d.boosters[it.booster!] += 1;
+    return { coins: 0, xp: 0, booster: it.booster };
+  }
+  const coins = n * coinsPerCycle(b);
+  d.coins += coins;
+  return { coins, xp: 0 };
+}
+
+export function plant(d: SaveData, id: string, crop: Seed, now: number): boolean {
+  const b = d.buildings.find((q) => q.id === id);
+  if (!b || b.type !== 'bed' || b.crop || d.level < SEEDS[crop].level) return false;
+  b.crop = crop;
+  b.t0 = now;
+  return true;
+}
+
+export const emptyBeds = (d: SaveData) => d.buildings.filter((b) => b.type === 'bed' && !b.crop);
+
+// ── Улучшения и уют ──────────────────────────────────────────────────────────
+
+/** Цена следующего уровня: цена × текущий уровень; null — дальше некуда. */
+export const upgradePrice = (b: Pick<Building, 'type' | 'lv'>) => (canUpgrade(typeOf(b)) && b.lv < MAX_LEVEL ? def(typeOf(b)).price * b.lv : null);
+
+/** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). */
+export function upgrade(d: SaveData, id: string): boolean {
+  const b = d.buildings.find((q) => q.id === id);
+  const price = b && upgradePrice(b);
+  if (!b || !price || d.harvest < price) return false;
+  d.harvest -= price;
+  d.farmerXp += Math.round(price / 10);
+  b.lv++;
+  return true;
+}
+
+/** Урожай с уровня умножается: +10 % за каждое улучшение амбара. */
+export const barnBonus = (d: SaveData) => 1 + 0.1 * ((d.buildings.find((b) => b.type === 'barn')?.lv ?? 1) - 1);
+
+/** Уют: всё, что стоит на карте (склад не в счёт). */
+export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (def(typeOf(b)).cozy ?? 0) * b.lv, 0);
+
+/** Выдать награды за пройденные пороги уюта. Возвращает монеты и последний порог. */
+export function claimCozy(d: SaveData): { coins: number; step: number } | null {
+  const z = cozy(d);
+  let coins = 0;
+  while (d.cozyClaimed < COZY_STEPS.length && z >= COZY_STEPS[d.cozyClaimed][0]) coins += COZY_STEPS[d.cozyClaimed++][1];
+  if (!coins) return null;
+  d.coins += coins;
+  return { coins, step: COZY_STEPS[d.cozyClaimed - 1][0] };
+}
+
+/**
+ * Часы перевели назад (или починили после перевода вперёд): начало цикла оказалось в будущем больше чем на день —
+ * начать его сейчас, иначе постройка встала бы надолго.
+ */
+export function healClock(d: SaveData, now: number): boolean {
+  let fixed = false;
+  for (const b of d.buildings) {
+    if (b.t0 <= now + 24 * 3600_000) continue;
+    b.t0 = now;
+    fixed = true;
+  }
+  return fixed;
+}
+
+/** Все типы каталога — для проверок. */
+export const catalogSize = Object.keys(ITEMS).length;
