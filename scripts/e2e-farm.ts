@@ -118,7 +118,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -180,12 +180,15 @@ try {
       const page = await open(size, emptySave());
       await shot(page, `start-${w}`);
       // Сбор созревшей грядки и посадка.
-      await click(page, await cell(page, 0.5, 8.5), 1300);
+      await click(page, await cell(page, 0.5, 8.5));
+      await shot(page, `sickle-${w}`);
+      await click(page, await ui(page, 's.bubble.list[3]'), 1300);
       let d = await state(page);
       expect(d.barn.carrot === 2 && !d.buildings.find((b) => b.x === 0 && b.y === 8)!.crop, `${w}: грядка собрана`);
+      expect(await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return s.bubble?.tool === 'sickle' && s.bubble.bed !== s.save.buildings.find((b: any) => b.x === 0 && b.y === 8).id; }), `${w}: серп перескочил к соседней спелой`);
       await click(page, await cell(page, 0.5, 8.5));
       await shot(page, `seeds-${w}`);
-      await click(page, await label(page, 'Капуста'));
+      await click(page, await ui(page, named('seed_cabbage')));
       d = await state(page);
       expect(d.buildings.find((b) => b.x === 0 && b.y === 8)!.crop === 'cabbage', `${w}: капуста посажена`);
       // Курятник из магазина.
@@ -330,6 +333,80 @@ try {
       expect((await state(page)).tractorSkin === 'mini', `${w}: трактор куплен`);
       await page.context().close();
     });
+    // Грядки жестом: 10 пустых — 5 морковью, 5 капустой, потом все 10 одним серпом; полный амбар останавливает серп.
+    const beds = only('beds').map(async (size) => {
+      const w = size.width;
+      const save = { ...emptySave(), level: 5, barn: {} };
+      save.buildings = save.buildings.filter((b) => b.type !== 'bed' && b.type !== 'rock' && b.type !== 'path');
+      for (let i = 0; i < 10; i++) save.buildings.push({ id: `g${i}`, type: 'bed', x: 4 + (i % 5), y: 8 + Math.floor(i / 5), lv: 1, t0: 0 });
+      save.buildings = save.buildings.filter((b) => b.id.startsWith('g') || !(b.x >= 3 && b.y >= 7 && b.y <= 9));
+      for (const p of save.plots.keys()) if (p < 12) save.plots[p] = true;
+      const page = await open(size, save);
+      const row = (y: number) => [4, 5, 6, 7, 8].map((x) => cell(page, x + 0.5, y + 0.5));
+      const swipe = async (grip: string, points: { x: number; y: number }[], name = '') => {
+        await draw(page);
+        const a = await ui(page, grip);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await go(page, 60);
+        for (const [i, q] of points.entries()) {
+          await page.mouse.move(q.x, q.y, { steps: 4 });
+          await go(page, 60);
+          if (name && i === 2) await shot(page, name);
+        }
+        await page.mouse.up();
+        await go(page, 300);
+      };
+      const cam = () => page.evaluate(() => { const r = (window as any).game.scene.getScene('Farm').world.root; return [Math.round(r.x), Math.round(r.y)].join(); });
+      await click(page, await cell(page, 6.5, 8.5));
+      await shot(page, `bubble-${w}`);
+      // У края экрана карта едет сама; потом грядки — в середину.
+      let before = await cam();
+      const grip = await ui(page, named('seed_carrot'));
+      await page.mouse.move(grip.x, grip.y);
+      await page.mouse.down();
+      await page.mouse.move(w - 8, grip.y, { steps: 6 });
+      await go(page, 500);
+      await page.mouse.up();
+      expect((await cam()) !== before, `${w}: у края карта едет за жестом`);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(6.5, 9, 540, 960));
+      await go(page, 300);
+      await click(page, await cell(page, 6.5, 8.5));
+      before = await cam();
+      await swipe(named('seed_carrot'), await Promise.all(row(8)), `sow-${w}`);
+      let crops = (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => b.crop ?? '-');
+      expect(crops.slice(0, 5).every((c) => c === 'carrot') && crops.slice(5).every((c) => c === '-'), `${w}: пять грядок засеяны морковью: ${crops}`);
+      expect((await cam()) === before, `${w}: карта под жестом не сдвинулась`);
+      await click(page, await cell(page, 4.5, 9.5));
+      await swipe(named('seed_cabbage'), await Promise.all(row(9)));
+      crops = (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => b.crop ?? '-');
+      expect(crops.slice(5).every((c) => c === 'cabbage') && crops[0] === 'carrot', `${w}: ещё пять — капустой: ${crops}`);
+      expect((await state(page)).settings.lastCrop === 'cabbage', `${w}: последняя культура запомнилась`);
+      const ripen = (barn: object) =>
+        page.evaluate(async (barn) => {
+          const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+          SaveService.update((d: any) => {
+            d.barn = barn;
+            d.buildings.forEach((b: any) => b.type === 'bed' && ((b.t0 = 1), (b.crop ??= 'carrot')));
+          });
+        }, barn);
+      await ripen({});
+      await go(page, 1100);
+      await click(page, await cell(page, 4.5, 8.5));
+      await swipe(named('sickle'), [...(await Promise.all(row(8))), ...(await Promise.all(row(9))).reverse()], `reap-${w}`);
+      let d = await state(page);
+      expect(d.barn.carrot === 10 && d.barn.cabbage === 10 && d.buildings.every((b) => !b.crop), `${w}: десять грядок собраны одним жестом`);
+      // Осталось место на две грядки: третью серп не берёт.
+      await go(page, 1500);
+      await ripen({ wheat: 46 });
+      await go(page, 1100);
+      await click(page, await cell(page, 4.5, 8.5));
+      await swipe(named('sickle'), await Promise.all(row(8)));
+      await shot(page, `reap-full-${w}`);
+      d = await state(page);
+      expect(d.barn.carrot === 4 && d.buildings.filter((b) => b.crop).length === 8, `${w}: амбар заполнился — серп остановился`);
+      await page.context().close();
+    });
     // Цепочки: корм, сбор в амбар, продажа, рецепт, заказ с грузовиком, полный амбар.
     const chain = only('chain').map(async (size) => {
       const w = size.width;
@@ -414,7 +491,7 @@ try {
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...developed, ...chain, ...progress]);
+    await Promise.all([...basic, ...beds, ...developed, ...chain, ...progress]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     const store = only('store').map(async (size) => {
       const w = size.width;

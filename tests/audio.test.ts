@@ -50,16 +50,16 @@ describe('музыка', () => {
 });
 
 describe('звуки', () => {
-  it('их 20, без браузера не падают, выключенные не играют', () => {
-    expect(new Set(SFX).size).toBe(20);
+  it('их 21, без браузера не падают, выключенные не играют', () => {
+    expect(new Set(SFX).size).toBe(21);
     SaveService.update((d) => void (d.settings.sound = false));
     sfx('win');
     expect(sfxLog).toHaveLength(0);
     SaveService.update((d) => void (d.settings.sound = true));
     for (const n of SFX.filter((q) => q !== 'win')) sfx(n);
-    expect(sfxLog).toHaveLength(19);
+    expect(sfxLog).toHaveLength(SFX.length - 1);
     sfx('tap');
-    expect(sfxLog, 'повтор сразу — не звучит').toHaveLength(19);
+    expect(sfxLog, 'повтор сразу — не звучит').toHaveLength(SFX.length - 1);
   });
 });
 

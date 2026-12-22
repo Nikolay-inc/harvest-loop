@@ -71,6 +71,8 @@ export interface Settings {
   reduceMotion: boolean;
   /** Напоминания (только в приложении, с разрешения). */
   notify: boolean;
+  /** Последняя посаженная культура: в пузыре она первая. */
+  lastCrop: string;
 }
 
 /** Покупки и реклама (этап 9): правила — src/monetization/rules.ts. */
@@ -146,7 +148,7 @@ export interface SaveData {
 
 export const DEFAULT_TRACTOR = 'classic';
 
-export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false, notify: false });
+export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false, notify: false, lastCrop: '' });
 
 export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
 
@@ -251,6 +253,7 @@ function normalizeSettings(raw: unknown): Settings {
   if (!isObj(raw)) return s;
   if (isLang(raw.lang) || raw.lang === '') s.lang = raw.lang;
   for (const k of ['sound', 'music', 'vibration', 'reduceMotion', 'notify'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k] as boolean;
+  if (isSeed(raw.lastCrop)) s.lastCrop = raw.lastCrop;
   return s;
 }
 

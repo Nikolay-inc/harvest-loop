@@ -133,6 +133,11 @@
 - `npm run e2e-farm` — ферма мышью, скриншоты `e2e-out/farm-*.png`; `-- --items` (`--code`) — лист всех предметов. Кадры идут по команде (`go`, `shot`).
 - Сохранение v2: у построек `crop` и `flip`, стартовые предметы с id `s*`, купленные — `b*`.
 
+## Грядки жестом (задание 3)
+
+- Пузырь с культурами и серп — `src/ui/bedTool.ts` (только вид), жест — `Gesture.tool` в `FarmScene` (`takeTool` → `work` → `useTool` → `endTool`), правила — `bedsAlong`, `nearestBed`, `seedOrder` в `farm.ts`. Пока инструмент в руке, окна наград ждут (`nextReward`).
+- Урок с жестом — шаг `Coach` с `path`: рука ведёт по точкам, бот обучения повторяет. Проверка — `npm run e2e-farm -- beds`.
+
 ## Цепочки производства (задание 2)
 
 - Числа — `src/data/goods.ts` (`PRICE` — товары и цены лавки, `PENS`, `RECIPES`, `BARN`, `ORDERS`, `LEVEL_GOODS`). Правила — чистые функции `src/farm/chain.ts` (амбар, корм, рецепты, сбор, продажа) и `src/farm/orders.ts` (доска). Тест — `tests/chain.test.ts`. Менял числа → `npm run sim-economy`.
@@ -161,7 +166,7 @@
 
 ## Звук и настройки (этап 8.5)
 
-- `src/audio/sfx.ts` — `sfx(имя)`: 20 звуков (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
+- `src/audio/sfx.ts` — `sfx(имя)`: 21 звук (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
 - Окно настроек — `src/ui/settingsWindow.ts`; новая настройка — поле `Settings` и строка в `ROWS`.
 - `npm run perf` — обращения к видеокарте на кадр (до 60) и вес загрузки; вес считается по `dist/`, сначала `npm run build`.
 
@@ -169,7 +174,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)

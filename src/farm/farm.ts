@@ -272,6 +272,31 @@ export function plant(d: SaveData, id: string, crop: Seed, now: number): boolean
   return true;
 }
 
+/** Грядки, над которыми прошёл палец от точки a до точки b (в клетках, дробных), по порядку. */
+export function bedsAlong(d: SaveData, a: { x: number; y: number }, b: { x: number; y: number }): Building[] {
+  const at = new Map(d.buildings.filter((q) => q.type === 'bed').map((q) => [`${q.x},${q.y}`, q]));
+  const out = new Set<Building>();
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.12));
+  for (let i = 0; i <= n; i++) {
+    const q = at.get(`${Math.floor(a.x + ((b.x - a.x) * i) / n)},${Math.floor(a.y + ((b.y - a.y) * i) / n)}`);
+    if (q) out.add(q);
+  }
+  return [...out];
+}
+
+/** Ближайшая к предмету грядка из подходящих. */
+export function nearestBed(d: SaveData, from: { x: number; y: number }, fit: (b: Building) => boolean): Building | null {
+  const dist = (b: Building) => Math.hypot(b.x - from.x, b.y - from.y);
+  return d.buildings.filter((b) => b.type === 'bed' && fit(b)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
+}
+
+/** Культуры для пузыря: последняя выбранная — первой, закрытые — в конце. */
+export function seedOrder(level: number, last: string): Seed[] {
+  const all = Object.keys(SEEDS) as Seed[];
+  const rank = (s: Seed) => (SEEDS[s].level > level ? 2 : s === last ? 0 : 1);
+  return all.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((o) => o.s);
+}
+
 export const emptyBeds = (d: SaveData) => d.buildings.filter((b) => b.type === 'bed' && !b.crop);
 
 // ── Улучшения и уют ──────────────────────────────────────────────────────────

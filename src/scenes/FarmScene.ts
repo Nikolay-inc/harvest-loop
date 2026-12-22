@@ -30,9 +30,10 @@ import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
-import { itemName, openBarn, openCraft, openDistrictWindow, openItem, openOrders, openPlotWindow, openSeeds, openShop, timeText, type ItemHooks, type ShopTab } from '../ui/farmWindows';
+import { itemName, openBarn, openCraft, openDistrictWindow, openItem, openOrders, openPlotWindow, openShop, timeText, type ItemHooks, type ShopTab } from '../ui/farmWindows';
 import { addGood, type GoodPic } from '../ui/goodArt';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
+import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
@@ -80,7 +81,7 @@ interface Ghost {
 }
 
 interface Gesture {
-  kind: 'pan' | 'item' | 'ghost' | 'pinch';
+  kind: 'pan' | 'item' | 'ghost' | 'pinch' | 'tool';
   id: number;
   x: number;
   y: number;
@@ -93,6 +94,10 @@ interface Gesture {
   gy: number;
   dist: number;
   scale: number;
+  /** Инструмент в руке: культура или серп; at — где он был в прошлый раз, клетки карты. */
+  tool?: Tool;
+  held?: Phaser.GameObjects.Container;
+  at?: { x: number; y: number };
 }
 
 export class FarmScene extends Phaser.Scene {
@@ -105,6 +110,8 @@ export class FarmScene extends Phaser.Scene {
   private vy = 0;
   private selected: string | null = null;
   private ghost: Ghost | null = null;
+  /** Пузырь с культурами или серпом у грядки. */
+  private bubble: ToolBubble | null = null;
   /** Стройка включилась покупкой или переносом — закончится сама. */
   private brief = false;
   private undo: Undo[] = [];
@@ -130,7 +137,7 @@ export class FarmScene extends Phaser.Scene {
   /** Награды за вход показаны — можно учить. */
   private settled = false;
   /** Для обучения: что собрали за этот заход. */
-  private got = { coop: 0, bed: 0, sold: 0, order: 0 };
+  private got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0 };
   /** Грузовик заказа уже едет: следующий заказ — без него. */
   private truckBusy = false;
   private playUi: Faded[] = [];
@@ -171,7 +178,8 @@ export class FarmScene extends Phaser.Scene {
     this.extra = new Map();
     this.askNotes = false;
     this.lessons = 2;
-    this.got = { coop: 0, bed: 0, sold: 0, order: 0 };
+    this.got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0 };
+    this.bubble = null;
     this.truckBusy = false;
     this.newDay();
     this.freshOrders();
@@ -469,7 +477,8 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private nextReward() {
-    if (this.rewarding) return;
+    // Окно не выскакивает под пальцем: награда подождёт конца жеста.
+    if (this.rewarding || this.gesture?.tool) return;
     const make = this.rewards.shift();
     if (!make) return;
     this.rewarding = true;
@@ -610,6 +619,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private down(p: Phaser.Input.Pointer) {
+    if (this.gesture?.tool) return;
     this.vx = this.vy = 0;
     this.press?.remove();
     const two = this.pinching();
@@ -661,8 +671,10 @@ export class FarmScene extends Phaser.Scene {
     if (p.id !== g.id) return;
     if (!g.moved && Math.hypot(p.worldX - g.x, p.worldY - g.y) < SLOP) return;
     if (!g.moved && g.kind === 'item') this.select(g.item!);
+    if (g.tool && !g.moved) this.liftTool(g);
     g.moved = true;
-    if (g.kind === 'pan') {
+    if (g.tool) this.work(g, p.worldX, p.worldY);
+    else if (g.kind === 'pan') {
       this.vx = p.worldX - g.lastX;
       this.vy = p.worldY - g.lastY;
       this.world.pan(this.vx, this.vy);
@@ -678,6 +690,7 @@ export class FarmScene extends Phaser.Scene {
       return;
     }
     if (p.id !== g.id) return;
+    if (g.tool) return this.endTool(g);
     this.press?.remove();
     if (g.kind === 'item' && g.moved) this.drop();
     this.gesture = null;
@@ -730,6 +743,7 @@ export class FarmScene extends Phaser.Scene {
 
   update(_t: number, dt: number) {
     this.teach();
+    this.syncBubble();
     const g = this.gesture;
     if (!g && (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5)) {
       // Прокрутка по инерции.
@@ -738,14 +752,15 @@ export class FarmScene extends Phaser.Scene {
       this.vx *= k;
       this.vy *= k;
     }
-    if (g && g.moved && (g.kind === 'item' || g.kind === 'ghost')) {
+    if (g && g.moved && (g.kind === 'item' || g.kind === 'ghost' || g.tool)) {
       const v = this.view;
       const step = (EDGE_SPEED * dt) / 1000;
       const dx = g.lastX < v.x + EDGE ? step : g.lastX > v.x + v.w - EDGE ? -step : 0;
       const dy = g.lastY < v.y + EDGE * 2 ? step : g.lastY > this.rowY - 120 ? -step : 0;
       if (dx || dy) {
         this.world.pan(dx, dy);
-        this.drag({ worldX: g.lastX, worldY: g.lastY });
+        if (g.tool) this.work(g, g.lastX, g.lastY);
+        else this.drag({ worldX: g.lastX, worldY: g.lastY });
       }
     }
   }
@@ -782,6 +797,7 @@ export class FarmScene extends Phaser.Scene {
       const s = def(this.ghost.type).size;
       return this.setGhost(Math.round(c.x - s / 2), Math.round(c.y - s / 2));
     }
+    this.closeBubble();
     const b = this.itemUnder(x, y);
     if (this.mode === 'build') return this.select(b?.id === this.selected ? null : b?.id ?? null);
     if (b) return this.tapItem(b);
@@ -802,7 +818,8 @@ export class FarmScene extends Phaser.Scene {
 
   private tapItem(b: Building) {
     const now = farmNow();
-    if (F.ready(b, now)) return this.collect(b.id);
+    // Спелая грядка — серп (амбар полон — сразу амбар), остальное собирается тапом.
+    if (F.ready(b, now)) return b.type === 'bed' && !Ch.barnBlocks(this.save, b, now) ? this.openBubble(b) : void this.collect(b.id);
     const type = F.typeOf(b);
     const root = this.world.sprite(b.id);
     if (type === 'bed') {
@@ -810,13 +827,7 @@ export class FarmScene extends Phaser.Scene {
         if (root) jump(this, root, 0.08);
         return this.say(t('grows_in', { time: timeText(F.waitLeft(b, now)) }));
       }
-      return void openSeeds(this, this.save, (seed, all) => {
-        SaveService.update((d) => {
-          for (const q of all ? F.emptyBeds(d) : [b]) if (F.plant(d, q.id, seed, farmNow())) questEvent(d, 'plant');
-        });
-        sfx('place');
-        track('farm_plant', { crop: seed, all });
-      });
+      return this.openBubble(b);
     }
     if (['deco', 'path', 'fence'].includes(def(type).kind)) {
       if (root) jump(this, root, 0.1);
@@ -838,6 +849,89 @@ export class FarmScene extends Phaser.Scene {
     };
     if (def(type).kind === 'craft') openCraft(this, b.id, { ...hooks, craft: (g) => this.craft(b.id, g) });
     else openItem(this, this.save, b, now, hooks);
+  }
+
+  // ── Грядки: посадка и сбор жестом ─────────────────────────────────────────────────────────────────────────
+
+  /** Пустая грядка — культуры, спелая — серп. */
+  private openBubble(b: Building) {
+    this.closeBubble();
+    this.cellsRect(b.x, b.y, 1, 0);
+    sfx('pop');
+    this.bubble = b.crop
+      ? addSickleBubble(this, HUD + 20, (p) => this.takeTool(p, { kind: 'sickle' }))
+      : addSeedBubble(this, this.save, HUD + 20, (p, crop) => this.takeTool(p, { kind: 'seed', crop }), (n) => (sfx('error'), this.say(t('need_level', { n }))));
+    this.bubble.bed = b.id;
+    this.syncBubble();
+  }
+  private closeBubble() {
+    this.bubble?.destroy();
+    this.bubble = null;
+  }
+  /** Пузырь держится своей грядки; грядка ушла с экрана, открылось окно или стройка — закрывается. */
+  private syncBubble() {
+    const q = this.bubble;
+    if (!q) return;
+    const b = this.save.buildings.find((o) => o.id === q.bed);
+    if (!b || this.mode !== 'play' || openWindows()) return this.closeBubble();
+    const v = this.view;
+    const [a, z] = [this.world.toScreen(b.x * CELL, b.y * CELL), this.world.toScreen((b.x + 1) * CELL, (b.y + 1) * CELL)];
+    if (z.x < v.x || a.x > v.x + v.w || z.y < v.y + 200 || a.y > v.y + v.h) return this.closeBubble();
+    q.put((a.x + z.x) / 2, a.y, z.y, { x: v.x, y: v.y + 200, w: v.w, h: v.h - 200 });
+  }
+
+  /** Палец лёг на культуру или серп: дальше — тап (одна грядка) или жест по грядкам. */
+  private takeTool(p: Phaser.Input.Pointer, tool: Tool) {
+    if (this.gesture) return;
+    this.vx = this.vy = 0;
+    this.gesture = { kind: 'tool', tool, id: p.id, x: p.worldX, y: p.worldY, lastX: p.worldX, lastY: p.worldY, moved: false, gx: 0, gy: 0, dist: 0, scale: 1 };
+    if (tool.kind === 'seed' && this.save.settings.lastCrop !== tool.crop) SaveService.update((d) => void (d.settings.lastCrop = tool.crop));
+    sfx('tap');
+  }
+  private liftTool(g: Gesture) {
+    this.bubble?.setVisible(false);
+    g.held = addHeldTool(this, g.tool!, HUD + 21);
+  }
+  /** Инструмент проехал до точки экрана: сажает или жнёт всё, что под пальцем. */
+  private work(g: Gesture, x: number, y: number) {
+    g.held?.setPosition(x, y);
+    const to = this.world.toCell(x, y);
+    const from = g.at ?? to;
+    g.at = to;
+    for (const b of F.bedsAlong(this.save, from, to)) if (!this.useTool(g.tool!, b, { x, y: y - 60 }, true)) return this.endTool(g);
+  }
+  /** Одна грядка. false — амбар полон, дальше нельзя. */
+  private useTool(tool: Tool, b: Building, from: { x: number; y: number }, swipe: boolean): boolean {
+    if (tool.kind === 'sickle') return !F.ready(b, farmNow()) || this.collect(b.id, true) !== 'full';
+    let ok = false;
+    SaveService.update((d) => {
+      ok = F.plant(d, b.id, tool.crop, farmNow());
+      if (ok) questEvent(d, 'plant');
+    });
+    if (!ok) return true;
+    this.got.plant++;
+    sfx('plant');
+    track('farm_plant', { crop: tool.crop, swipe });
+    const root = this.world.sprite(b.id);
+    if (root) {
+      dropSeeds(this, from, this.world.toScreen(root.x, root.y - CELL / 2), HUD - 4);
+      jump(this, root, 0.12);
+    }
+    return true;
+  }
+  /** Палец отпустили. Без движения — одна грядка, и пузырь перескакивает к ближайшей такой же. */
+  private endTool(g: Gesture) {
+    const q = this.bubble;
+    const b = q && this.save.buildings.find((o) => o.id === q.bed);
+    g.held?.destroy();
+    this.gesture = null;
+    if (!g.moved && b && q) {
+      const go = this.useTool(g.tool!, b, q.grip(), false);
+      const next = go && F.nearestBed(this.save, b, (o) => (q.tool === 'seed' ? !o.crop : F.ready(o, farmNow())));
+      if (next) this.openBubble(next);
+      else this.closeBubble();
+    } else this.closeBubble();
+    this.nextReward();
   }
 
   /** Из окна: предмет сразу выбран в стройке. */
@@ -968,7 +1062,8 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
-  private collect(id: string) {
+  /** Собрать готовое. sickle — серпом: амбар полон — только сказать, окно не открывать. */
+  private collect(id: string, sickle = false): 'ok' | 'full' | null {
     const from = this.world.bubblePoint(id) ?? { x: W / 2, y: this.toastY };
     let r: ReturnType<typeof F.collect> = null;
     let helped = false;
@@ -980,19 +1075,20 @@ export class FarmScene extends Phaser.Scene {
       helped = marketBed(d, farmNow());
     });
     const got = r as ReturnType<typeof F.collect>;
-    if (!got) return;
+    if (!got) return null;
     if (got === 'full') {
       // Класть некуда: сразу амбар — продать лишнее или улучшить.
       sfx('error');
       this.say(t('barn_full'));
-      return void this.barn('barn');
+      if (!sickle) this.barn('barn');
+      return 'full';
     }
     if (helped) this.say(t('market_help_got'));
     if (got.crop) this.got.bed++;
     else if (id === this.coop()?.id) this.got.coop++;
     const root = this.world.sprite(id);
     if (root) jump(this, root, 0.1);
-    sfx('coin');
+    sfx(got.crop ? 'harvest' : 'coin');
     track('farm_collect', { good: Object.keys(got.goods ?? {})[0] ?? '', booster: got.booster ?? '', crop: got.crop ?? '' });
     if (got.booster) {
       const icon = addIcon(this, from.x, from.y, BOOSTER_ICON[got.booster], 120).setDepth(HUD + 5);
@@ -1006,6 +1102,7 @@ export class FarmScene extends Phaser.Scene {
     }
     this.cozyCheck();
     this.progress();
+    return 'ok';
   }
 
   /** Монеты летят в счётчик; число накручивается с первой. */
@@ -1374,7 +1471,7 @@ export class FarmScene extends Phaser.Scene {
 
   /** Экран свободен: нет окон, стройки, наград и жеста. */
   private calm() {
-    return this.mode === 'play' && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture;
+    return this.mode === 'play' && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture && !this.bubble;
   }
 
   private lesson(): { name: string; steps: CoachStep[]; finished: () => boolean } | null {
@@ -1411,8 +1508,29 @@ export class FarmScene extends Phaser.Scene {
         steps: [act('chest', () => calm() && chestsReady(this.save) > 0, () => around(this.rank.chest)), act('open', () => !!this.named('chest_open'), () => around(this.named('chest_open')))],
         finished: () => this.save.chests > 0,
       };
-    const bed = () => this.save.buildings.find((b) => b.type === 'bed' && F.ready(b, farmNow()));
-    if (d.level >= 3 && bed() && !tutDone('beds')) return { name: 'beds', steps: [act('beds', () => calm() && !!bed(), () => ((b) => b && this.cellsRect(b.x, b.y, 1, 0))(bed()) ?? null)], finished: () => this.got.bed > 0 || !bed() };
+    // Грядки: сначала серп по спелым, потом посадка по пустым — тап, затем жест из пузыря.
+    const beds = (ripe: boolean) => this.save.buildings.filter((b) => b.type === 'bed' && (ripe ? F.ready(b, farmNow()) : !b.crop));
+    const swipe = (ripe: boolean, tap: string, drag: string, enough: () => boolean) => {
+      const spot = (b: Building): Rect => {
+        const [a, z] = [this.world.toScreen(b.x * CELL, b.y * CELL), this.world.toScreen((b.x + 1) * CELL, (b.y + 1) * CELL)];
+        return { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y };
+      };
+      const near = () => ((b) => (b ? beds(ripe).filter((o) => Math.abs(o.x - b.x) + Math.abs(o.y - b.y) < 4) : []))(this.save.buildings.find((b) => b.id === this.bubble?.bed));
+      const steps: CoachStep[] = [
+        act(tap, () => calm() && beds(ripe).length > 0, () => ((b) => b && this.cellsRect(b.x, b.y, 1, 0))(beds(ripe)[0]) ?? null),
+        {
+          ...act(drag, () => !!this.bubble && !this.gesture && !openWindows(), () => {
+            const all = [this.bubble!.rect(), ...near().map(spot)];
+            const [x, y] = [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y))];
+            return { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: Math.max(...all.map((r) => r.y + r.h)) - y };
+          }),
+          path: () => (this.bubble ? [this.bubble.grip(), ...near().map(spot).map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }))] : []),
+        },
+      ];
+      return { steps, finished: () => !this.gesture && !this.bubble && (enough() || !beds(ripe).length) };
+    };
+    if (d.level >= 3 && beds(true).length && Ch.barnRoom(d) >= 2 && !tutDone('sickle')) return { name: 'sickle', ...swipe(true, 'beds', 'sickle', () => this.got.bed > 0) };
+    if (d.level >= 3 && beds(false).length && !tutDone('plant')) return { name: 'plant', ...swipe(false, 'plant', 'sow', () => this.got.plant > 0) };
     const at = (type: string) => d.buildings.find((b) => b.type === type);
     const rectOf = (type: string) => () => ((b) => b && this.cellsRect(b.x, b.y, F.sizeOf(b)))(this.save.buildings.find((b) => b.type === type)) ?? null;
     const sale = () => GOODS.map((g) => this.named(`sell_${g}`)).find((o) => o) ?? null;

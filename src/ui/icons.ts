@@ -283,6 +283,24 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: numb
       g.lineStyle(r * 0.2, 0xe8423f, 1).lineBetween(x - r * 0.56, y - r * 0.56, x + r * 0.56, y + r * 0.56);
       break;
     }
+    case 'tool_sickle': {
+      // Серп: лезвие-полумесяц и деревянная ручка снизу справа.
+      g.lineStyle(r * 0.34, OUTLINE, 1).lineBetween(x + r * 0.28, y + r * 0.3, x + r * 0.74, y + r * 0.8);
+      g.lineStyle(r * 0.2, 0xb9793f, 1).lineBetween(x + r * 0.28, y + r * 0.3, x + r * 0.72, y + r * 0.78);
+      const arc = (cx: number, cy: number, q: number, from: number, to: number) => Array.from({ length: 19 }, (_, i) => ((a) => new Phaser.Math.Vector2(cx + Math.cos(a) * q, cy + Math.sin(a) * q))(from + ((to - from) * i) / 18));
+      const blade = [...arc(x - r * 0.06, y - r * 0.1, r * 0.8, Math.PI * 0.28, Math.PI * 1.78), ...arc(x + r * 0.12, y - r * 0.06, r * 0.56, Math.PI * 1.72, Math.PI * 0.34)];
+      g.fillStyle(0xdfe6ec, 1).fillPoints(blade, true);
+      line().strokePoints(blade, true, true);
+      return void g.lineStyle(r * 0.07, 0xffffff, 0.9).strokePoints(arc(x - r * 0.06, y - r * 0.1, r * 0.7, Math.PI * 0.75, Math.PI * 1.45));
+    }
+    case 'seed_bag': {
+      // Мешочек с семенами: перевязанный верх и круглый бок (культуру рисует тот, кто показывает).
+      const bag = [[-0.4, -0.5], [-0.62, -0.9], [-0.2, -0.78], [0, -0.92], [0.2, -0.78], [0.62, -0.9], [0.4, -0.5], [0.78, 0.1], [0.72, 0.66], [0.4, 0.88], [-0.4, 0.88], [-0.72, 0.66], [-0.78, 0.1]].map(([a, b]) => new Phaser.Math.Vector2(x + a * r, y + b * r));
+      g.fillStyle(0xe2bd84, 1).fillPoints(bag, true);
+      g.fillStyle(0xf3d9a8, 1).fillEllipse(x - r * 0.12, y + r * 0.24, r * 1.05, r * 1);
+      line().strokePoints(bag, true, true);
+      return void g.fillStyle(0xe8423f, 1).fillRoundedRect(x - r * 0.46, y - r * 0.58, r * 0.92, r * 0.2, r * 0.1);
+    }
     case 'calendar': {
       // Листок календаря со звездой — уровень дня.
       g.fillStyle(0xfffaf0, 1).fillRoundedRect(x - r * 0.75, y - r * 0.62, r * 1.5, r * 1.42, r * 0.2);

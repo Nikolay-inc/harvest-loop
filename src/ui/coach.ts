@@ -32,6 +32,8 @@ export interface CoachStep {
   when: () => boolean;
   /** Что подсветить; null — просто затемнить всё. */
   hole?: () => Rect | null;
+  /** Жест: рука ведёт по этим точкам экрана снова и снова. */
+  path?: () => { x: number; y: number }[];
   /** Рассказ: дальше — по тапу в любом месте. */
   tap?: boolean;
 }
@@ -186,7 +188,38 @@ export class Coach {
     if (more) talk.add(more);
     layer.add(talk);
     if (fresh) pop(scene, talk);
-    if (h && !s.tap) this.hand = addPointer(scene, h.x + h.w / 2 + 6, h.y + Math.min(h.h * 0.55, h.h - 20)).setDepth(DEPTH + 1);
+    const path = s.path?.();
+    if (path?.length) this.hand = this.gesture(path);
+    else if (h && !s.tap) this.hand = addPointer(scene, h.x + h.w / 2 + 6, h.y + Math.min(h.h * 0.55, h.h - 20)).setDepth(DEPTH + 1);
+  }
+
+  /** Рука нажимает в первой точке и ведёт до последней. */
+  private gesture(path: { x: number; y: number }[]) {
+    const { scene } = this;
+    const hand = addPointer(scene, path[0].x, path[0].y).setDepth(DEPTH + 1);
+    if (!motionOn() || path.length < 2) return hand;
+    scene.tweens.killTweensOf(hand);
+    const len = path.map((q, i) => (i ? Math.hypot(q.x - path[i - 1].x, q.y - path[i - 1].y) : 0));
+    const total = len.reduce((a, b) => a + b, 0) || 1;
+    const run = { k: 0 };
+    const tween = scene.tweens.add({
+      targets: run,
+      k: 1,
+      duration: 700 + total * 1.6,
+      hold: 350,
+      repeatDelay: 250,
+      repeat: -1,
+      ease: 'Sine.InOut',
+      onUpdate: () => {
+        let left = run.k * total;
+        let i = 1;
+        while (i < path.length - 1 && left > len[i]) left -= len[i++];
+        const q = len[i] ? Math.min(1, left / len[i]) : 1;
+        hand.setPosition(path[i - 1].x + (path[i].x - path[i - 1].x) * q, path[i - 1].y + (path[i].y - path[i - 1].y) * q);
+      },
+    });
+    hand.once('destroy', () => tween.remove());
+    return hand;
   }
 
   private addDog(x: number, y: number): Phaser.GameObjects.GameObject {

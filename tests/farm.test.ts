@@ -1,7 +1,7 @@
 // Правила фермы (этап 5): карта, расстановка, покупки, склад, участки и районы, производство, грядки, уют, часы.
 
 import { describe, expect, it } from 'vitest';
-import { COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
+import { SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
 import { BRIDGE_X, MAP_COLS, MAP_ROWS, neighbours, PLOT_COUNT, plotCell, plotOf, plotOffer, roadRow, type District } from '../src/farm/map';
@@ -189,6 +189,19 @@ describe('производство', () => {
     expect(F.grown(b, 19 * 60_000)).toBe(false);
     expect(F.grown(b, 20 * 60_000)).toBe(true);
     expect(d.farmerXp).toBe(1);
+  });
+  it('жест: все грядки под пальцем по порядку, без пропусков; ближайшая и порядок культур', () => {
+    const row = Array.from({ length: 5 }, (_, i) => ({ id: `g${i}`, type: 'bed', x: i, y: 2, lv: 1, t0: 0 }));
+    const d = rich({ buildings: [...row, { id: 't', type: 'tree', x: 5, y: 2, lv: 1, t0: 0 }, { id: 'far', type: 'bed', x: 4, y: 4, lv: 1, t0: 0 }] });
+    expect(F.bedsAlong(d, { x: -0.5, y: 2.5 }, { x: 6, y: 2.4 }).map((b) => b.id)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
+    expect(F.bedsAlong(d, { x: 4.5, y: 2.5 }, { x: 4.5, y: 4.5 }).map((b) => b.id)).toEqual(['g4', 'far']);
+    expect(F.bedsAlong(d, { x: 2.5, y: 5 }, { x: 2.5, y: 5 })).toEqual([]);
+    F.plant(d, 'g1', 'carrot', 0);
+    expect(F.nearestBed(d, row[0], (b) => !b.crop && b.id !== 'g0')!.id).toBe('g2');
+    expect(F.nearestBed(d, row[0], () => false)).toBeNull();
+    expect(F.seedOrder(1, 'cabbage')[0]).toBe('cabbage');
+    expect(F.seedOrder(1, 'blueberry')[0]).toBe('carrot'); // закрытая — не первая
+    expect(F.seedOrder(99, '')).toEqual(Object.keys(SEEDS));
   });
 });
 

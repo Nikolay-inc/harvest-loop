@@ -3,9 +3,9 @@
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { cozy, emptyBeds, limitOf, owned, period, plotWhyNot, priceOf, ready, typeOf, totalStars, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canUpgrade, currency, def, lastPlotCozy, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType, type Seed } from '../data/buildings';
-import { BARN, BED_YIELD, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
+import { cozy, limitOf, owned, period, plotWhyNot, priceOf, ready, typeOf, totalStars, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { canUpgrade, currency, def, lastPlotCozy, MAX_LEVEL, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
+import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
 import { farmNow } from '../farm/clock';
 import { canFill, orderSlots } from '../farm/orders';
@@ -13,11 +13,10 @@ import { DISTRICT_RULES, districtOf, plotOffer, type District } from '../farm/ma
 import { t, tk } from '../i18n';
 import { pushBack } from '../backNav';
 import { SaveService, type Building, type SaveData } from '../state/save';
-import { ART, artKey, hasArt, type IconName } from './art';
+import { type IconName } from './art';
 import { addArrow, addFlow, addGood, goodName } from './goodArt';
 import { addItemImage } from './itemArt';
 import { addButton, addCloseButton, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, type Button, type ButtonKind, type Window } from './kit';
-import { drawCrop } from './levelArt';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
 
@@ -468,54 +467,6 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
     },
   );
   win.content.add(button(scene, 0, h / 2 - 105, t('move'), () => (win.close(), on.move()), 420, 'cream', 100));
-  return win;
-}
-
-// ── Грядка ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-let plantAll = true;
-export function openSeeds(scene: Phaser.Scene, d: SaveData, onPick: (s: Seed, all: boolean) => void): Window {
-  const empty = emptyBeds(d).length;
-  const win = openWindow(scene, { w: 960, h: empty > 1 ? 1180 : 1010, title: t('seeds_title') });
-  const c = win.content;
-  const top = -(empty > 1 ? 590 : 505) + 90;
-  (Object.keys(SEEDS) as Seed[]).forEach((s, i) => {
-    const def1 = SEEDS[s];
-    const open = d.level >= def1.level;
-    const card = scene.add.container(((i % 3) - 1) * 288, top + 190 + Math.floor(i / 3) * 400);
-    const g = scene.add.graphics();
-    g.fillStyle(0xcfae7c, 1).fillRoundedRect(-135, -185, 270, 370, 26);
-    g.fillStyle(open ? 0xfffdf6 : 0xefe3cc, 1).fillRoundedRect(-131, -181, 262, 358, 23);
-    card.add(g);
-    if (hasArt(scene, ART.crop(s))) {
-      const img = scene.add.image(0, -85, artKey(ART.crop(s)));
-      card.add(img.setScale(150 / Math.max(img.width, img.height)).setAlpha(open ? 1 : 0.45));
-    } else {
-      const cg = scene.add.graphics({ x: 0, y: -85 });
-      drawCrop(cg, s, 0, 0, 150);
-      card.add(cg.setAlpha(open ? 1 : 0.45));
-    }
-    card.add(fitText(text(scene, 0, 22, tk(`crop_${s}`)), 235));
-    if (open) {
-      card.add([addGood(scene, -38, 82, s, 62), text(scene, 36, 80, `+${BED_YIELD.n}`)]);
-      card.add(fitText(text(scene, 0, 138, timeText(def1.time * 1000), TYPE.caption + 3), 230));
-      card.setSize(270, 370).setInteractive({ useHandCursor: true });
-      card.on('pointerup', () => (win.close(), onPick(s, plantAll && empty > 1)));
-    } else pair(scene, card, 0, 100, 'lock', String(def1.level), TYPE.body, 230);
-    c.add(card);
-  });
-  if (empty > 1) {
-    let b: Button;
-    const draw = () => {
-      b?.destroy();
-      b = button(scene, 0, 590 - 175, t(plantAll ? 'plant_all' : 'plant_one', { n: empty }), () => {
-        plantAll = !plantAll;
-        draw();
-      }, 700, plantAll ? 'orange' : 'cream', 104);
-      c.add(b);
-    };
-    draw();
-  }
   return win;
 }
 

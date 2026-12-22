@@ -1,4 +1,4 @@
-// Звуки игры (этап 8.5) — синтез через WebAudio, без файлов: 20 коротких звуков и к ним вибрация. Настройки —
+// Звуки игры (этап 8.5) — синтез через WebAudio, без файлов: 21 короткий звук и к ним вибрация. Настройки —
 // `settings.sound`, `settings.music`, `settings.vibration` (окно настроек). Контекст один на звуки и музыку, его
 // жизнь (фон, звонок, реклама, первое касание) — engine.ts.
 
@@ -7,7 +7,7 @@ import { AudioEngine, type HoldReason } from './engine';
 import { buzz, type Buzz } from './haptics';
 import { FarmBand, hz, type Mood } from './music';
 
-export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest'] as const;
+export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest', 'plant'] as const;
 export type Sfx = (typeof SFX)[number];
 
 /** Последние звуки — для тестов и отладки. */
@@ -15,7 +15,7 @@ export const sfxLog: Sfx[] = [];
 
 /** Одинаковые звуки чаще этого не повторяем (мс): пачка грядок не превращается в треск. */
 const MIN_GAP = 45;
-const BUZZ: Partial<Record<Sfx, Buzz>> = { launch: 'light', place: 'light', full: 'light', blocked: 'error', error: 'error', win: 'win', chest: 'win', upgrade: 'medium', buy: 'medium', star: 'medium', tow: 'medium' };
+const BUZZ: Partial<Record<Sfx, Buzz>> = { launch: 'light', place: 'light', plant: 'light', full: 'light', blocked: 'error', error: 'error', win: 'win', chest: 'win', upgrade: 'medium', buy: 'medium', star: 'medium', tow: 'medium' };
 
 const band = new FarmBand();
 let bus: GainNode | null = null;
@@ -108,6 +108,8 @@ const PLAY: Record<Sfx, (c: AudioContext) => void> = {
   tap: (c) => knock(c, 1800, 0.035, 0.22),
   pop: (c) => tone(c, 420, 0.09, 0.1, 0, 'sine', 760),
   place: (c) => (knock(c, 700, 0.08, 0.4), tone(c, 180, 0.1, 0.12, 0, 'sine', 120)),
+  // Щелчок семечка о землю.
+  plant: (c) => (knock(c, 1300, 0.05, 0.4, 0, 5), tone(c, 300, 0.07, 0.09, 0.01, 'sine', 190)),
   coin: (c) => (tone(c, hz(88), 0.09, 0.07), tone(c, hz(93), 0.22, 0.07, 0.06)),
   harvest: (c) => (tone(c, hz(PENTA[Math.min(combo, PENTA.length - 1)]), 0.13, 0.09), knock(c, 2600, 0.04, 0.12)),
   full: (c) => [76, 79, 84].forEach((n, i) => tone(c, hz(n), 0.2, 0.09, i * 0.05)),
