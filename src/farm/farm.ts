@@ -83,11 +83,12 @@ export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(16,
 export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).price);
 
 /** Почему нельзя купить: район закрыт, мал уровень, больше не положено, не хватает валюты. */
-export type Refusal = 'district' | 'level' | 'limit' | 'money';
+export type Refusal = 'district' | 'level' | 'farmer' | 'limit' | 'money';
 export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   const it = def(t);
   if (it.era > 1 && !districtOpen(d.plots, (it.era - 1) as District)) return 'district';
   if (d.level < it.level) return 'level';
+  if (it.farmer && farmerLevel(d.farmerXp) < it.farmer) return 'farmer';
   if (owned(d, t) >= limitOf(d, t)) return 'limit';
   if (d[currency(t)] < priceOf(d, t)) return 'money';
   return null;

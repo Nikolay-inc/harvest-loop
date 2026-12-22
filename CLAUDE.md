@@ -128,3 +128,12 @@
 - Награда за уровень — `levelReward` (`src/data/rewards.ts`), повтор — 20 %. Меняешь цены, доход или таймеры → `npm run sim-economy` (падает, если цели не сходятся; отчёт `docs/economy.md`).
 - `npm run e2e-farm` — ферма мышью, скриншоты `e2e-out/farm-*.png`; `-- --items` (`--code`) — лист всех предметов. Кадры идут по команде (`go`, `shot`).
 - Сохранение v2: у построек `crop` и `flip`, стартовые предметы с id `s*`, купленные — `b*`.
+
+## Прокачка (этап 6)
+
+- Правила — чистые функции над `SaveData`: `src/data/chests.ts` (сундук, награды фермера, `Reward`, `grant`), `src/data/tractors.ts` (12 моделей, `TractorWay`), `src/data/quests.ts` (пул `QUESTS`, `rollQuests`, `questEvent`). Тест — `tests/progress.test.ts`. Окна — `src/ui/progressWindows.ts`.
+- Новое действие игрока, которое считает задание, — `questEvent(d, …)` в том же `SaveService.update`, где действие. Новое задание: строка в `QUESTS`, `quest_<id>` в i18n, значок в `QUEST_ICON`.
+- Окна наград на ферме идут очередью: `FarmScene.reward(...)`; новые уровни фермера и модели выдаёт `progress()` — вызывать после действий, дающих опыт.
+- Модели тракторов — `src/ui/tractorSkins.ts`: детали на canvas поверх картинки (`SKINS`, координаты — точки картинки 169×223 и 156×203), текстура `skin:<модель>:<культура>:<звено>`. На уровне модель ставит `setTractorModel` из сохранения. Новая модель: `TRACTORS`, `SKINS`, `tractor_<id>` в i18n. Лист всех — `npm run e2e-farm -- --skins`, на уровне — `npm run e2e -- 44 --mid --skin=monster`.
+- Сохранение v3: `farmerSeen`, `chests`, у задания — `goal`.
+- Бот фермы рисует кадр перед каждым нажатием: верхний объект под пальцем Phaser ищет по последнему нарисованному кадру.

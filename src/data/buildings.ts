@@ -17,6 +17,8 @@ export interface ItemDef {
   price: number;
   /** С какого уровня игрока продаётся. */
   level: number;
+  /** С какого уровня фермера продаётся (крупный декор). */
+  farmer?: number;
   /** Уют за уровень предмета. */
   cozy?: number;
   /** Монет за цикл на 1-м уровне. */
@@ -32,7 +34,7 @@ export interface ItemDef {
 
 const MIN = 60;
 const HOUR = 3600;
-const deco = (era: 1 | 2 | 3, price: number, cozy: number, level: number, size: 1 | 2 = 1): ItemDef => ({ kind: 'deco', size, era, price, cozy, level });
+const deco = (era: 1 | 2 | 3, price: number, cozy: number, level: number, size: 1 | 2 = 1, farmer?: number): ItemDef => ({ kind: 'deco', size, era, price, cozy, level, ...(farmer ? { farmer } : {}) });
 
 export const ITEMS = {
   house: { kind: 'home', size: 2, era: 1, price: 150, level: 1, cozy: 5, max: 1, fixed: true },
@@ -71,9 +73,9 @@ export const ITEMS = {
   well: deco(1, 60, 5, 12),
   beehive: deco(1, 80, 6, 15),
   cart: deco(1, 100, 7, 18),
-  swing: deco(1, 120, 8, 21),
-  pond: deco(1, 140, 10, 24, 2),
-  fountain: deco(1, 260, 16, 28, 2),
+  swing: deco(1, 120, 8, 15, 1, 9),
+  pond: deco(1, 140, 10, 15, 2, 11),
+  fountain: deco(1, 260, 16, 15, 2, 13),
   // Декор Деревни
   pots: deco(2, 60, 4, 31),
   birch: deco(2, 70, 5, 31),
@@ -85,8 +87,8 @@ export const ITEMS = {
   rooster: deco(2, 150, 9, 43),
   lanterns: deco(2, 170, 10, 46),
   arch: deco(2, 190, 11, 49),
-  gazebo: deco(2, 260, 14, 52, 2),
-  stage: deco(2, 300, 16, 56, 2),
+  gazebo: deco(2, 260, 14, 31, 2, 17),
+  stage: deco(2, 300, 16, 31, 2, 19),
   // Декор Городка
   planter: deco(3, 90, 5, 61),
   topiary: deco(3, 100, 6, 61),
@@ -97,9 +99,9 @@ export const ITEMS = {
   rosearch: deco(3, 180, 10, 71),
   bust: deco(3, 200, 11, 74),
   clock: deco(3, 220, 12, 77),
-  kiosk: deco(3, 240, 13, 80),
-  balloon: deco(3, 280, 15, 84),
-  bigfountain: deco(3, 300, 16, 87, 2),
+  kiosk: deco(3, 240, 13, 61, 1, 23),
+  balloon: deco(3, 280, 15, 61, 1, 24),
+  bigfountain: deco(3, 300, 16, 61, 2, 26),
 } satisfies Record<string, ItemDef>;
 
 export type ItemType = keyof typeof ITEMS;

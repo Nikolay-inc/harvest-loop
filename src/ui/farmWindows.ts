@@ -32,12 +32,12 @@ export function fitText(o: Text, w: number): Text {
   if (o.width > w) o.setScale(w / o.width);
   return o;
 }
-function button(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, w: number, kind: ButtonKind = 'cream', h = 112): Button {
+export function button(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, w: number, kind: ButtonKind = 'cream', h = 112): Button {
   const b = addButton(scene, x, y, label, onClick, { kind, w, h });
   if (b.width > w) b.setScale(w / b.width).setData('baseScale', w / b.width);
   return b;
 }
-const text = (scene: Phaser.Scene, x: number, y: number, s: string, size: number = TYPE.body, light = false) => scene.add.text(x, y, s, labelStyle(size, light)).setOrigin(0.5).setAlign('center');
+export const text = (scene: Phaser.Scene, x: number, y: number, s: string, size: number = TYPE.body, light = false) => scene.add.text(x, y, s, labelStyle(size, light)).setOrigin(0.5).setAlign('center');
 
 /** Окно, которое закрывается и кнопкой «Назад». */
 export function openWindow(scene: Phaser.Scene, opts: Parameters<typeof addWindow>[1]): Window {
@@ -49,7 +49,7 @@ export function openWindow(scene: Phaser.Scene, opts: Parameters<typeof addWindo
 }
 
 /** Значок и подпись в ряд, середина — x. */
-function pair(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, icon: IconName, label: string, size: number = TYPE.body, max = 1000, light = false) {
+export function pair(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, icon: IconName, label: string, size: number = TYPE.body, max = 1000, light = false) {
   const o = scene.add.text(0, y - 2, label, labelStyle(size, light)).setOrigin(0, 0.5);
   const i = size * 1.35;
   fitText(o, max - i - 8);
@@ -148,12 +148,12 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       });
     }
     // Доступное — впереди, закрытое районом — в конце.
-    const rank = (k: ItemType) => ({ district: 3, level: 2, limit: 1, money: 0, null: 0 })[String(whyNot(d, k)) as 'null'];
+    const rank = (k: ItemType) => ({ district: 3, level: 2, farmer: 2, limit: 1, money: 0, null: 0 })[String(whyNot(d, k)) as 'null'];
     const list = (memory.tab === 'build' ? SHOP_BUILD : SHOP_DECO).slice().sort((a, b) => rank(a) - rank(b) || def(a).level - def(b).level);
     return list.map((type) => (card) => {
       const why = whyNot(d, type);
       const it = def(type);
-      base(card, type, itemName(type), why === 'district' || why === 'level');
+      base(card, type, itemName(type), why === 'district' || why === 'level' || why === 'farmer');
       // Доход: сколько — крупно, за какое время — строкой ниже.
       const e = effect({ type, lv: 1 });
       const timed = it.kind === 'prod' || it.kind === 'work';
@@ -164,6 +164,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       const y = cardH / 2 - 62;
       if (why === 'district') return pair(scene, card, 0, y, 'lock', t(it.era === 2 ? 'district_1' : 'district_2'), TYPE.body, cardW - 40);
       if (why === 'level') return pair(scene, card, 0, y, 'lock', t('level_title', { n: it.level }), TYPE.body, cardW - 40);
+      if (why === 'farmer') return pair(scene, card, 0, y, 'lock', t('farmer_level', { n: it.farmer! }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));
       const b = button(scene, 0, y, '', () => (win.close(), on.buy(type)), 380, why ? 'cream' : 'green', 92);
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);

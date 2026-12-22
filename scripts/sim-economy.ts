@@ -3,7 +3,10 @@
 // каталога Хутора, 90-й уровень и все три этапа за 2–3 недели. Меняешь цены или таймеры — перезапусти.
 import { writeFileSync } from 'node:fs';
 import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
+import { claimFarmer, openStarChest } from '../src/data/chests';
+import { claimQuest, claimQuestChest } from '../src/data/quests';
 import { levelReward } from '../src/data/rewards';
+import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/tractors';
 import { levelData } from '../src/data/levels';
 import { PUMPKIN, WEED } from '../src/core/level';
 import * as F from '../src/farm/farm';
@@ -21,7 +24,11 @@ const beds = (L: number) => levelData(L).g.flat().filter((c) => c !== null && (c
 /** Что купил и на каком уровне. */
 const log: { day: number; level: number; what: string }[] = [];
 const d: SaveData = emptySave();
-let earned = { levelCoins: 0, farmCoins: 0, cozyCoins: 0, harvest: 0 };
+let earned = { levelCoins: 0, farmCoins: 0, cozyCoins: 0, progressCoins: 0, harvest: 0 };
+/** Случайность сундуков — одинаковая при каждом запуске. */
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const total = () => earned.levelCoins + earned.farmCoins + earned.cozyCoins + earned.progressCoins;
 const boosters = { made: 0 };
 
 const center = (era: number) => ({ x: 4, y: (era - 1) * 13 + 6 });
@@ -41,8 +48,8 @@ function collectAll(now: number) {
     earned.farmCoins += got.coins;
     if (got.booster) boosters.made++;
   }
-  const seed = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level <= d.level).at(-1)!;
-  for (const b of F.emptyBeds(d)) F.plant(d, b.id, seed, now);
+  const crop = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level <= d.level).at(-1)!;
+  for (const b of F.emptyBeds(d)) F.plant(d, b.id, crop, now);
 }
 
 /** Стратегия: новые постройки → районы и участки → улучшения → декор вровень с уютом. */
@@ -67,6 +74,12 @@ function spend(day: number, now: number) {
     const deco = SHOP_DECO.filter((t) => def(t).kind === 'deco' && F.owned(d, t) < 3).sort((a, b) => def(b).cozy! / def(b).price - def(a).cozy! / def(a).price);
     if (d.coins > 250 && deco.some((t) => tryBuy(t, day, now))) continue;
     if (d.coins > 150 && tryBuy('bed', day, now)) continue;
+    // Модели тракторов — когда на участки и декор уже хватает.
+    const model = TRACTOR_IDS.find((id) => ((w) => w.by === 'coins' && !d.tractorsOwned.includes(id) && d.coins > w.n + 1500)(wayOf(id)));
+    if (model && buyTractor(d, model)) {
+      log.push({ day, level: d.level, what: `трактор ${model}` });
+      continue;
+    }
     break;
   }
   const got = F.claimCozy(d);
@@ -105,6 +118,17 @@ while (d.level <= 90 && day < 60) {
       d.level++;
       if (L % 10 === 0) marks[L] = { day, e1: share(1), e2: share(2), e3: share(3), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) };
     }
+    // Прокачка: сундуки за звёзды, уровни фермера, модели; вечером — задания дня с сундуком.
+    const before = d.coins;
+    while (openStarChest(d, rand));
+    claimFarmer(d);
+    claimStarTractors(d);
+    if (i === VISITS.length - 1) {
+      d.quests = { day: String(day), list: [0, 1, 2].map(() => ({ id: 'win', goal: 1, progress: 1, claimed: false })), chestClaimed: false };
+      for (const k of [0, 1, 2]) claimQuest(d, k);
+      claimQuestChest(d, rand);
+    }
+    earned.progressCoins += d.coins - before;
     spend(day, now);
   }
 }
@@ -118,7 +142,7 @@ const goals: [string, boolean][] = [
   [`к 30-му уровню куплено построек Хутора: ${pct(m30.e1.items)}, уровней улучшений: ${pct(m30.e1.levels)} (цель — около 70 % каталога)`, m30.e1.levels >= 0.5 && m30.e1.levels <= 0.9],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`к 90-му уровню куплены постройки: Хутор ${pct(m90.e1.items)}, Деревня ${pct(m90.e2.items)}, Городок ${pct(m90.e3.items)}`, m90.e1.items === 1 && m90.e2.items === 1 && m90.e3.items === 1],
-  [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${earned.levelCoins + earned.farmCoins + earned.cozyCoins} (цель — меньше трети)`, m90.coins * 3 < earned.levelCoins + earned.farmCoins + earned.cozyCoins],
+  [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total()} (цель — меньше трети)`, m90.coins * 3 < total()],
   [`районы открываются вовремя (${DISTRICT_RULES[1].stars}★ и ${DISTRICT_RULES[2].stars}★): дни ${log.filter((e) => e.what.startsWith('район')).map((e) => `${e.day} (ур. ${e.level})`).join(', ')}`, log.filter((e) => e.what.startsWith('район')).length === 2],
 ];
 const first = (w: string) => log.find((e) => e.what === w);
@@ -138,7 +162,7 @@ ${goals.map(([g, ok]) => `- ${ok ? '✓' : '✗'} ${g}`).join('\n')}
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
-Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, пороги уюта ${earned.cozyCoins}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
+Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
 
 ## Когда куплено впервые
 
@@ -147,5 +171,5 @@ ${rows.join('\n')}
 ${ITEM_TYPES.filter((t) => canUpgrade(t) && !def(t).fixed).map((t) => `| ${t} | ${first(t)?.level ?? '—'} | ${first(t)?.day ?? '—'} |`).join('\n')}
 `);
 for (const [g, ok] of goals) console.log(ok ? '✓' : '✗', g);
-console.log(`Монеты: уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, уют ${earned.cozyCoins}; урожай ${earned.harvest}. Отчёт — docs/economy.md`);
+console.log(`Монеты: уровни ${earned.levelCoins}, ферма ${earned.farmCoins}, уют ${earned.cozyCoins}, сундуки, фермер и задания ${earned.progressCoins}; урожай ${earned.harvest}. Отчёт — docs/economy.md`);
 process.exit(goals.every(([, ok]) => ok) ? 0 : 1);

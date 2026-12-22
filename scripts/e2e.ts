@@ -1,5 +1,6 @@
 // npm run e2e [-- 1-30 | 5 7] — Playwright-бот: поднимает игру, проходит уровни на экране ботом «по плану» (или
 // «терпеливым»), снимает ферму и уровни, падает при любой ошибке в консоли или непройденном уровне.
+//   --skin=<модель>  вместе с --mid: поезда выбранной модели тракторов
 //   --mid    только снимок середины уровня (бот играет 6 с) в e2e-out/mid-NNN.png
 //   --shots  только скриншоты уровней в docs/levels/NNN.webp (без прохождения)
 // Браузер — установленный Google Chrome (playwright-core ничего не скачивает). Скриншоты проверки — e2e-out/ (не в git).
@@ -60,6 +61,8 @@ async function pool(items: number[], sizes: typeof SIZES, run: (page: Page, L: n
     await page?.context().close();
   }));
 }
+/** --skin=monster — модель тракторов для снимка --mid. */
+const skin = args.find((a) => a.startsWith('--skin='))?.slice(7);
 const errors: string[] = [];
 let failed = 0;
 
@@ -136,6 +139,20 @@ try {
   } else if (args.includes('--mid')) {
     mkdirSync(OUT, { recursive: true });
     await pool(wanted, [SIZES[0]], async (page, L) => {
+      if (skin) {
+        await page.evaluate(async ({ skin, L }) => {
+          const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+          SaveService.update((d: any) => (d.tractorsOwned.push(skin), (d.tractorSkin = skin)));
+          const game = (window as any).game;
+          const s = game.scene.getScene('Level');
+          const old = s.G;
+          s.scene.restart({ level: L });
+          for (let k = 0; k < 100 && s.G === old; k++) {
+            game.scene.processQueue();
+            await new Promise((r) => setTimeout(r, 20));
+          }
+        }, { skin, L });
+      }
       await play(page, L, 6);
       await frames(page, 33);
       await page.screenshot({ path: `${OUT}/mid-${pad(L)}.png` });

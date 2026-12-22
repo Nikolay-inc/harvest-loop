@@ -40,6 +40,8 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
     level: Math.max(local.level, remote.level),
     stars: maxStars(local.stars, remote.stars),
     farmerXp: Math.max(local.farmerXp, remote.farmerXp),
+    farmerSeen: Math.max(local.farmerSeen, remote.farmerSeen),
+    chests: Math.max(local.chests, remote.chests),
     cozyClaimed: Math.max(local.cozyClaimed, remote.cozyClaimed),
     tractorsOwned,
     tractorSkin: base.tractorSkin,

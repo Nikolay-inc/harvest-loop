@@ -1,10 +1,12 @@
 // npm run e2e-farm — ферма мышью, как игрок: сбор грядок, посадка, покупка курятника, перетаскивание, склад, отмена,
 // участок, районы; скриншоты — e2e-out/farm-*.png. Падает при ошибке в консоли или если сохранение не то, что ждали.
 //   --items  только лист всех предметов каталога (картинки или рисунок кодом) → e2e-out/items.png
+//   --skins  только 12 моделей тракторов → e2e-out/skins.png
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { ITEM_TYPES } from '../src/data/buildings';
+import { TRACTOR_IDS } from '../src/data/tractors';
 import { emptySave, type SaveData } from '../src/state/save';
 
 const OUT = 'e2e-out';
@@ -66,7 +68,10 @@ const ui = (page: Page, find: string) =>
     const k = g.canvas.getBoundingClientRect().width / g.scale.width;
     return { x: (m.tx - cam.worldView.x) * cam.zoom * k, y: (m.ty - cam.worldView.y) * cam.zoom * k };
   }, find);
+/** Верхний объект под пальцем Phaser ищет по последнему нарисованному кадру — рисуем его перед нажатием. */
+const draw = (page: Page) => page.evaluate(() => (window as any).game.step(((window as any).hlNow += 16), 16));
 const click = async (page: Page, p: { x: number; y: number }, wait = 450) => {
+  await draw(page);
   await page.mouse.move(p.x, p.y);
   await page.mouse.down();
   await go(page, 60);
@@ -94,14 +99,14 @@ function expect(ok: boolean, what: string) {
   console.log(`${ok ? '✓' : '✗'} ${what}`);
 }
 const shot = async (page: Page, name: string) => {
-  await page.evaluate(() => (window as any).game.step(((window as any).hlNow += 16), 16));
+  await draw(page);
   await page.screenshot({ path: `${OUT}/farm-${name}.png` });
 };
 
 /** Развитая ферма: много построек, оба новых района. */
 function richSave(): SaveData {
   const d = emptySave();
-  Object.assign(d, { level: 66, harvest: 4000, coins: 9000 });
+  Object.assign(d, { level: 66, harvest: 4000, coins: 9000, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
   for (let i = 1; i <= 65; i++) d.stars[i] = 3;
   d.plots = d.plots.map((_, p) => p < 11 || [13, 14, 16, 25, 28].includes(p));
   const add = (type: string, x: number, y: number, lv = 1, t0 = 0) => d.buildings.push({ id: `b${d.buildings.length}`, type, x, y, lv, t0 });
@@ -130,7 +135,27 @@ function richSave(): SaveData {
 }
 
 try {
-  if (process.argv.includes('--items')) {
+  if (process.argv.includes('--skins')) {
+    // Все модели тракторов: крупно, каждая с прицепом.
+    const page = await open({ width: 1200, height: 1000 }, emptySave(), 'ru', process.argv.includes('--code') ? '&art=code' : '');
+    await page.evaluate(async (ids) => {
+      const s = (window as any).game.scene.getScene('Farm');
+      const { addSkin } = await (0, eval)(`import('/src/ui/tractorSkins.ts')`);
+      const v = s.view;
+      const o = s.add.container(0, 0).setDepth(99999);
+      o.add(s.add.rectangle(v.x + v.w / 2, v.y + v.h / 2, v.w, v.h, 0xd8c49a));
+      const crops = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry'];
+      const k = v.w / 6;
+      ids.forEach((id: string, i: number) => {
+        const [x, y] = [v.x + k * ((i % 6) + 0.5), v.y + v.h * (i < 6 ? 0.13 : 0.63)];
+        o.add(addSkin(s, id, crops[i % 6], 'trailer', k * 0.95).setPosition(x, y + k * 1.05));
+        o.add(addSkin(s, id, crops[i % 6], 'tractor', k * 0.95).setPosition(x, y));
+        o.add(s.add.text(x, y + k * 1.65, id, { fontSize: '34px', color: '#000' }).setOrigin(0.5));
+      });
+    }, TRACTOR_IDS);
+    await page.evaluate(() => (window as any).game.step(performance.now(), 16));
+    await page.screenshot({ path: `${OUT}/skins.png` });
+  } else if (process.argv.includes('--items')) {
     for (const mode of process.argv.includes('--code') ? ['code'] : ['art']) {
       const page = await open({ width: 1000, height: 1100 }, emptySave(), 'ru', mode === 'code' ? '&art=code' : '');
       await page.evaluate(async (types) => {
@@ -151,7 +176,8 @@ try {
       await page.screenshot({ path: `${OUT}/items-${mode}.png` });
     }
   } else {
-    await Promise.all(SIZES.map(async (size) => {
+    // Сценарии независимы — идут одновременно.
+    const basic = SIZES.map(async (size) => {
       const w = size.width;
       const page = await open(size, emptySave());
       await shot(page, `start-${w}`);
@@ -194,7 +220,9 @@ try {
       await shot(page, `house-${w}`);
       await page.keyboard.press('Escape');
       await page.context().close();
-
+    });
+    const developed = SIZES.map(async (size) => {
+      const w = size.width;
       const rich = await open(size, richSave());
       await shot(rich, `rich-${w}`);
       const plots = (await state(rich)).plots.filter(Boolean).length;
@@ -222,11 +250,69 @@ try {
       await go(rich, 200);
       await shot(rich, `far-${w}`);
       await rich.context().close();
-    }));
+    });
+    // Прокачка: награды фермера и модели за звёзды сами, потом сундук, уровни, задания, гараж.
+    const progress = SIZES.map(async (size) => {
+      const w = size.width;
+      const save: SaveData = { ...emptySave(), level: 24, coins: 1000, farmerXp: 1250 };
+      for (let i = 1; i <= 23; i++) save.stars[i] = ((i % 3) + 1) as 1 | 2 | 3;
+      const day = new Date();
+      save.quests = {
+        day: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`,
+        list: [{ id: 'carrot', goal: 36, progress: 36, claimed: false }, { id: 'perfect', goal: 1, progress: 1, claimed: true }, { id: 'spare', goal: 5, progress: 2, claimed: false }],
+        chestClaimed: false,
+      };
+      const page = await open(size, save);
+      await go(page, 900);
+      await shot(page, `farmer-up-${w}`);
+      await click(page, await label(page, 'Забрать'), 800);
+      await shot(page, `tractor-new-${w}`);
+      await click(page, await label(page, 'Забрать'), 800);
+      await click(page, await label(page, 'Забрать'), 800);
+      let d = await state(page);
+      expect(d.farmerSeen === 11 && d.tractorsOwned.includes('retro') && d.tractorsOwned.includes('crawler'), `${w}: награды фермера и модели за звёзды`);
+      await shot(page, `rank-${w}`);
+      await click(page, await ui(page, 's.rank.stars.parentContainer'));
+      await shot(page, `stars-${w}`);
+      const before = d.coins;
+      await click(page, await label(page, 'Открыть'), 1600);
+      await shot(page, `chest-${w}`);
+      d = await state(page);
+      expect(d.chests === 1 && d.coins > before, `${w}: сундук за звёзды открыт`);
+      await click(page, await label(page, 'Забрать'), 600);
+      await click(page, await ui(page, 's.rank.level.parentContainer'));
+      await shot(page, `farmer-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      await click(page, await ui(page, 's.questBtn'));
+      await shot(page, `quests-${w}`);
+      await click(page, await ui(page, `(() => { let b; const walk = (o) => { if (/^Забрать \\+/.test(o.text || '')) b = o; (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return b.parentContainer; })()`), 600);
+      expect((await state(page)).quests.list[0].claimed, `${w}: награда за задание забрана`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').garage());
+      await go(page, 500);
+      await shot(page, `garage-${w}`);
+      await click(page, await label(page, 'Гусеничный'));
+      expect((await state(page)).tractorSkin === 'crawler', `${w}: трактор выбран`);
+      await click(page, await label(page, 'Малыш'), 600);
+      await shot(page, `buy-tractor-${w}`);
+      await click(page, await label(page, '600'), 700);
+      expect((await state(page)).tractorSkin === 'mini', `${w}: трактор куплен`);
+      await page.context().close();
+    });
+    await Promise.all([...basic, ...developed, ...progress]);
     const q = await open(SIZES[0], { ...emptySave(), level: 12 }, 'qps');
     await q.evaluate(() => (window as any).game.scene.getScene('Farm').shop('deco'));
     await go(q, 500);
     await shot(q, 'qps-shop');
+    for (const w of ['quests', 'garage', 'stars']) {
+      await q.keyboard.press('Escape');
+      await go(q, 400);
+      await q.evaluate((w) => (window as any).game.scene.getScene('Farm')[w](), w);
+      await go(q, 500);
+      await shot(q, `qps-${w}`);
+    }
   }
 } catch (e) {
   errors.push((e as Error).message);

@@ -15,9 +15,10 @@ import { GEO, LevelGame, mechanicsOf, PUMPKIN, TR, WEED, type LevelData, type Le
 import type { Load } from '../level/trains';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
+import { questEvent } from '../data/quests';
 import { levelReward } from '../data/rewards';
 import { barnBonus } from '../farm/farm';
-import { SaveService, type Stars } from '../state/save';
+import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
 import { flyTo, pop, pulse, shake } from '../ui/juice';
 import {
@@ -37,7 +38,7 @@ import {
   type Counter,
   type RoundButton,
 } from '../ui/kit';
-import { addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, type FieldItem, type FieldView, type TrainUnit } from '../ui/levelArt';
+import { addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, setTractorModel, type FieldItem, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
 import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
 import { motionOn } from '../ui/motion';
@@ -135,6 +136,7 @@ export class LevelScene extends Phaser.Scene {
   create() {
     this.lv = levelData(this.level);
     this.G = new LevelGame(this.lv);
+    setTractorModel(SaveService.load().tractorSkin);
     const bounds = stretchLayout(this, 320, { restartData: () => ({ level: this.level }) });
     const { topY, rowY } = edgeRows(bounds);
     this.background(currentView(this));
@@ -572,7 +574,11 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private spend(k: BoosterKind) {
-    SaveService.update((d) => void useBooster(d, k));
+    SaveService.update((d) => {
+      if (!useBooster(d, k)) return;
+      questEvent(d, 'booster');
+      if (k !== 'turn') questEvent(d, k);
+    });
     this.syncBadge(k);
     track('booster_use', { level: this.level, booster: k });
   }
@@ -754,6 +760,19 @@ export class LevelScene extends Phaser.Scene {
 
   // ---------- конец уровня ----------
 
+  /** Победа двигает задания дня: культуры, урожай, звёзды, сбережённые ходы, поезда. */
+  private questProgress(d: SaveData, harvest: number, left: number, stars: number) {
+    for (const [i, crop] of CROPS.entries()) {
+      const n = this.lv.g.flat().filter((c) => c !== null && c >= 0 && this.lv.cols[c] === i).length;
+      questEvent(d, `crop_${crop}`, n);
+    }
+    questEvent(d, 'harvest', harvest);
+    questEvent(d, 'win');
+    if (stars === 3) questEvent(d, 'perfect');
+    questEvent(d, 'spare', left);
+    questEvent(d, 'train', this.G.used);
+  }
+
   private showWin() {
     if (this.over) return;
     this.over = true;
@@ -770,14 +789,29 @@ export class LevelScene extends Phaser.Scene {
       d.harvest += harvest;
       d.coins += coins;
       d.farmerXp += harvest;
+      this.questProgress(d, harvest, left, stars);
     });
     track('level_win', { level: n, stars, moves_left: left });
     sfx('win');
     const c = addWindow(this, { w: 880, h: 900, title: t('win_title'), closable: false }).content;
     [-1, 0, 1].forEach((k, i) => {
-      const star = addStar(this, k * 200, -230 + (k === 0 ? -30 : 0), k === 0 ? 210 : 170, i < stars);
+      // Пустая звезда на месте сразу, заслуженная влетает сверху с искрами.
+      const [x, y, size] = [k * 200, -230 + (k === 0 ? -30 : 0), k === 0 ? 210 : 170];
+      c.add(addStar(this, x, y, size, false));
+      if (i >= stars) return;
+      const star = addStar(this, x, y, size);
       c.add(star);
-      pop(this, star, 200 + i * 160);
+      if (!motionOn()) return;
+      const scale = star.scale;
+      star.setScale(scale * 2.2).setAlpha(0).setAngle(-40);
+      this.tweens.add({
+        targets: star, scale, alpha: 1, angle: 0, delay: 350 + i * 260, duration: 340, ease: 'Back.Out',
+        onComplete: () => {
+          const m = star.getWorldTransformMatrix();
+          sparkles(this, m.tx, m.ty, 20001);
+          sfx('coin');
+        },
+      });
     });
     const row = (y: number, icon: IconName, text: string) => {
       c.add(addIcon(this, -150, y, icon, 110));

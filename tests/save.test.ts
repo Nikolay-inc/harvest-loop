@@ -27,7 +27,7 @@ describe('формат сохранения', () => {
 
   it('v1 → v2: накопленное остаётся, появляются стартовая ферма и запас нового игрока', () => {
     const d = migrate({ version: 1, harvest: 50, coins: 30, level: 4, boosters: { tow: 2 }, buildings: [], plots: [] });
-    expect(d).toMatchObject({ version: 2, harvest: 170, coins: 130, level: 4, boosters: { tow: 3, shed: 1, turn: 0 } });
+    expect(d).toMatchObject({ version: SAVE_VERSION, harvest: 170, coins: 130, level: 4, boosters: { tow: 3, shed: 1, turn: 0 } });
     expect(d.buildings.some((b) => b.type === 'house')).toBe(true);
     expect(d.plots.filter(Boolean)).toHaveLength(4);
   });
@@ -52,7 +52,7 @@ describe('формат сохранения', () => {
       inventory: [{ type: 'mill', lv: 2 }, { lv: 1 }],
       tractorsOwned: ['retro', 'retro', 5],
       tractorSkin: 'golden',
-      quests: { day: '2026-12-20', list: [{ id: 'q1', progress: 3, claimed: true }, { progress: 1 }], chestClaimed: 'yes' },
+      quests: { day: '2026-12-20', list: [{ id: 'q1', goal: 2, progress: 3, claimed: true }, { id: 'q2', progress: 1 }], chestClaimed: 'yes' },
       flags: { tut_1: true, tut_2: 'yes' },
       settings: { lang: 'de', sound: false },
       junk: 1,
@@ -68,7 +68,7 @@ describe('формат сохранения', () => {
     expect(d.inventory).toEqual([{ type: 'mill', lv: 2 }]);
     expect(d.tractorsOwned).toEqual(['classic', 'retro']);
     expect(d.tractorSkin).toBe('classic'); // golden не куплен
-    expect(d.quests).toEqual({ day: '2026-12-20', list: [{ id: 'q1', progress: 3, claimed: true }], chestClaimed: false });
+    expect(d.quests).toEqual({ day: '2026-12-20', list: [{ id: 'q1', goal: 2, progress: 2, claimed: true }], chestClaimed: false });
     expect(d.flags).toEqual({ tut_1: true });
     expect(d.settings).toEqual({ lang: '', sound: false, music: true, vibration: true, reduceMotion: false });
     expect('junk' in d).toBe(false);

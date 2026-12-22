@@ -3,6 +3,7 @@
 // Два режима (план, «Два режима фермы»):
 //  - просмотр: тап по постройке — собрать или открыть панель, по грядке — посадить или собрать, по табличке — открыть
 //    участок или район; долгое нажатие на предмет сразу берёт его и включает стройку;
+//  - (этап 6) под шапкой — уровень фермера и звёзды с сундуком, слева гараж, справа задания дня;
 //  - стройка (молоток или покупка): сетка на открытой земле, любой предмет тащится пальцем (клетки зелёные или
 //    красные, у края карта едет сама), «повернуть / на склад / отменить / готово»; покупка — призрак с кнопками
 //    «Отмена» и «Поставить». Пёс прячется.
@@ -14,7 +15,11 @@ import { sfx } from '../audio/sfx';
 import { popBack, pushBack } from '../backNav';
 import { Account } from '../cloud/account';
 import { BOOSTER_ICON } from '../data/boosters';
+import { CHEST, chestsReady, claimFarmer, farmerUnlocks, openStarChest, type Reward } from '../data/chests';
 import { COZY_STEPS, currency, def, type ItemType } from '../data/buildings';
+import { cropsNear } from '../data/levels';
+import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
+import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
 import { farmNow } from '../farm/clock';
 import * as F from '../farm/farm';
 import { DISTRICT_RULES, DISTRICT_STEP, districtOpen, districtPlots, MAP_COLS, plotCell, plotOf, plotOffer, type District } from '../farm/map';
@@ -26,10 +31,11 @@ import { addDog } from '../ui/farmArt';
 import { itemName, openDistrictWindow, openItem, openPlotWindow, openSeeds, openShop, timeText, type ShopTab } from '../ui/farmWindows';
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
-import { bounce as jump, flyTo } from '../ui/juice';
-import { addButton, addCounter, addIcon, addRoundButton, addToast, type Button, type Counter, type RoundButton } from '../ui/kit';
+import { bounce as jump, flyTo, pulse } from '../ui/juice';
+import { addBadge, addButton, addCounter, addIcon, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
 import { motionOn } from '../ui/motion';
 import { confetti, dust, sparkles } from '../ui/particles';
+import { openFarmer, openGarage, openQuests, openReward, openStars, tractorName } from '../ui/progressWindows';
 import { C, FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
@@ -92,6 +98,13 @@ export class FarmScene extends Phaser.Scene {
   private undo: Undo[] = [];
   private counters!: { harvest: Counter; coins: Counter; cozy: Counter };
   private flying = 0;
+  /** Под шапкой: уровень фермера и звёзды. */
+  private rank!: { level: Phaser.GameObjects.Text; bar: ProgressBar; stars: Phaser.GameObjects.Text; chest: Phaser.GameObjects.Container; pulse: Phaser.Tweens.Tween | null };
+  private questBtn!: RoundButton;
+  private badges: Phaser.GameObjects.Container[] = [];
+  /** Награды показываются по одной. */
+  private rewards: (() => { once(e: string, fn: () => void): unknown })[] = [];
+  private rewarding = false;
   private playUi: Faded[] = [];
   private playBtn!: Button;
   private buildUi!: Phaser.GameObjects.Container;
@@ -121,7 +134,10 @@ export class FarmScene extends Phaser.Scene {
     this.gesture = this.ghost = this.selected = this.toast = null;
     this.undo = [];
     this.flying = this.vx = this.vy = 0;
-    this.brief = false;
+    this.brief = this.rewarding = false;
+    this.rewards = [];
+    this.badges = [];
+    this.newDay();
     const bounds = stretchLayout(this);
     const { topY, rowY } = edgeRows(bounds);
     this.view = currentView(this);
@@ -150,13 +166,15 @@ export class FarmScene extends Phaser.Scene {
     });
 
     // Боковые кнопки значками.
-    const soon = () => this.say(t('soon'));
     const side = (x: number, row: number, icon: IconName, onClick: () => void) => addRoundButton(this, x, topY + 175 + row * 160, icon, onClick, 68).setDepth(HUD) as RoundButton;
     side(40 + 68, 0, 'shop', () => this.shop());
-    side(40 + 68, 1, 'garage', soon);
-    side(W - 40 - 68, 0, 'quests', soon);
+    side(40 + 68, 1, 'garage', () => this.garage());
+    this.questBtn = side(W - 40 - 68, 0, 'quests', () => this.quests());
     side(W - 40 - 68, 2, 'gear', () => openAuthDialog(Account.user ? 'account' : 'login'));
     this.buildBtn = side(W - 40 - 68, 1, 'build', () => (this.mode === 'build' ? this.exitBuild() : this.enterBuild()));
+
+    this.addRank(topY + 112);
+    this.syncRank();
 
     // Низ: пёс машет, большая зелёная кнопка уровня, версия.
     this.dogY = rowY + 110;
@@ -170,7 +188,8 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => this.world.sync(this.save, farmNow(), this.heldId()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay()) });
+    this.time.delayedCall(450, () => this.progress());
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
     this.events.once('shutdown', () => {
@@ -181,8 +200,139 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
-  private startLevel() {
-    this.scene.start('Level', { level: this.save.level });
+  private startLevel(level = this.save.level) {
+    this.scene.start('Level', { level });
+  }
+
+  // ── Прокачка (этап 6) ─────────────────────────────────────────────────────────────────────────────────────
+
+  /** Полоса под шапкой: слева уровень фермера с опытом, справа звёзды и сундук. */
+  private addRank(y: number) {
+    const w = 336;
+    const left = this.add.container(W / 2 - w / 2 - 8, y).setDepth(HUD);
+    const bar = addProgressBar(this, 26, 0, w - 60, 46, 0);
+    const level = this.add.text(-w / 2 + 40, -3, '', labelStyle(TYPE.body)).setOrigin(0.5);
+    const disc = this.add.graphics();
+    disc.fillStyle(0x4a2e1b, 1).fillCircle(-w / 2 + 40, 0, 40).fillStyle(0x3d9a26, 1).fillCircle(-w / 2 + 40, 0, 35).fillStyle(0x6fd13a, 1).fillCircle(-w / 2 + 40, -3, 31);
+    left.add([bar, disc, level]).setSize(w, 86).setInteractive({ useHandCursor: true }).on('pointerup', () => void openFarmer(this, this.save));
+    const right = this.add.container(W / 2 + w / 2 + 8, y).setDepth(HUD);
+    const stars = this.add.text(-w / 2 + 92, -3, '', labelStyle(TYPE.body)).setOrigin(0, 0.5);
+    const chest = this.add.container(w / 2 - 50, -4, [addIcon(this, 0, 0, 'chest', 88)]);
+    right.add([addPlaque(this, 0, 0, w, 74), addIcon(this, -w / 2 + 50, -3, 'star', 74), stars, chest]);
+    right.setSize(w, 86).setInteractive({ useHandCursor: true }).on('pointerup', () => this.stars());
+    this.rank = { level, bar, stars, chest, pulse: null };
+  }
+
+  private syncRank() {
+    const d = this.save;
+    const lv = F.farmerLevel(d.farmerXp);
+    const [from, to] = [F.xpFor(lv), F.xpFor(lv + 1)];
+    this.rank.level.setText(String(lv));
+    this.rank.bar.setProgress(lv >= F.FARMER_MAX ? 1 : (d.farmerXp - from) / (to - from));
+    const total = F.totalStars(d);
+    const ready = chestsReady(d);
+    this.rank.stars.setText(ready ? String(total) : `${total % CHEST.stars}/${CHEST.stars}`);
+    this.badges.forEach((b) => b.destroy());
+    this.badges = [];
+    if (ready) this.badges.push(addBadge(this, 44, -30, String(ready), 24));
+    this.rank.chest.add(this.badges);
+    if (ready && !this.rank.pulse) this.rank.pulse = pulse(this, this.rank.chest, 0.1);
+    if (!ready && this.rank.pulse) {
+      this.rank.pulse.stop();
+      this.rank.pulse = null;
+      this.rank.chest.setScale(1);
+    }
+    const n = questsReady(d);
+    if (n) {
+      const b = addBadge(this, 48, -48, String(n), 28);
+      this.questBtn.add(b);
+      this.badges.push(b);
+    }
+  }
+
+  /** Наступил новый день — новые задания. */
+  private newDay() {
+    const d = this.save;
+    const now = farmNow();
+    if (d.quests.day === dayKey(now) && d.quests.list.length) return;
+    SaveService.update((d) => void rollQuests(d, now, cropsNear(d.level)));
+  }
+
+  /** Новый уровень фермера и модели за звёзды — окна по очереди. */
+  private progress() {
+    const before = this.save.farmerSeen;
+    const lv = F.farmerLevel(this.save.farmerXp);
+    if (lv > before) {
+      let got: ReturnType<typeof claimFarmer> = null;
+      SaveService.update((d) => void (got = claimFarmer(d)));
+      const r = got as ReturnType<typeof claimFarmer>;
+      const opened = farmerUnlocks(before, lv);
+      if (r) this.reward(t('farmer_up', { n: r.level }), r.reward, { note: opened.length ? t('farmer_opened', { name: itemName(opened[0]) }) : undefined });
+      track('farmer_level', { level: lv });
+    }
+    let models: TractorId[] = [];
+    if (claimStarTractors(JSON.parse(JSON.stringify(this.save)) as SaveData).length) SaveService.update((d) => void (models = claimStarTractors(d)));
+    for (const id of models) {
+      track('tractor_unlock', { id, via: 'stars' });
+      this.reward(t('tractor_new'), { coins: 0, boosters: [], tractor: id });
+    }
+  }
+
+  private reward(title: string, r: Reward, opts: { chest?: boolean; note?: string } = {}) {
+    this.rewards.push(() => openReward(this, title, r, opts));
+    this.nextReward();
+  }
+
+  private nextReward() {
+    if (this.rewarding) return;
+    const make = this.rewards.shift();
+    if (!make) return;
+    this.rewarding = true;
+    make().once('destroy', () => {
+      this.rewarding = false;
+      if (this.scene.isActive()) this.time.delayedCall(120, () => this.nextReward());
+    });
+  }
+
+  private stars() {
+    openStars(this, this.save, {
+      play: (n) => this.startLevel(n),
+      chest: () => {
+        let got: Reward | null = null;
+        SaveService.update((d) => void (got = openStarChest(d)));
+        if (!got) return;
+        track('chest_open', { via: 'stars', n: this.save.chests });
+        this.reward(t('chest_title'), got, { chest: true });
+      },
+    });
+  }
+
+  private quests() {
+    const now = new Date(farmNow());
+    const left = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+    openQuests(this, timeText(left), (r, chest) => {
+      track(chest ? 'chest_open' : 'quest_done', { via: 'quests', coins: r.coins });
+      if (chest) this.reward(t('chest_title'), r, { chest: true });
+    });
+  }
+
+  private garage() {
+    openGarage(this, {
+      pick: (id) => {
+        SaveService.update((d) => void pickTractor(d, id));
+        track('tractor_pick', { id });
+      },
+      buy: (id) => {
+        let ok = false;
+        SaveService.update((d) => void (ok = buyTractor(d, id)));
+        if (!ok) return;
+        sfx('win');
+        confetti(this, this.view.x + this.view.w / 2, this.view.y, this.view.w);
+        track('tractor_unlock', { id, via: 'coins' });
+        this.say(t('tractor_picked', { name: tractorName(id) }));
+      },
+      how: (s) => this.say(s),
+    });
   }
 
   private say(text: string) {
@@ -203,6 +353,7 @@ export class FarmScene extends Phaser.Scene {
       this.counters.harvest.setValue(d.harvest);
     }
     this.counters.cozy.setValue(F.cozy(d));
+    this.syncRank();
     this.playBtn.setLabel(t('level_title', { n: d.level }));
     this.world.setLand(d);
     this.world.sync(d, farmNow(), this.heldId());
@@ -446,7 +597,7 @@ export class FarmScene extends Phaser.Scene {
       }
       return void openSeeds(this, this.save, (seed, all) => {
         SaveService.update((d) => {
-          for (const q of all ? F.emptyBeds(d) : [b]) F.plant(d, q.id, seed, farmNow());
+          for (const q of all ? F.emptyBeds(d) : [b]) if (F.plant(d, q.id, seed, farmNow())) questEvent(d, 'plant');
         });
         sfx('pop');
         track('farm_plant', { crop: seed, all });
@@ -472,7 +623,13 @@ export class FarmScene extends Phaser.Scene {
     let got: F.Collected | null = null;
     // Монеты полетят в счётчик — до их прилёта число прежнее.
     this.flying++;
-    SaveService.update((d) => void (got = F.collect(d, id, farmNow())));
+    SaveService.update((d) => {
+      const r = (got = F.collect(d, id, farmNow()));
+      if (r?.crop) {
+        questEvent(d, 'bed');
+        questEvent(d, `crop_${r.crop}`);
+      } else if (r) questEvent(d, 'farmcoins', r.coins);
+    });
     this.flying--;
     const r = got as F.Collected | null;
     if (!r) return;
@@ -487,6 +644,7 @@ export class FarmScene extends Phaser.Scene {
       this.say(t('got_booster'));
     } else this.flyCoins(from, r.coins);
     this.cozyCheck();
+    this.progress();
   }
 
   /** Монеты летят в счётчик; число накручивается с первой. */
@@ -510,13 +668,17 @@ export class FarmScene extends Phaser.Scene {
     const b = this.save.buildings.find((o) => o.id === id);
     if (b && F.ready(b, farmNow())) this.collect(id);
     let ok = false;
-    SaveService.update((d) => void (ok = F.upgrade(d, id)));
+    SaveService.update((d) => {
+      ok = F.upgrade(d, id);
+      if (ok) questEvent(d, 'upgrade');
+    });
     if (!ok || !b) return;
     this.puff(id, true);
     sfx('win');
     track('farm_upgrade', { type: b.type, level: b.lv });
     this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
     this.cozyCheck();
+    this.progress();
   }
 
   /** Порог уюта пройден — монеты летят от сердца в счётчик. */
@@ -635,7 +797,10 @@ export class FarmScene extends Phaser.Scene {
     const g = this.ghost;
     if (!g) return;
     let b: Building | null = null;
-    SaveService.update((d) => void (b = g.stock === undefined ? F.buy(d, g.type, g.x, g.y, farmNow()) : F.unstore(d, g.stock, g.x, g.y, farmNow())));
+    SaveService.update((d) => {
+      b = g.stock === undefined ? F.buy(d, g.type, g.x, g.y, farmNow()) : F.unstore(d, g.stock, g.x, g.y, farmNow());
+      if (b && g.stock === undefined && def(g.type).kind === 'deco') questEvent(d, 'deco');
+    });
     const put = b as Building | null;
     if (!put) return void sfx('error');
     this.puff(put.id);
@@ -652,6 +817,7 @@ export class FarmScene extends Phaser.Scene {
     if (again) this.startGhost(g.type, undefined, { x: g.x + 0.5, y: g.y + 0.6 });
     else if (brief) this.exitBuild();
     this.cozyCheck();
+    if (!again) this.progress();
   }
 
   // ── Режим стройки ─────────────────────────────────────────────────────────────────────────────────────────

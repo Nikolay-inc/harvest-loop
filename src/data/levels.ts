@@ -3,6 +3,7 @@
 
 import { genLevel } from '../core/gen';
 import type { LevelData } from '../core/level';
+import { SEEDS } from './buildings';
 
 /** Уровень в JSON: лимит ходов null — без лимита (в JSON нет Infinity). */
 export type LevelJson = Omit<LevelData, 'moves'> & { moves: number | null; rf?: number; gf?: number };
@@ -19,6 +20,14 @@ export const toJson = (d: LevelData & { rf?: number; gf?: number }): LevelJson =
   ...(d.big ? { big: d.big } : {}), ...(d.hay ? { hay: d.hay } : {}), ...(d.gate ? { gate: d.gate } : {}), ...(d.turns ? { turns: d.turns } : {}),
   ...(d.rf !== undefined ? { rf: d.rf, gf: d.gf } : {}),
 });
+
+/** Культуры ближайших уровней: их игрок сегодня точно увидит (задания дня). */
+export function cropsNear(L: number): string[] {
+  const crops = Object.keys(SEEDS);
+  const out = new Set<string>();
+  for (let k = L; k < L + 3; k++) for (const c of LEVELS[((k - 1) % 90) + 1]?.cols ?? []) out.add(crops[c]);
+  return [...out];
+}
 
 /** Уровень по номеру: из набора, иначе генератор (и запасной — уровень Хутора по кругу). */
 export function levelData(L: number): LevelData {

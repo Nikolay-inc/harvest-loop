@@ -7,7 +7,7 @@ import { isSeed, type Seed } from '../data/buildings';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -37,7 +37,7 @@ export interface InventoryItem {
 export interface Quests {
   /** День заданий по местному времени, YYYY-MM-DD; пусто — заданий ещё не было. */
   day: string;
-  list: { id: string; progress: number; claimed: boolean }[];
+  list: { id: string; goal: number; progress: number; claimed: boolean }[];
   /** Сундук за все три забран. */
   chestClaimed: boolean;
 }
@@ -73,6 +73,10 @@ export interface SaveData {
   /** Сколько порогов уюта уже выдали награду (этап 5.2). */
   cozyClaimed: number;
   farmerXp: number;
+  /** До какого уровня фермера выданы награды (этап 6.1). */
+  farmerSeen: number;
+  /** Сколько сундуков за звёзды открыто. */
+  chests: number;
   /** Модели тракторов из коллекции (этап 6.2), tractorSkin — выбранная. */
   tractorsOwned: string[];
   tractorSkin: string;
@@ -99,6 +103,8 @@ export const emptySave = (now = new Date()): SaveData => ({
   inventory: [],
   cozyClaimed: 0,
   farmerXp: 0,
+  farmerSeen: 1,
+  chests: 0,
   tractorsOwned: [DEFAULT_TRACTOR],
   tractorSkin: DEFAULT_TRACTOR,
   quests: { day: '', list: [], chestClaimed: false },
@@ -141,7 +147,8 @@ function normalizeQuests(raw: unknown): Quests {
   if (Array.isArray(raw.list)) {
     for (const it of raw.list) {
       const id = isObj(it) ? str(it.id) : null;
-      if (id) q.list.push({ id, progress: count((it as Raw).progress), claimed: (it as Raw).claimed === true });
+      const goal = count((it as Raw).goal);
+      if (id && goal) q.list.push({ id, goal, progress: Math.min(goal, count((it as Raw).progress)), claimed: (it as Raw).claimed === true });
     }
   }
   q.chestClaimed = raw.chestClaimed === true;
@@ -188,6 +195,8 @@ export function normalize(raw: Raw): SaveData {
   }
   d.cozyClaimed = count(raw.cozyClaimed);
   d.farmerXp = count(raw.farmerXp);
+  d.farmerSeen = Math.max(1, count(raw.farmerSeen, 1));
+  d.chests = count(raw.chests);
   if (Array.isArray(raw.tractorsOwned)) d.tractorsOwned = [...new Set([DEFAULT_TRACTOR, ...raw.tractorsOwned.map((x) => str(x)).filter((x): x is string => !!x)])];
   const skin = str(raw.tractorSkin);
   d.tractorSkin = skin && d.tractorsOwned.includes(skin) ? skin : DEFAULT_TRACTOR;
@@ -208,6 +217,7 @@ export type Migration = (data: Raw) => Raw;
  * tests/save.test.ts. Шаги идут цепочкой, поэтому сохранение любой старой версии доходит до текущей.
  * v1 — первый формат (шаг 1.2), фермы в нём ещё не было.
  * v2 — ферма в сохранении (этап 5): стартовая расстановка, участки и запас нового игрока сверх накопленного.
+ * v3 — прокачка (этап 6): `farmerSeen`, `chests`, у заданий — `goal`; новых полей нет — значения по умолчанию.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -222,6 +232,7 @@ export const MIGRATIONS: Record<number, Migration> = {
       inventory: [],
     };
   },
+  2: (d) => d,
 };
 
 /**

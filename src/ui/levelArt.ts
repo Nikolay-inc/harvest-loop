@@ -7,9 +7,11 @@ import Phaser from 'phaser';
 import { ART, artKey, hasArt, type Crop } from './art';
 import { OUTLINE } from './icons';
 import { rng } from './kit';
+import { isTractor, type TractorId } from '../data/tractors';
 import type { Dir, Load, TrainView } from '../level/trains';
 import type { LevelLayout } from './levelLayout';
 import { C } from './theme';
+import { addSkin } from './tractorSkins';
 
 /** Цвета культур из брифа стиля (docs/ART.md) — ими же красятся поезда. */
 export const CROP_COLOR: Record<Crop, number> = {
@@ -477,6 +479,12 @@ export interface TrainUnit extends Phaser.GameObjects.Container {
 
 const EMPTY: Load = { n: 0 };
 
+/** Модель тракторов на уровне (коллекция, этап 6.2) — ставит сцена из сохранения. */
+let model: TractorId = 'classic';
+export function setTractorModel(id: string) {
+  model = isTractor(id) ? id : 'classic';
+}
+
 /** Одно звено поезда носом вверх, центр — (0, 0): трактор или прицеп (с кучкой урожая по заполненности). c — клетка. */
 export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'combine' | 'trailer', c: number, fill: Load = EMPTY): TrainUnit {
   const box = scene.add.container(0, 0) as TrainUnit;
@@ -487,7 +495,8 @@ export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'comb
     return box;
   }
   if (kind === 'tractor') {
-    if (art) box.add(fitImage(scene, 0, 0, ART.tractor(crop), c * 0.95));
+    if (model !== 'classic') box.add(addSkin(scene, model, crop, 'tractor', c * 0.95));
+    else if (art) box.add(fitImage(scene, 0, 0, ART.tractor(crop), c * 0.95));
     else {
       const g = scene.add.graphics();
       drawTractor(g, crop, c);
@@ -502,8 +511,15 @@ export function addUnit(scene: Phaser.Scene, crop: Crop, kind: 'tractor' | 'comb
   let pile: ((n: number) => void) | null = null;
   if (art) {
     const tr = fitImage(scene, 0, 0, ART.trailer(crop), height);
-    box.add([tr, cargo]);
-    pile = (n) => void cargo.add(addPile(scene, crop, n, 0, -tr.displayHeight / 2, tr.displayWidth, tr.displayHeight));
+    // У модели — свои колёса и борта, картинка того же размера: груз ложится так же.
+    const [tw, th] = [tr.displayWidth, tr.displayHeight];
+    if (model === 'classic') box.add(tr);
+    else {
+      tr.destroy();
+      box.add(addSkin(scene, model, crop, 'trailer', height));
+    }
+    box.add(cargo);
+    pile = (n) => void cargo.add(addPile(scene, crop, n, 0, -th / 2, tw, th));
   } else {
     const g = scene.add.graphics();
     box.add([g, cargo]);
