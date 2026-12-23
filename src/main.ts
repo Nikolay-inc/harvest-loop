@@ -29,6 +29,7 @@ import { openAuthDialog, setGameInputHooks } from './ui/AuthDialog';
 import { loadFontsFor } from './ui/fonts';
 import { C, H, W } from './ui/theme';
 import { refreshScaleOnRotate } from './ui/viewport';
+import { fixNineSlice } from './ui/sliceFix';
 import { sessionStart } from './analytics';
 import { initRemote } from './analytics/remoteConfig';
 
@@ -68,6 +69,7 @@ async function boot() {
   }
   initRemote(location.search);
   await initLocale();
+  fixNineSlice();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',

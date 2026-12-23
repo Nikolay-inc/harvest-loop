@@ -471,9 +471,13 @@ export function addProgressBar(scene: Phaser.Scene, x: number, y: number, w: num
     c.add(g);
   }
   let fill: Phaser.GameObjects.GameObject | null = null;
+  let last = -1;
   c.setProgress = (v: number) => {
     const fw = Math.max(h - inset * 2, (w - inset * 2) * Phaser.Math.Clamp(v, 0, 1));
     const fh = h - inset * 2;
+    // Та же длина — рамка остаётся прежней.
+    if (fw === last) return;
+    last = fw;
     fill?.destroy();
     if (full) {
       const s = sliced(scene, full, fw, fh, '3', 0.5);

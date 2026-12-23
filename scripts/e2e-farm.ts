@@ -337,6 +337,74 @@ try {
       await shot(page, `land-far-${w}`);
       await page.context().close();
     });
+    // Рамки не мерцают: 120 кадров подряд одинаковы до пикселя, где бы ни кончился буфер вершин.
+    const frames = only('frames').length ? (['panel', 'window', 'kit'] as const).map(async (what) => {
+      const page = await open(SIZES[0], { ...richSave(), settings: { ...emptySave().settings, reduceMotion: true } });
+      await go(page, 1500);
+      /** Сколько кадров из 120 отличаются от первого. sweep — сдвигать конец буфера на треугольник за кадр; иначе живёт карта под заслонкой. */
+      const flicker = (sweep: boolean) =>
+        page.evaluate((sweep) => {
+          const w = window as any;
+          const g = w.game;
+          const gl = g.renderer.gl as WebGLRenderingContext;
+          const s = g.scene.getScene('Farm');
+          const pipe = g.renderer.pipelines.MULTI_PIPELINE;
+          const full = pipe.vertexCapacity;
+          s.tweens.getDelta = () => 0;
+          const cover = s.add.rectangle(540, 960, 6000, 6000, 0x6fae3a).setDepth(-20);
+          // Карта под заслонкой не видна: в режиме сдвига её можно не рисовать.
+          if (sweep) s.world.root.visible = false;
+          const [W, H] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+          const now = new Uint8Array(W * H * 4);
+          let first: Uint8Array | null = null;
+          let bad = 0;
+          let most = 0;
+          for (let k = 0; k <= 120; k++) {
+            if (sweep && k) pipe.vertexCapacity = 240 + 3 * k;
+            if (!sweep) s.world.pan(k % 40 < 20 ? 3 : -3, 0);
+            g.step(w.hlNow, 0);
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, now);
+            if (!first) {
+              first = now.slice();
+              continue;
+            }
+            let diff = 0;
+            for (let i = 0; i < now.length; i += 4) if (now[i] !== first[i] || now[i + 1] !== first[i + 1] || now[i + 2] !== first[i + 2]) if (Math.abs(now[i] - first[i]) + Math.abs(now[i + 1] - first[i + 1]) + Math.abs(now[i + 2] - first[i + 2]) > 24) diff++;
+            if (diff > 20) bad++;
+            most = Math.max(most, diff);
+          }
+          pipe.vertexCapacity = full;
+          cover.destroy();
+          s.world.root.visible = true;
+          s.tweens.getDelta = () => 33;
+          return { bad, most };
+        }, sweep);
+      const steady = async (what: string, sweeps = [true]) => {
+        for (const sweep of sweeps) {
+          const r = await flicker(sweep);
+          expect(r.bad === 0, `${what}, ${sweep ? 'граница буфера идёт по рамкам' : 'карта живёт под плашками'}: кадров с пропажей ${r.bad} из 120 (до ${r.most} точек)`);
+        }
+      };
+      if (what === 'panel') await steady('верхняя панель и кнопки', [true, false]);
+      if (what === 'window') {
+      await click(page, await ui(page, "s.children.getByName('gear')"));
+      await go(page, 600);
+      await steady('открытое окно');
+      }
+      if (what === 'kit') {
+      // Все 9-slice кита разом: кнопки, панели, плашки, лента, полосы.
+      await page.evaluate(async () => {
+        const kit = await (0, eval)(`import('/src/ui/kit.ts')`);
+        const s = (window as any).game.scene.getScene('Farm');
+        const box = s.add.container(540, 300).setDepth(30000);
+        ['green', 'orange', 'cream'].forEach((kind, i) => box.add(kit.addButton(s, 0, i * 150, 'Abc', () => {}, { kind })));
+        box.add([kit.addPanel(s, -260, 620, 460, 320, 'wood'), kit.addPanel(s, 260, 620, 460, 320, 'cream'), kit.addPlaque(s, 0, 860, 400, 90), kit.addCounter(s, -200, 980, 'coin', 1234), kit.addRibbon(s, 0, 1120, 700, 'Abc'), kit.addProgressBar(s, 0, 1250, 600, 60, 0.6), kit.addProgressBar(s, 0, 1340, 600, 60, 0.1)]);
+      });
+      await shot(page, 'frames-kit');
+      await steady('все рамки кита');
+      }
+      await page.context().close();
+    }) : [];
     // Прокачка: награды фермера и модели за звёзды сами, потом сундук, уровни, задания, гараж.
     const progress = only('progress').map(async (size) => {
       const w = size.width;
@@ -634,7 +702,7 @@ try {
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...beds, ...rewards, ...developed, ...chain, ...progress]);
+    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     const store = only('store').map(async (size) => {
       const w = size.width;
