@@ -12,6 +12,7 @@ import { SaveService, type SavedLang } from '../state/save';
 import { openAuthDialog } from './AuthDialog';
 import { button, fitText, openWindow, text } from './farmWindows';
 import { loadFontsFor } from './fonts';
+import { openHelp } from './helpWindow';
 import { OUTLINE } from './icons';
 import { addScrollList } from './scrollList';
 import { TYPE } from './typo';
@@ -25,9 +26,9 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
   // Напоминания — только в приложении.
   const ROWS = ALL.filter((k) => k !== 'notify' || canNotify());
   const extra = (ROWS.length - 4) * 66;
-  const win = openWindow(scene, { w: 860, h: 1330 + 2 * extra, title: t('set_title') });
+  const win = openWindow(scene, { w: 860, h: 1470 + 2 * extra, title: t('set_title') });
   ROWS.forEach((key, i) => {
-    const y = -470 - extra + i * 132;
+    const y = -540 - extra + i * 132;
     const label = text(scene, -350, y, t(LABEL[key]), TYPE.body + 4).setOrigin(0, 0.5);
     fitText(label, 480);
     const sw = scene.add.container(270, y).setName(`set_${key}`);
@@ -57,12 +58,13 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
   });
   const lang = SaveService.load().settings.lang;
   win.content.add([
-    button(scene, 0, 80 + extra, `${t('set_language')}: ${lang ? names[lang] : t('lang_system')}`, () => (win.close(), openLanguages(scene)), 700, 'cream').setName('set_language'),
-    button(scene, 0, 220 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 700, 'cream'),
+    button(scene, 0, 10 + extra, t('help_title'), () => (win.close(), openHelp(scene)), 700, 'cream').setName('set_help'),
+    button(scene, 0, 150 + extra, `${t('set_language')}: ${lang ? names[lang] : t('lang_system')}`, () => (win.close(), openLanguages(scene)), 700, 'cream').setName('set_language'),
+    button(scene, 0, 290 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 700, 'cream'),
     // Документы — на сайте студии.
-    button(scene, 0, 365 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
-    button(scene, 0, 490 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
-    text(scene, 0, 588 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
+    button(scene, 0, 435 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
+    button(scene, 0, 560 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
+    text(scene, 0, 658 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
   ]);
   return win;
 }

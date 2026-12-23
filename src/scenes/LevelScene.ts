@@ -12,7 +12,7 @@ import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
-import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
+import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, starSteps, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
 import { fmt, t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
@@ -108,6 +108,9 @@ export class LevelScene extends Phaser.Scene {
   /** Полных прицепов уехало по культурам — столько единиц ляжет в амбар. */
   private full: Bag = {};
   private hud!: { moves: Phaser.GameObjects.Text; shed: Phaser.GameObjects.Text; road: Phaser.GameObjects.Text; last: string };
+  /** Звёзды под счётчиком ходов: сколько дадут, если больше ходов не тратить. Без лимита ходов их нет. */
+  private starRow: Phaser.GameObjects.Container[] = [];
+  private starsNow = 3;
   private over = false;
   private hint: Phaser.GameObjects.Container | null = null;
   /** Обучение этого уровня; пока шаг на экране — логика стоит. */
@@ -185,6 +188,7 @@ export class LevelScene extends Phaser.Scene {
       road: this.pill(W / 2 + 330, hudY, 260, null),
       last: '',
     };
+    this.addStarRow(W / 2 - 330, hudY);
 
     // Поле, дорога, навес и двор — одним масштабом между строкой состояния и бустерами.
     const L = (this.L = levelLayout(hudY + 64, rowY - 100, this.lv.N, this.G.yc, this.lv.rows));
@@ -764,7 +768,35 @@ export class LevelScene extends Phaser.Scene {
     if (text.width > room) text.setScale(room / text.width);
   }
 
+  private addStarRow(x: number, y: number) {
+    this.starRow = [];
+    this.starsNow = 3;
+    const to = starSteps(this.lv.best, this.lv.moves);
+    if (!to) return;
+    // Тап по счётчику — точные числа.
+    this.add.zone(x, y + 10, 280, 136).setInteractive({ useHandCursor: true }).setDepth(Z.hud + 3).setName('moves_info').on('pointerup', () => {
+      sfx('tap');
+      const left = (used: number) => Math.max(0, this.lv.moves - used);
+      addToast(this, W / 2, y + 130, this.G.continues ? t('stars_continue') : t('stars_rule', { a: left(to[0]), b: left(to[1]) }), 2600);
+    });
+    for (const k of [-1, 0, 1]) this.starRow.push(this.add.container(x + k * 50, y + 47, [addStar(this, 0, 0, 52, false), addStar(this, 0, 0, 52)]).setDepth(Z.hud + 2));
+  }
+
+  /** Лишний ход погасил звезду — она гаснет на глазах. */
+  private syncStars() {
+    const n = this.G.stars();
+    if (!this.starRow.length || n === this.starsNow) return;
+    for (let i = n; i < this.starsNow; i++) {
+      const lit = this.starRow[i].list[1] as Phaser.GameObjects.Image;
+      if (motionOn()) this.tweens.add({ targets: lit, y: 34, alpha: 0, angle: 50, duration: 520, ease: 'Sine.In' });
+      else lit.setAlpha(0);
+      pop(this, this.starRow[i], 0);
+    }
+    this.starsNow = n;
+  }
+
   private syncHud() {
+    this.syncStars();
     const G = this.G;
     const moves = Number.isFinite(G.MV) ? String(Math.max(0, G.movesLeft())) : '∞';
     const key = `${moves}|${G.shedUsed()}|${G.SL}|${G.roadLen()}`;
@@ -823,6 +855,8 @@ export class LevelScene extends Phaser.Scene {
       ], () => c().did('slots') && (this.blockedTaps ? !exit() : !tight()));
     }
     if (this.level === 3 && first && !tutDone('moves')) make('moves', [{ id: 'moves', text: say('moves'), tap: true, when: () => true, hole: () => box(W / 2 - 330, this.hud.moves.y, 270, 86) }], () => this.coach!.did('moves'));
+    // Звёзды: на первом же уровне с лимитом ходов; кто прошёл его раньше — увидит на текущем.
+    if (this.starRow.length && !tutDone('stars')) make('stars', [{ id: 'stars', text: say('stars'), tap: true, when: () => true, hole: () => box(W / 2 - 330, this.hud.moves.y + 18, 280, 136) }], () => this.coach!.did('stars'));
     if (this.level === 4 && first && !tutDone('tow')) {
       // Буксир для обучения — подарок, один раз.
       if (!save.flags.tow_gift) {
@@ -994,6 +1028,14 @@ export class LevelScene extends Phaser.Scene {
         },
       });
     });
+    // Почему столько: сколько ходов осталось (их же показывал счётчик) и сколько надо для трёх звёзд.
+    const to = starSteps(this.lv.best, this.lv.moves);
+    if (to || G.continues) {
+      const why = G.continues || !to ? t('stars_continue') : stars === 3 ? t('stars_best', { n: G.movesLeft() }) : t('stars_more', { n: G.movesLeft(), best: this.lv.moves - to[0] });
+      const line = this.add.text(0, -100, why, labelStyle(TYPE.caption + 4, false)).setOrigin(0.5).setName('win_stars');
+      if (line.width > 780) line.setScale(780 / line.width);
+      c.add(line);
+    }
     const got = addRewardRow(this, 0, 20, [{ icon: 'harvest', text: `+${harvest}` }, { icon: 'coin', text: `+${coins}` }], { size: 140, max: 740 });
     c.add(got);
     got.slots.forEach((q, i) => pop(this, q.box, 250 + i * 130));
@@ -1111,6 +1153,10 @@ export class LevelScene extends Phaser.Scene {
       }, { kind: 'green', w: 340 }));
     }
     c.add(this.coinLine(0, low(150), t('have_coins', { n: coins })));
+    // До оплаты честно: продолжение оставит одну звезду.
+    const one = this.add.text(0, low(228), t('stars_continue'), labelStyle(TYPE.caption + 2, false)).setOrigin(0.5).setName('fail_stars');
+    if (one.width > 780) one.setScale(780 / one.width);
+    c.add(one);
     c.add(addButton(this, -200, low(320), t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
     c.add(addButton(this, 200, low(320), t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
   }

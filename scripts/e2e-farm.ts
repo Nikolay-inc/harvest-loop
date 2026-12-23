@@ -246,6 +246,11 @@ try {
       await click(page, await ui(page, "s.named('set_music')"));
       await shot(page, `settings-${w}`);
       expect(!(await state(page)).settings.music && (await state(page)).settings.sound, `${w}: музыка выключена в настройках`);
+      // Справка открывается из настроек.
+      await click(page, await ui(page, "s.named('set_help')"));
+      await go(page, 400);
+      expect(await page.evaluate(() => !!(window as any).game.scene.getScene('Farm').children.getByName('help')), `${w}: справка открыта`);
+      await shot(page, `help-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
       // Панель дома.
@@ -1327,6 +1332,18 @@ try {
           return !!b;
         };
       });
+      // Звёзды под счётчиком ходов гаснут по мере трат: 3 до лучшего решения, потом 2 и 1; тап — точные числа.
+      const live = await page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Level');
+        const { best, moves } = s.lv;
+        const at = [best, best + 1, moves].map((n) => ((s.G.used = n), (window as any).hlLevel(700), s.starRow.filter((q: any) => q.list[1].alpha > 0.5).length));
+        s.G.used = 0;
+        return at;
+      });
+      expect(live.join() === '3,2,1', `${w}: звёзды по ходу уровня — ${live}`);
+      await page.evaluate(() => ((window as any).game.scene.getScene('Level').scene.restart({ level: 13 }), (window as any).game.scene.processQueue()));
+      await page.evaluate(() => ((window as any).hlLevel(100), (window as any).hlTap('moves_info')));
+      await shot(page, `stars-rule-${w}`);
       const seen = new Set<string>();
       for (let i = 0; i < 30; i++) {
         const r = await page.evaluate(() => (window as any).hlPlay());
@@ -1344,10 +1361,14 @@ try {
       await shot(page, `fail-win-${w}`);
       const end = await page.evaluate(() => {
         const s = (window as any).game.scene.getScene('Level');
-        return { status: s.G.status, continues: s.G.continues, spare: s.G.spareMoves() };
+        let why = '';
+        const walk = (o: any) => (o.name === 'win_stars' && (why = o.text), (o.list || []).forEach(walk));
+        s.children.list.forEach(walk);
+        return { status: s.G.status, continues: s.G.continues, spare: s.G.spareMoves(), lit: s.starsNow, why };
       });
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
       expect(seen.has('moves') && end.status === 'win', `${w}: проиграл по ходам, продолжил (${end.continues}) и прошёл`);
+      expect(end.lit === 1 && !!end.why, `${w}: окно победы объясняет звёзды — «${end.why}»`);
       expect(save.stars[13] === 1 && end.spare === 0, `${w}: после продолжения — ${save.stars[13]}★, ходов в бонус ${end.spare}`);
       // Переполнился навес, а «Навес +2» есть: первой кнопкой — он, монеты не тратятся; потом цена этапа и вдвое больше.
       const jam = await page.evaluate(async () => {
@@ -1497,7 +1518,7 @@ try {
     const halves = [LANGS.filter((_, i) => i % 2 === 0), LANGS.filter((_, i) => i % 2 === 1)];
     const langs = only('langs').flatMap((size) => halves.map(async (list) => {
       const w = size.width;
-      const page = await open(size, { ...emptySave(), level: 12, coins: 500 });
+      const page = await open(size, { ...emptySave(), level: 72, coins: 500, flags: Object.fromEntries(['weed', 'tarp', 'pumpkin', 'multi', 'gate', 'hay', 'turns', 'combine'].map((m) => [`mech_${m}`, true])) });
       const f = `window.game.scene.getScene('Farm')`;
       const settings = `import('/src/ui/settingsWindow.ts').then((m) => void m.openSettings(${f}))`;
       for (const lang of list) {
@@ -1517,7 +1538,7 @@ try {
         await page.evaluate(() => void ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 33));
         await go(page, 400);
         const bad: string[] = [];
-        for (const [name, open] of [['settings', settings], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`]]) {
+        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`]]) {
           await page.evaluate(open.startsWith('import') ? open : `void ${open}`);
           await go(page, 500);
           bad.push(...(await page.evaluate(outside)));

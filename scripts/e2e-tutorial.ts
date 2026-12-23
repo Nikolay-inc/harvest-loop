@@ -151,8 +151,8 @@ try {
     }),
     ...only('levels', SIZES).map(async (size) => {
       const w = String(size.width);
-      for (const [L, want] of [[3, 'moves'], [4, 'tow,tow_pick'], [11, 'mech_weed'], [51, 'mech_gate']] as const) {
-        const page = await open(size, done(L, { flags: { mech_weed: L > 11, mech_tarp: L > 21, mech_pumpkin: true, mech_multi: true } }), `&level=${L}`, 'Level');
+      for (const [L, want] of [[3, 'moves,stars'], [4, 'tow,tow_pick'], [11, 'mech_weed'], [51, 'mech_gate']] as const) {
+        const page = await open(size, done(L, { flags: { tut_stars: L > 3, mech_weed: L > 11, mech_tarp: L > 21, mech_pumpkin: true, mech_multi: true } }), `&level=${L}`, 'Level');
         const ids = await follow(page, w, 1200);
         expect(ids.join() === want, `${w}: уровень ${L} — ${ids}`);
         await page.context().close();

@@ -10,7 +10,7 @@ import { bounce, countTo, pop } from './juice';
 import { motionOn } from './motion';
 import { drawIcon, drawStar, OUTLINE } from './icons';
 import { isSoft, softIcon } from './softIcons';
-import { C, FONT, hex } from './theme';
+import { C, FONT, hex, W } from './theme';
 import { TYPE } from './typo';
 import type { ViewRect } from './viewport';
 
@@ -314,11 +314,14 @@ export function addNote(scene: Phaser.Scene, x: number, y: number, text: string)
 
 /** Всплывающая подсказка: кремовая подпись, сама исчезает. */
 export function addToast(scene: Phaser.Scene, x: number, y: number, text: string, hold = 1300): Phaser.GameObjects.Container {
-  const c = addNote(scene, x, y, text).setDepth(20000).setAlpha(0).setScale(0.9);
+  const c = addNote(scene, x, y, text).setDepth(20000).setAlpha(0);
+  // Длинная подпись сжимается, чтобы не упереться в края экрана.
+  const fit = Math.min(1, (W - 80) / c.width);
+  c.setScale(0.9 * fit);
   scene.tweens.chain({
     targets: c,
     tweens: [
-      { alpha: 1, scale: 1, duration: 160, ease: 'Back.Out' },
+      { alpha: 1, scale: fit, duration: 160, ease: 'Back.Out' },
       { alpha: 0, y: y - 40, delay: hold, duration: 260, onComplete: () => c.destroy() },
     ],
   });

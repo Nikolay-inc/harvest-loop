@@ -5,7 +5,7 @@ import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from '../src/core
 import { genLayout, genLevel, lvCfg } from '../src/core/gen';
 import { levelData } from '../src/data/levels';
 import { levelReward } from '../src/data/rewards';
-import { exposedCells, LevelGame, ringGeometry, starsFor, type LevelData, type LevelEvent, type TrainSpec } from '../src/core/level';
+import { exposedCells, LevelGame, ringGeometry, starsFor, starSteps, type LevelData, type LevelEvent, type TrainSpec } from '../src/core/level';
 
 const train = (id: number, c: number, trailers: number, x: number, y: number, d: TrainSpec['d']): TrainSpec => ({ id, c, cap: trailers * 3, len: trailers + 1, x, y, d });
 
@@ -268,6 +268,14 @@ describe('конец уровня', () => {
     expect(starsFor(12, 10, 13)).toBe(2);
     expect(starsFor(13, 10, 13)).toBe(1);
     expect(starsFor(12, 10, 12)).toBe(1);
+  });
+
+  it('границы, которые видит игрок, совпадают с подсчётом; без лимита их нет', () => {
+    expect(starSteps(10, Infinity)).toBeNull();
+    for (const slack of [1, 2, 3, 5]) {
+      const [three, two] = starSteps(10, 10 + slack)!;
+      expect([starsFor(three, 10, 10 + slack), starsFor(three + 1, 10, 10 + slack), starsFor(two, 10, 10 + slack), starsFor(two + 1, 10, 10 + slack)]).toEqual([3, 2, 2, 1]);
+    }
   });
 });
 

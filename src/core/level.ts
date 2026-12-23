@@ -714,8 +714,12 @@ export class LevelGame {
 
 /** 3★ — ходов не больше лучшего решения; 2★ — ещё половина запаса (вверх, хотя бы один ход); иначе 1★. Без лимита — 3★. */
 export function starsFor(used: number, best: number | undefined, moves: number): 1 | 2 | 3 {
-  if (!Number.isFinite(moves) || best === undefined) return 3;
-  if (used <= best) return 3;
-  if (used <= best + Math.max(1, Math.ceil((moves - best) / 2))) return 2;
-  return 1;
+  const to = starSteps(best, moves);
+  if (!to || used <= to[0]) return 3;
+  return used <= to[1] ? 2 : 1;
+}
+/** До скольких ходов дают 3★ и 2★; null — ходы не ограничены, всегда 3★. */
+export function starSteps(best: number | undefined, moves: number): [three: number, two: number] | null {
+  if (!Number.isFinite(moves) || best === undefined) return null;
+  return [best, best + Math.max(1, Math.ceil((moves - best) / 2))];
 }
