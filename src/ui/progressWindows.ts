@@ -212,6 +212,8 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
   const top = -h / 2 + 70;
   const cw = 298;
   const ch = 340;
+  /** Точка «доступно» выступает над карточкой и пульсирует: первому ряду нужен запас до края списка. */
+  const DOT_ROOM = 24;
   const list = addScrollList(scene, 0, top + 85, 960, h - 220);
   c.add(list);
   const draw = () => {
@@ -260,8 +262,8 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
     const all = [...COLLECTION, ...special];
     const was = list.pos;
     list.reset();
-    all.forEach((id, i) => list.item(8 + Math.floor(i / 3) * (ch + 14), ch, make(id, ((i % 3) - 1) * (cw + 14)), id));
-    list.finish(16 + Math.ceil(all.length / 3) * (ch + 14));
+    all.forEach((id, i) => list.item(DOT_ROOM + Math.floor(i / 3) * (ch + 14), ch, make(id, ((i % 3) - 1) * (cw + 14)), id));
+    list.finish(DOT_ROOM + 8 + Math.ceil(all.length / 3) * (ch + 14));
     list.scrollTo(was);
   };
   draw();
