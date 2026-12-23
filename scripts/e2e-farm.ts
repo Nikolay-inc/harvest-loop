@@ -121,6 +121,23 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
+/** Подписи, которые заходят на рамку своей кнопки: до края должно оставаться хотя бы пятая часть её высоты. */
+const onBorder = () => {
+  const s = (window as any).game.scene.getScene('Farm');
+  const hit: string[] = [];
+  const walk = (o: any, btn: any) => {
+    if (o.visible === false || o === s.world.root) return;
+    const own = typeof o.setLabel === 'function' ? o : btn;
+    if (o.type === 'Text' && own && o.text.trim()) {
+      const [b, m] = [o.getBounds(), own.getWorldTransformMatrix()];
+      const [half, pad] = [(own.width / 2) * m.scaleX, own.height * 0.2 * m.scaleX];
+      if (b.left < m.tx - half + pad || b.right > m.tx + half - pad) hit.push(`${o.text} (${Math.round(b.left - m.tx + half)} / ${Math.round(m.tx + half - b.right)})`);
+    }
+    (o.list || []).forEach((c: any) => walk(c, own));
+  };
+  s.children.list.forEach((o: any) => walk(o, null));
+  return hit;
+};
 /** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
@@ -667,6 +684,17 @@ try {
       const page = await open(size, save);
       await go(page, 600);
       await shot(page, `levels-button-${w}`);
+      // Карта — слева от кнопки уровня, не вплотную и целиком на экране, какой бы длинной ни была подпись.
+      for (const label of ['', 'Уровень 300', 'Мակարդակ 300', 'Poziom 1000']) {
+        const at = await page.evaluate((label) => {
+          const s = (window as any).game.scene.getScene('Farm');
+          if (label) (s.playBtn.setLabel(label), s.placePlay());
+          const at = { gap: s.playBtn.x - s.playBtn.width / 2 - (s.levelsBtn.x + 68), left: s.levelsBtn.x - 68, right: s.playBtn.x + s.playBtn.width / 2 };
+          (s.playBtn.setLabel('Уровень 24'), s.placePlay());
+          return at;
+        }, label);
+        expect(at.gap >= 36 && at.left >= 20 && at.right <= 1060, `${w}: карта слева от кнопки, зазор ${Math.round(at.gap)} (${label || 'как есть'}: ${Math.round(at.left)}–${Math.round(at.right)})`);
+      }
       await click(page, await ui(page, 's.levelsBtn'));
       await shot(page, `levels-${w}`);
       expect((await page.evaluate(outside)).length === 0, `${w}: подписи списка уровней в пределах экрана`);
@@ -2040,7 +2068,15 @@ try {
     const halves = [LANGS.filter((_, i) => i % 2 === 0), LANGS.filter((_, i) => i % 2 === 1)];
     const langs = only('langs').flatMap((size) => halves.map(async (list) => {
       const w = size.width;
-      const page = await open(size, { ...emptySave(), level: 72, coins: 500, flags: Object.fromEntries(['weed', 'tarp', 'pumpkin', 'multi', 'gate', 'hay', 'turns', 'combine'].map((m) => [`mech_${m}`, true])) });
+      // Кнопки с ценой: улучшение за тысячи, «готово сейчас» у загона и у стройки.
+      const at = Date.now();
+      const priced = [
+        { id: 'p1', type: 'cottage', x: 9, y: 9, lv: 2, t0: 0 },
+        { id: 'p2', type: 'apiary', x: 11, y: 9, lv: 2, t0: 0, jobs: [{ g: 'honey' as const, n: 2, end: at + 40 * 3_600_000 }] },
+        { id: 'p3', type: 'townhall', x: 9, y: 6, lv: 1, t0: 0, build: { from: at, end: at + 40 * 3_600_000 } },
+        { id: 'p4', type: 'cheese', x: 11, y: 6, lv: 2, t0: 0 },
+      ];
+      const page = await open(size, { ...emptySave(), buildings: [...emptySave().buildings, ...priced], level: 72, coins: 500, flags: Object.fromEntries(['weed', 'tarp', 'pumpkin', 'multi', 'gate', 'hay', 'turns', 'combine'].map((m) => [`mech_${m}`, true])) });
       const f = `window.game.scene.getScene('Farm')`;
       const settings = `import('/src/ui/settingsWindow.ts').then((m) => void m.openSettings(${f}))`;
       for (const lang of list) {
@@ -2060,10 +2096,10 @@ try {
         await page.evaluate(() => void ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 33));
         await go(page, 400);
         const bad: string[] = [];
-        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`]]) {
+        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`], ...priced.map((b) => [`price-${b.type}`, `${f}.tapItem(${f}.save.buildings.find((b) => b.id === '${b.id}'))`])]) {
           await page.evaluate(open.startsWith('import') ? open : `void ${open}`);
           await go(page, 500);
-          bad.push(...(await page.evaluate(outside)));
+          bad.push(...(await page.evaluate(outside)), ...(await page.evaluate(onBorder)).map((t) => `на рамке: ${t}`));
           if (w === SIZES[0].width) await shot(page, `lang-${name}-${lang}`);
           await page.keyboard.press('Escape');
           await go(page, 400);

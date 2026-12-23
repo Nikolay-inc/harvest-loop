@@ -63,6 +63,16 @@ export function pair(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: nu
   c.add([addIcon(scene, x - w / 2 + i / 2, y, icon, i), o]);
 }
 
+/** Кнопка «подпись слева, цена справа»: цена — у края с отступом от рамки, подпись занимает остальное и ужимается. */
+function labelPrice(scene: Phaser.Scene, b: Button, name: string, icon: IconName, price: string, w: number, size: number = TYPE.body) {
+  const pad = 48;
+  const o = scene.add.text(0, -6, price, labelStyle(TYPE.number, true)).setOrigin(1, 0.5);
+  const i = TYPE.number * 1.35;
+  fitText(o, w * 0.42 - i - 8).setX(w / 2 - pad);
+  const left = o.x - o.displayWidth - 8 - i;
+  b.add([addIcon(scene, left + i / 2, -4, icon, i), o, fitText(scene.add.text(-w / 2 + pad, -6, name, labelStyle(size)).setOrigin(0, 0.5), left - 16 + w / 2 - pad)]);
+}
+
 /** Что во что превращает постройка: загон — корм в товар на всех животных, переработка — первый рецепт. */
 function flowOf(b: Pick<Building, 'type' | 'lv'>): { ins: [Good, number][]; out: [Good, number]; time: number } | null {
   const pen = PENS[typeOf(b)];
@@ -234,8 +244,7 @@ export interface ItemHooks {
 /** Зелёная кнопка «Улучшить» с ценой; не хватает — серая, под ней — сколько есть из скольких. */
 function upgradeButton(scene: Phaser.Scene, c: Phaser.GameObjects.Container, d: SaveData, price: number, y: number, w: number, onClick: () => void, name = t('upgrade')) {
   const up = button(scene, 0, y, '', onClick, w, 'green', 116).setName('upgrade');
-  up.add(fitText(scene.add.text(-w / 2 + 40, -6, name, labelStyle(TYPE.body)).setOrigin(0, 0.5), w * 0.52));
-  pair(scene, up, w * 0.29, -4, 'coin', fmt(price), TYPE.number, w * 0.37, true);
+  labelPrice(scene, up, name, 'coin', fmt(price), w);
   c.add(up);
   if (d.coins >= price) return;
   up.setEnabled(false);
@@ -261,10 +270,7 @@ function buildRow(scene: Phaser.Scene, win: Window, c: Phaser.GameObjects.Contai
   const gem = button(scene, on.hurryBuild ? 205 : 0, y + 108, '', () => (win.close(), on.rushBuild()), on.hurryBuild ? 210 : 560, 'green', 108).setName('gem_build');
   const price = String(rushPrice(left()));
   if (on.hurryBuild) pair(scene, gem, 0, -4, GEM.icon, price, TYPE.number, 170, true);
-  else {
-    gem.add(fitText(scene.add.text(-240, -6, t('ad_hurry'), labelStyle(TYPE.body + 4)).setOrigin(0, 0.5), 300));
-    pair(scene, gem, 170, -4, GEM.icon, price, TYPE.number, 180, true);
-  }
+  else labelPrice(scene, gem, t('ad_hurry'), GEM.icon, price, 560, TYPE.body + 4);
   c.add(gem);
 }
 
@@ -324,10 +330,7 @@ function finishButton(scene: Phaser.Scene, win: Window, c: Phaser.GameObjects.Co
     const gem = button(scene, on.hurry ? 205 : 0, y, '', () => (win.close(), on.rush()), on.hurry ? 210 : 620, 'green').setName('gem_rush');
     // Рядом с роликом понятно и по цене, одной кнопке нужны слова.
     if (on.hurry) pair(scene, gem, 0, -4, GEM.icon, price, TYPE.number, 170, true);
-    else {
-      gem.add(fitText(scene.add.text(-270, -6, t('ad_hurry'), labelStyle(TYPE.body + 4)).setOrigin(0, 0.5), 340));
-      pair(scene, gem, 180, -4, GEM.icon, price, TYPE.number, 200, true);
-    }
+    else labelPrice(scene, gem, t('ad_hurry'), GEM.icon, price, 620, TYPE.body + 4);
     c.add(gem);
   }
 }

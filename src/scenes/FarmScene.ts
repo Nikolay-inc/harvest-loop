@@ -255,11 +255,12 @@ export class FarmScene extends Phaser.Scene {
 
     // Низ: зелёная кнопка уровня по центру; пёс спрятан за краем экрана (invite).
     this.playBtn = addButton(this, W / 2, rowY + 45, t('level_title', { n: this.save.level }), () => this.startLevel(), { kind: 'green', w: 460, h: 132, size: TYPE.title - 4 }).setDepth(HUD) as Button;
-    // Рядом — все уровни: вернуться к пройденному за звёздами.
-    this.levelsBtn = addRoundButton(this, W / 2 + 230 + 34 + 68, rowY + 45, 'levels', () => this.levels(), 68).setDepth(HUD).setName('levels_btn').setVisible(this.save.level > 1) as RoundButton;
+    // Слева — все уровни: вернуться к пройденному за звёздами.
+    this.levelsBtn = addRoundButton(this, 0, rowY + 45, 'levels', () => this.levels(), 68).setDepth(HUD).setName('levels_btn').setVisible(this.save.level > 1) as RoundButton;
+    this.placePlay();
     this.playUi = [this.playBtn, this.levelsBtn as unknown as Faded];
     this.dogY = this.view.y + this.view.h + 4;
-    this.addHelper(170, 340);
+    this.addHelper(W - 170, 340);
     this.makeBuildUi();
     this.world.setCover(() => this.covered());
 
@@ -759,6 +760,7 @@ export class FarmScene extends Phaser.Scene {
     this.counters.cozy.setValue(F.cozy(d));
     this.syncRank();
     this.playBtn.setLabel(t('level_title', { n: d.level }));
+    this.placePlay();
     this.world.setLand(d);
     this.world.sync(d, farmNow(), this.heldId());
     this.signs();
@@ -792,6 +794,14 @@ export class FarmScene extends Phaser.Scene {
     const note = addNote(this, W / 2, this.rowY - 178, t('road_hint', { n: list.length })).setDepth(HUD).setData('n', list.length);
     if (note.width > W - 60) note.setScale((W - 60) / note.width);
     this.roadHint = note;
+  }
+
+  /** Карта уровней — слева от кнопки, с зазором от её края: кнопка растёт под подпись. Тесно — вся пара сдвигается вправо. */
+  private placePlay() {
+    const [r, gap, edge] = [68, 40, 24];
+    const half = this.playBtn.width / 2;
+    this.playBtn.x = Math.max(W / 2, edge + 2 * r + gap + half);
+    this.levelsBtn.x = this.playBtn.x - half - gap - r;
   }
 
   /** Что закрывает карту: шапка, боковые кнопки, «Играть» и пёс. */
@@ -1912,6 +1922,10 @@ export class FarmScene extends Phaser.Scene {
     say.setPosition(h * 0.46 + say.width / 2, -h - 6);
     say.setInteractive({ useHandCursor: true }).on('pointerup', come);
     dog.add(say);
+    // Пёс справа и смотрит на кнопку: отражён целиком, а подпись — ещё раз, чтобы читалась.
+    dog.scaleX *= -1;
+    say.scaleX *= -1;
+    tail.scaleX = -1;
     this.dog = dog;
   }
 
