@@ -27,7 +27,7 @@ export const GEMS = {
   packs: { starter: 150, gems_s: 60, gems_m: 200, gems_l: 500 },
 };
 
-export type GemSource = 'iap' | 'pass' | 'chest' | 'farmer' | 'ad';
+export type GemSource = 'iap' | 'pass' | 'chest' | 'farmer' | 'ad' | 'lesson';
 export type GemSink = 'pass' | 'rush' | 'booster' | 'deco';
 
 export function addGems(d: SaveData, n: number, source: GemSource) {

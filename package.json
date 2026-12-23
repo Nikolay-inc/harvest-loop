@@ -19,6 +19,7 @@
     "e2e-farm": "vite-node scripts/e2e-farm.ts",
     "perf": "vite-node scripts/perf.ts",
     "e2e-tutorial": "vite-node scripts/e2e-tutorial.ts",
+    "e2e-ftue": "vite-node scripts/e2e-ftue.ts",
     "sim-economy": "vite-node scripts/sim-economy.ts",
     "verify": "vite-node scripts/verify.ts",
     "e2e": "vite-node scripts/e2e.ts --",

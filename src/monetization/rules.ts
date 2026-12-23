@@ -18,7 +18,7 @@ export const AD_RULES = {
   interstitials_enabled: true,
   fromLevel: 15,
   /** С какого уровня запускается реклама и спрашивается согласие: раньше игроку мешали бы окна посреди обучения. */
-  consentLevel: 4,
+  consentLevel: 5,
   /** Не чаще раза в столько побед и столько времени. */
   everyWins: 3,
   gapMs: 3 * MIN,

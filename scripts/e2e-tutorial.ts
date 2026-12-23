@@ -171,60 +171,44 @@ try {
     }),
     ...only('farm', SIZES).map(async (size) => {
       const w = String(size.width);
-      const page = await open(size, done(2, { flags: flags('l1'), harvest: 156, barn: { wheat: 6 } }), '', 'Farm');
-      const site = await follow(page, w, 3000, 'site');
-      // Первый курятник строится 15 секунд: сдвигаем конец стройки.
-      await page.evaluate(async () => {
-        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
-        SaveService.update((d: any) => d.buildings.filter((b: any) => b.build).forEach((b: any) => (b.build.end = 1)));
-      });
-      const ids = [...site, ...(await follow(page, w, 3000, 'wait'))];
-      expect(ids.join() === 'shop,buy,place,site,feed,wait', `${w}: ферма, покупка — ${ids}`);
-      // Полминуты до первых монет: сдвигаем начало цикла.
-      await page.evaluate(async () => {
-        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
-        SaveService.update((d: any) => d.buildings.filter((b: any) => b.type === 'coop').forEach((b: any) => (b.jobs[0].end = 1)));
-      });
-      const rest = await follow(page, w, 3000, 'play');
-      expect(rest.join() === 'collect,play', `${w}: ферма, сбор — ${rest}`);
-      await page.context().close();
-      const more = await open(size, done(8, { flags: flags('shop'), coins: 400 }), '', 'Farm');
+      // Первый заход и перестановка — в e2e-ftue; здесь всё, что после них.
+      const more = await open(size, done(8, { flags: flags('farm_intro', 'move', 'quests', 'garage'), coins: 400 }), '', 'Farm');
       const list = await follow(more, w, 3000);
       expect(list[0] === 'chest' && list[1] === 'open', `${w}: сундук — ${list}`);
       await more.context().close();
-      const tips = await open(size, done(5, { flags: flags('shop', 'chest'), coins: 400, barn: {} }), '', 'Farm');
+      const tips = await open(size, done(5, { flags: flags('farm_intro', 'move', 'quests', 'garage', 'chest'), coins: 400, barn: {} }), '', 'Farm');
       const t1 = await follow(tips, w, 3000);
       expect(t1.join() === 'beds,sickle,plant,sow', `${w}: за заход — не больше двух: ${t1}`);
       await tips.context().close();
-      const late = await open(size, done(6, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders'), coins: 400 }), '', 'Farm', size.width === 375 ? 'qps' : 'ru');
+      const late = await open(size, done(6, { flags: flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders'), coins: 400 }), '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t2 = await follow(late, w, 3000);
       expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
       await late.context().close();
       // Уют — когда его набралось.
-      const cozy = done(9, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build', 'levels', 'pass', 'pass_tasks'), coins: 0 });
+      const cozy = done(9, { flags: flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build', 'levels', 'pass', 'pass_tasks'), coins: 0 });
       cozy.orders.done = 20;
       const title = await open(size, cozy, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t0 = await follow(title, w, 3000);
       expect(t0.includes('cozy'), `${w}: уют — ${t0}`);
       await title.context().close();
       // Лавка и первый заказ, потом первая мельница.
-      const trade = await open(size, done(6, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests'), coins: 0, barn: { cabbage: 14, wheat: 14 } }), '', 'Farm');
+      const trade = await open(size, done(6, { flags: flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'garage'), coins: 0, barn: { cabbage: 14, wheat: 14 } }), '', 'Farm');
       const t3 = await follow(trade, w, 3000);
       const after = await state(trade);
       expect(t3.join() === 'orders,order_send,stall,sell', `${w}: лавка и заказ — ${t3}`);
       expect(after.coins > 0 && after.orders.done === 1, `${w}: продано и выполнен первый заказ`);
       await trade.context().close();
-      const mill = done(8, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'levels', 'pass', 'pass_tasks'), coins: 0, barn: { wheat: 4 } });
-      mill.buildings.push({ id: 'b1', type: 'mill', x: 9, y: 9, lv: 1, t0: 0 });
+      const mill = done(8, { flags: flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'levels', 'pass', 'pass_tasks'), coins: 0, barn: { wheat: 4 } });
+      mill.buildings.push({ id: 'b1', type: 'mill', x: 10, y: 9, lv: 1, t0: 0 });
       const make = await open(size, mill, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t4 = await follow(make, w, 3000, 'recipe');
       expect(t4.join() === 'craft,recipe' && (await state(make)).buildings.at(-1)!.jobs?.[0].g === 'flour', `${w}: первый рецепт — ${t4}`);
       await make.keyboard.press('Escape');
       const t5 = await follow(make, w, 3000);
-      expect(t5.join() === 'build,road', `${w}: стройка и дорога — ${t5}`);
+      expect(t5.join() === 'road', `${w}: стройка и дорога — ${t5}`);
       await make.context().close();
       // «Ярмарка»: кнопка, ступени, золотая дорожка; второй раз не повторяется.
-      const known = flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'build', 'craft', 'title', 'road', 'levels');
+      const known = flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'build', 'craft', 'title', 'road', 'levels');
       const fair = await open(size, done(8, { flags: known, coins: 0 }), '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t6 = await follow(fair, w, 3000);
       expect(t6.join() === 'pass,pass_row,pass_gold,pass_tasks,pass_task' && (await state(fair)).flags.tut_pass_tasks === true, `${w}: ярмарка — ${t6}`);
@@ -244,7 +228,7 @@ try {
     ...only('daily', SIZES).map(async (size) => {
       const w = String(size.width);
       const date = new Date(2027, 0, 2, 12);
-      const save = done(20, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title', 'levels', 'pass', 'pass_tasks'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
+      const save = done(20, { flags: { ...flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title', 'levels', 'pass', 'pass_tasks'), met_pass: true }, chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
       save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
       save.buildings.push({ id: 'b1', type: 'market', x: 9, y: 17, lv: 1, t0: 0 });
       const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);
@@ -254,15 +238,19 @@ try {
       await page.context().close();
       const next = await open(size, { ...save, flags: { ...save.flags, tut_login: true }, daily: { ...save.daily, day: '2027-01-02' } }, '', 'Farm', 'ru', date);
       const two = await follow(next, w, 3000);
-      expect(two.join() === 'daily,market_farm', `${w}: уровень дня и рынок — ${two}`);
-      await next.evaluate(() => {
+      expect(two.join() === 'daily', `${w}: новое — по одному за заход: ${two}`);
+      await next.context().close();
+      const third = await open(size, { ...save, flags: { ...save.flags, tut_login: true, met_login: true, met_daily: true, tut_daily: true }, daily: { ...save.daily, day: '2027-01-02' } }, '', 'Farm', 'ru', date);
+      const three = await follow(third, w, 3000);
+      expect(three.join() === 'market_farm', `${w}: в следующий заход — рынок: ${three}`);
+      await third.evaluate(() => {
         const g = (window as any).game;
         g.scene.getScene('Farm').scene.start('Market', { stage: 1 });
         g.scene.processQueue();
       });
-      const play = await follow(next, w, 2500);
+      const play = await follow(third, w, 2500);
       expect(play.join() === 'belt,send,full', `${w}: мини-игра — ${play}`);
-      await next.context().close();
+      await third.context().close();
     }),
   ]);
 } catch (e) {

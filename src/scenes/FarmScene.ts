@@ -15,7 +15,7 @@ import { setMusic, sfx } from '../audio/sfx';
 import { openWindows, popBack, pushBack } from '../backNav';
 import { BOOSTER_ICON } from '../data/boosters';
 import { CHEST, chestStars, chestsReady, claimFarmer, openStarChest, tractorsOf, type Reward } from '../data/chests';
-import { GEM } from '../data/gems';
+import { addGems, GEM } from '../data/gems';
 import { claimable, PASS, passDue, passLeft, passOn, syncPass, tierOf } from '../data/pass';
 import { COZY_STEPS, currency, def, MAX_LEVEL, type ItemType } from '../data/buildings';
 import { GOODS, ORDERS, recipesOf, type Good } from '../data/goods';
@@ -68,6 +68,7 @@ import { addGainPic } from '../ui/rewardRow';
 import type { ScrollList } from '../ui/scrollList';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
+import { introDone, moneyTime, moveDone, type News } from '../farm/newbie';
 
 type Faded = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.AlphaSingle;
 
@@ -97,6 +98,8 @@ interface Ghost {
   stock?: number;
   x: number;
   y: number;
+  /** Где появился. */
+  from: { x: number; y: number };
   img: Phaser.GameObjects.Image;
 }
 
@@ -142,7 +145,7 @@ export class FarmScene extends Phaser.Scene {
   /** То же с клевером. */
   private heldGems = 0;
   /** Под шапкой: уровень фермера и звёзды. */
-  private rank!: { level: Phaser.GameObjects.Text; bar: ProgressBar; stars: Phaser.GameObjects.Text; chest: Phaser.GameObjects.Container; pulse: Phaser.Tweens.Tween | null };
+  private rank!: { left: Phaser.GameObjects.Container; level: Phaser.GameObjects.Text; bar: ProgressBar; stars: Phaser.GameObjects.Text; chest: Phaser.GameObjects.Container; pulse: Phaser.Tweens.Tween | null };
   private questBtn!: RoundButton;
   private badges: Phaser.GameObjects.Container[] = [];
   /** Награды показываются по одной. */
@@ -161,10 +164,14 @@ export class FarmScene extends Phaser.Scene {
   private askNotes = false;
   /** Сколько обучений ещё можно показать за этот заход — чтобы не читать лекцию. */
   private lessons = 2;
+  /** Первый заход новичка: до конца урока «Знакомство с фермой» и до ухода с неё — ни окон, ни временных кнопок. */
+  private quiet = false;
+  /** Новое, что впервые показано в этот заход: больше одного за раз не бывает. */
+  private fresh = '';
   /** Награды за вход показаны — можно учить. */
   private settled = false;
   /** Для обучения: что собрали за этот заход. */
-  private got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0 };
+  private got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0, move: 0 };
   /** Грузовик заказа уже едет: следующий заказ — без него. */
   private truckBusy = false;
   private playUi: Faded[] = [];
@@ -173,6 +180,7 @@ export class FarmScene extends Phaser.Scene {
   private buildUi!: Phaser.GameObjects.Container;
   private placeUi!: Phaser.GameObjects.Container;
   private placeBtn!: Button;
+  private doneBtn!: RoundButton;
   private tools!: { turn: RoundButton; store: RoundButton; undo: RoundButton };
   private buildBtn!: RoundButton;
   private dog!: Phaser.GameObjects.Container;
@@ -210,7 +218,10 @@ export class FarmScene extends Phaser.Scene {
     this.extra = new Map();
     this.askNotes = false;
     this.lessons = 2;
-    this.got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0 };
+    this.got = { coop: 0, bed: 0, sold: 0, order: 0, plant: 0, move: 0 };
+    this.quiet = coachOn() && !introDone(this.save);
+    // Урок про перестановку — тоже новое этого захода.
+    this.fresh = coachOn() && !moveDone(this.save) ? 'move' : '';
     this.bubble = null;
     this.truckBusy = false;
     this.newDay();
@@ -299,6 +310,21 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Новое на ферме (окно или временная кнопка) уже можно показать: в первый заход — ничего, потом по одному за заход.
+   * Знакомое показывается всегда.
+   */
+  private meet(k: News): boolean {
+    if (!coachOn() || this.save.flags[`met_${k}`]) return !this.quiet;
+    if (this.quiet || this.fresh) return false;
+    this.fresh = k;
+    SaveService.update((d) => void (d.flags[`met_${k}`] = true));
+    return true;
+  }
+  private moneyOn() {
+    return !coachOn() || moneyTime(this.save);
+  }
+
   /** Клевер — кнопка: лавка, а без неё — откуда его брать. */
   private gemCounter(y: number) {
     const w = 280;
@@ -316,6 +342,7 @@ export class FarmScene extends Phaser.Scene {
 
   /** Сезон и неделя — по времени; невзятое с прошлой ярмарки приходит само. */
   private season() {
+    if (this.quiet) return;
     const now = farmNow();
     if (passDue(this.save, now, clockSure())) {
       const was = this.save.pass.season;
@@ -336,7 +363,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private syncPassButton() {
-    if (!passOn(this.save)) {
+    if (!passOn(this.save) || !this.meet('pass')) {
       this.passBtn?.destroy();
       this.passBtn = this.passClock = null;
       return;
@@ -361,6 +388,8 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private startLevel(level = this.save.level) {
+    // Последний шаг знакомства — «возвращайся на уровни».
+    if (this.coach?.name === 'farm_intro' && this.coach.step?.id === 'play') this.coach.finish();
     this.scene.start('Level', { level });
   }
 
@@ -381,7 +410,7 @@ export class FarmScene extends Phaser.Scene {
     const chest = this.add.container(w / 2 - 50, -4, [addIcon(this, 0, 0, 'chest', 88)]);
     right.add([addPlaque(this, 0, 0, w, 74), addIcon(this, -w / 2 + 50, -3, 'star', 74), stars, chest]);
     right.setSize(w, 86).setInteractive({ useHandCursor: true }).on('pointerup', () => this.stars());
-    this.rank = { level, bar, stars, chest, pulse: null };
+    this.rank = { left, level, bar, stars, chest, pulse: null };
   }
 
   private syncRank() {
@@ -450,9 +479,9 @@ export class FarmScene extends Phaser.Scene {
     const market = marketOpen(this.save, now);
     const offer = offerOn(this.save, now);
     const want: [string, IconName, boolean, () => void, (() => number)?][] = [
-      ['offer_btn', offer ?? 'gift', !!offer, () => (track('offer_open', { key: this.save.offer.key, segment: this.save.offer.segment }), this.offer()), () => offerLeft(this.save, farmNow())],
-      ['daily', 'calendar', dailyOpen(this.save, day), () => openDaily(this, () => this.scene.start('Level', { daily: day }))],
-      ['market', 'crate', market, () => this.market(), () => marketEvent(now).end - farmNow()],
+      ['offer_btn', offer ?? 'gift', !!offer && !this.quiet, () => (track('offer_open', { key: this.save.offer.key, segment: this.save.offer.segment }), this.offer()), () => offerLeft(this.save, farmNow())],
+      ['daily', 'calendar', dailyOpen(this.save, day) && this.meet('daily'), () => openDaily(this, () => this.scene.start('Level', { daily: day }))],
+      ['market', 'crate', market && this.meet('market'), () => this.market(), () => marketEvent(now).end - farmNow()],
     ];
     // Под кнопкой с таймером — место для него, чтобы точка следующей кнопки не легла на цифры.
     const [step, clock] = [160, 38];
@@ -491,7 +520,7 @@ export class FarmScene extends Phaser.Scene {
   /** Награда за вход — один раз в день, когда игрок уже освоился. */
   private login(): boolean {
     const day = dayKey(farmNow());
-    if (this.save.level < 4 || !loginReady(this.save, day) || this.coach || !this.calm()) return false;
+    if (this.save.level < 4 || !loginReady(this.save, day) || this.coach || !this.calm() || !this.meet('login')) return false;
     // Первый раз — рука на «Забрать».
     if (coachOn() && !this.coach && !tutDone('login')) {
       const take = () => this.named('login_take');
@@ -536,14 +565,17 @@ export class FarmScene extends Phaser.Scene {
     const first = day as ReturnType<typeof visit>;
     if (first) Moment.set('day', first.back);
     this.offerTick();
+    // Новое — по одному за заход, и подарок за вход важнее кнопок.
+    const gift = this.login();
     this.syncExtra();
-    if (this.login() || !Store.available()) return;
+    if (gift || !Store.available() || !this.moneyOn()) return;
     const now = farmNow();
     let started = false;
-    SaveService.update((d) => void (started = startStarter(d, now)));
+    const starter = startStarter(JSON.parse(JSON.stringify(this.save)) as SaveData, now) && this.meet('starter');
+    if (starter) SaveService.update((d) => void (started = startStarter(d, now)));
     this.syncExtra();
     if (started && this.calm()) return void (track('starter_show'), this.starter());
-    if (!Store.sells('noads') || !noAdsOfferDue(this.save, now) || !this.calm()) return;
+    if (!Store.sells('noads') || !noAdsOfferDue(this.save, now) || !this.calm() || !this.meet('noads')) return;
     SaveService.update((d) => void (d.shop.offerAt = now));
     track('noads_offer');
     openNoAds(this, this.storeHooks);
@@ -557,7 +589,7 @@ export class FarmScene extends Phaser.Scene {
     if (this.coach || !this.calm()) return;
     const late = Store.nextArrived();
     if (late) return this.storeHooks.bought(late.key, late.reward);
-    if (this.save.level >= AD_RULES.consentLevel) void startAds();
+    if (this.save.level >= AD_RULES.consentLevel && this.moneyOn()) void startAds();
     this.offerShow();
   }
 
@@ -578,11 +610,11 @@ export class FarmScene extends Phaser.Scene {
   /** Экран свободен и повод есть — новое предложение, если правила разрешают. Дальше окно открывает только кнопка. */
   private offerShow() {
     const { why, back, bad } = Moment;
-    if (!why || !Store.available()) return;
+    if (!why || !Store.available() || !this.moneyOn()) return;
     Moment.clear();
     const now = farmNow();
     const sells = (k: OfferKey) => Store.sells(k);
-    if (bad || !canOffer(this.save, now, offerKeyOf(segmentOf(this.save, back)), sells)) return;
+    if (bad || !canOffer(this.save, now, offerKeyOf(segmentOf(this.save, back)), sells) || !this.meet('offer')) return;
     let key: OfferKey | null = null;
     SaveService.update((d) => void (key = startOffer(d, now, sells, back)));
     if (!key) return;
@@ -617,6 +649,8 @@ export class FarmScene extends Phaser.Scene {
 
   /** Новый уровень фермера и модели за звёзды — окна по очереди. */
   private progress() {
+    // В первый заход уровень фермера показывает урок.
+    if (this.quiet) return;
     const before = this.save.farmerSeen;
     const lv = F.farmerLevel(this.save.farmerXp);
     if (lv > before) {
@@ -813,7 +847,7 @@ export class FarmScene extends Phaser.Scene {
   private syncRoad() {
     const list = this.mode === 'build' ? F.roadless(this.save) : [];
     this.world.setRoadless(list);
-    const show = list.length > 0 && !this.ghost;
+    const show = list.length > 0 && !this.ghost && this.coach?.name !== 'move';
     if (this.roadHint?.getData('n') === (show ? list.length : 0)) return;
     this.roadHint?.destroy();
     this.roadHint = null;
@@ -988,6 +1022,7 @@ export class FarmScene extends Phaser.Scene {
       this.undo.push({ kind: 'move', id: b.id, ...from });
       SaveService.update((d) => void F.move(d, b.id, q.x, q.y));
       this.puff(b.id);
+      this.got.move++;
     } else {
       if (!cancel && !same) {
         sfx('error');
@@ -1287,7 +1322,14 @@ export class FarmScene extends Phaser.Scene {
   private feed(id: string) {
     const was = { ...this.save.barn };
     let n = 0;
-    SaveService.update((d) => void (n = Ch.feed(d, id, farmNow())));
+    // Урок: клевер в подарок, чтобы попробовать ускорение, — один раз.
+    const gift = this.coach?.name === 'farm_intro' && !this.save.flags.lesson_gem;
+    SaveService.update((d) => {
+      n = Ch.feed(d, id, farmNow());
+      if (!n || !gift) return;
+      d.flags.lesson_gem = true;
+      addGems(d, 1, 'lesson');
+    });
     const root = this.world.sprite(id);
     if (!n || !root) return;
     const spent: Ch.Bag = {};
@@ -1422,7 +1464,10 @@ export class FarmScene extends Phaser.Scene {
     }
     if (helped) this.say(t('market_help_got'));
     if (got.crop) this.got.bed++;
-    else if (id === this.coop()?.id) this.got.coop++;
+    else if (id === this.coop()?.id) {
+      this.got.coop++;
+      if (this.coach?.name === 'farm_intro') this.coach.mark('collect');
+    }
     const root = this.world.sprite(id);
     if (root) jump(this, root, 0.1);
     sfx(got.crop ? 'harvest' : 'coin');
@@ -1521,7 +1566,7 @@ export class FarmScene extends Phaser.Scene {
   private shop(tab?: ShopTab) {
     openShop(this, this.save, { buy: (type) => this.startGhost(type), unstore: (i) => this.startGhost(F.typeOf(this.save.inventory[i]), i) }, tab);
     // Урок ведёт к курятнику — он должен быть виден.
-    if (this.coach?.name === 'shop') (this.named('list') as ScrollList | null)?.reveal('coop');
+    if (this.coach?.name === 'farm_intro') (this.named('list') as ScrollList | null)?.reveal('coop');
   }
 
   /** Из окна постройки без подъезда: дорожка в руке у её нижнего края, ближе к главной дороге. */
@@ -1545,7 +1590,7 @@ export class FarmScene extends Phaser.Scene {
     const look = itemLook(this, type);
     const img = this.add.image(0, 0, look.key).setOrigin(look.originX, look.originY).setScale(look.scale).setAlpha(0.88);
     this.world.root.add(img);
-    this.ghost = { type, stock, x: at.x, y: at.y, img };
+    this.ghost = { type, stock, x: at.x, y: at.y, from: at, img };
     if (motionOn()) this.tweens.add({ targets: img, alpha: 0.65, duration: 480, yoyo: true, repeat: -1 });
     this.setGhost(at.x, at.y);
     this.buildUi.setVisible(false);
@@ -1631,7 +1676,8 @@ export class FarmScene extends Phaser.Scene {
       store: tool(W / 2 - 140, 'store', () => this.selected && this.store(this.selected)),
       undo: tool(W / 2 + 50, 'undo', () => this.undoLast()),
     };
-    this.buildUi.add(addRoundButton(this, W / 2 + 270, y, 'check', () => this.exitBuild(), 96, 'green'));
+    this.doneBtn = addRoundButton(this, W / 2 + 270, y, 'check', () => this.exitBuild(), 96, 'green') as RoundButton;
+    this.buildUi.add(this.doneBtn);
     this.placeUi = this.add.container(0, 0).setVisible(false).setDepth(HUD);
     this.placeBtn = addButton(this, W / 2 + 230, y, t('place'), () => this.placeGhost(), { kind: 'green', w: 440, h: 150, size: TYPE.number });
     this.placeUi.add([addButton(this, W / 2 - 250, y, t('cancel'), () => this.endGhost(), { kind: 'cream', w: 400, h: 150, size: TYPE.number }), this.placeBtn]);
@@ -1798,12 +1844,136 @@ export class FarmScene extends Phaser.Scene {
     const next = this.lesson();
     if (!next) return;
     this.lessons--;
-    this.coach = new Coach(this, next.name, next.steps, next.finished, () => (this.coach = null));
+    this.coach = new Coach(this, next.name, next.steps, next.finished, () => (this.coach = null), next.name === 'farm_intro');
   }
 
   /** Экран свободен: нет окон, стройки, наград и жеста. */
   private calm() {
     return this.mode === 'play' && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture && !this.bubble;
+  }
+
+  /** Куда рука перетаскивает предмет: ближайшее свободное место в стороне от нынешнего, тесно — самое дальнее из соседних. */
+  private spare(type: ItemType, x: number, y: number, except?: string) {
+    const n = def(type).size;
+    let best: { x: number; y: number; r: number } | null = null;
+    for (let i = x - 6; i <= x + 6; i++)
+      for (let j = y - 6; j <= y + 6; j++) {
+        const r = Math.hypot(i - x, j - y);
+        const better = !best || (r >= n ? best.r < n || r < best.r : best.r < n && r > best.r);
+        if (r && better && F.fits(this.save, type, i, j, except)) best = { x: i, y: j, r };
+      }
+    return best;
+  }
+
+  /** Перетащить предмет: подсвечены он сам и свободное место, рука ведёт от одного к другому. */
+  private dragStep(id: string, when: () => boolean, item: () => { type: ItemType; x: number; y: number; id?: string } | null): CoachStep {
+    const plan = () => {
+      const a = item();
+      const n = a ? def(a.type).size : 1;
+      const b = a && (this.spare(a.type, a.x, a.y, a.id) ?? a);
+      return a && b && { a, b, n };
+    };
+    return {
+      id,
+      text: t(`coach_${id}` as Parameters<typeof t>[0]),
+      // Сам режим стройки — одна запись в очереди «Назад», окно поверх него — вторая.
+      when: () => when() && !this.gesture && openWindows() < 2,
+      hole: () => {
+        const q = plan();
+        if (!q) return null;
+        const [x, y] = [Math.min(q.a.x, q.b.x), Math.min(q.a.y, q.b.y)];
+        const [w, h] = [Math.abs(q.a.x - q.b.x) + q.n, Math.abs(q.a.y - q.b.y) + q.n];
+        // Подъехать к обоим местам, потом взять точную рамку.
+        this.cellsRect(x, y, Math.max(w, h), 0);
+        const [p, z] = [this.world.toScreen(x * CELL, (y - 0.3) * CELL), this.world.toScreen((x + w) * CELL, (y + h) * CELL)];
+        return { x: p.x, y: p.y, w: z.x - p.x, h: z.y - p.y };
+      },
+      path: () => {
+        const q = plan();
+        return q ? [q.a, q.b].map((o) => this.world.toScreen((o.x + q.n / 2) * CELL, (o.y + q.n * 0.6) * CELL)) : [];
+      },
+    };
+  }
+
+  /**
+   * Первый заход на ферму: что здесь к чему → магазин → курятник → перетащить и поставить → стройка → покормить →
+   * ускорить → собрать → обратно на уровни. Закончится, только когда игрок уйдёт на уровень.
+   */
+  private intro(): { name: string; steps: CoachStep[]; finished: () => boolean } {
+    const c = () => this.coach!;
+    const calm = () => this.calm();
+    const say = (id: string) => t(`coach_${id}` as Parameters<typeof t>[0]);
+    const tell = (id: string, hole: () => Rect | null, when: () => boolean = calm, done?: () => void, text = say(id)): CoachStep => ({ id, text, tap: true, when, hole, done });
+    const act = (id: string, when: () => boolean, hole: () => Rect | null, text = say(id)): CoachStep => ({ id, text, when, hole });
+    const cost = def('coop').price;
+    const coopRect = () => ((b) => b && this.cellsRect(b.x, b.y, 2))(this.coop()) ?? null;
+    const got = () => this.got.coop > 0 || c().did('collect');
+    const ripe = () => ((b) => !!b && F.ready(b, farmNow()))(this.coop());
+    const hungry = () => ((b) => !!b && Ch.canFeed(this.save, b) > 0)(this.coop());
+    const eating = () => !!this.coop()?.jobs?.length && !ripe();
+    const site = () => !!this.coop()?.build;
+    const canBuy = () => !this.coop() && this.save.harvest >= cost;
+    const ghost = () => (this.ghost?.type === 'coop' ? this.ghost : null);
+    /** Призрак ещё там, где появился, или встал на занятое место. */
+    const drag = () => ((g) => !!g && ((g.x === g.from.x && g.y === g.from.y && !!this.spare(g.type, g.x, g.y)) || !F.fits(this.save, g.type, g.x, g.y)))(ghost());
+    const lv = Math.max(this.save.farmerSeen, F.farmerLevel(this.save.farmerXp));
+    return {
+      name: 'farm_intro',
+      steps: [
+        tell('farm', () => null),
+        tell('harvest', () => around(this.counters.harvest)),
+        tell('coins', () => around(this.counters.coins)),
+        tell('rank', () => around(this.rank.left), calm, () => this.rankGift(), t('coach_rank', { n: lv })),
+        tell('cozy', () => around(this.counters.cozy)),
+        act('shop', () => canBuy() && calm(), () => around(this.shopBtn)),
+        act('buy', () => canBuy() && !!this.named('buy_coop'), () => around(this.named('buy_coop'))),
+        this.dragStep('drag', drag, ghost),
+        act('place', () => !!ghost() && !drag() && !this.gesture, () => around(this.placeBtn)),
+        tell('site', coopRect, () => site() && calm()),
+        act('feed', () => hungry() && !got() && calm(), coopRect),
+        tell('wait', coopRect, () => eating() && !got() && calm()),
+        // Клевер на ускорение — подарок (feed): окно постройки → «Готово сейчас» → подтвердить.
+        act('rush', () => eating() && !got() && this.save.gems > 0 && calm(), coopRect),
+        act('rush_go', () => !!this.named('gem_rush'), () => around(this.named('gem_rush'))),
+        act('rush_yes', () => !!this.named('rush_yes'), () => around(this.named('rush_yes')), say('rush_go')),
+        act('collect', () => ripe() && !got() && calm(), coopRect),
+        act('play', () => calm() && (got() || (this.coop() ? !site() && !eating() && !ripe() && !hungry() : !canBuy())), () => around(this.playBtn)),
+      ],
+      finished: () => false,
+    };
+  }
+
+  /** Уровень фермера, выросший до первого захода: награда без отдельного окна — монеты летят в счётчик. */
+  private rankGift() {
+    let got: ReturnType<typeof claimFarmer> = null;
+    this.flying++;
+    SaveService.update((d) => void (got = claimFarmer(d)));
+    this.flying--;
+    const r = got as ReturnType<typeof claimFarmer>;
+    if (!r) return;
+    track('farmer_level', { level: r.level });
+    this.flyCoins({ x: this.rank.left.x, y: this.rank.left.y }, r.reward.coins);
+  }
+
+  /** Второй заход: молоток → перетащить настоящую постройку → галочка. Засчитан, когда постройка сдвинута. */
+  private moveLesson(): { name: string; steps: CoachStep[]; finished: () => boolean } {
+    const act = (id: string, when: () => boolean, hole: () => Rect | null): CoachStep => ({ id, text: t(`coach_${id}` as Parameters<typeof t>[0]), when, hole });
+    const it = () => {
+      const all = this.save.buildings;
+      // Курятник, а если ему некуда — любая постройка или украшение, рядом с которым есть место.
+      const b = [this.coop(), ...all.filter((q) => F.sizeOf(q) === 2), ...all.filter((q) => def(F.typeOf(q)).kind === 'deco')].find((q) => q && this.spare(F.typeOf(q), q.x, q.y, q.id));
+      return b ? { type: F.typeOf(b), x: b.x, y: b.y, id: b.id } : null;
+    };
+    const build = () => this.mode === 'build' && !this.ghost;
+    return {
+      name: 'move',
+      steps: [
+        act('build', () => !this.got.move && this.calm(), () => around(this.buildBtn)),
+        this.dragStep('move', () => build() && !this.got.move, it),
+        act('move_done', () => build() && this.got.move > 0 && !this.gesture && openWindows() < 2, () => around(this.doneBtn)),
+      ],
+      finished: () => this.got.move > 0 && this.mode === 'play',
+    };
   }
 
   private lesson(): { name: string; steps: CoachStep[]; finished: () => boolean } | null {
@@ -1813,28 +1983,10 @@ export class FarmScene extends Phaser.Scene {
     const say = (id: string) => t(`coach_${id}` as Parameters<typeof t>[0]);
     const tell = (id: string, hole: () => Rect | null, when: () => boolean = calm): CoachStep => ({ id, text: say(id), tap: true, when, hole });
     const act = (id: string, when: () => boolean, hole: () => Rect | null): CoachStep => ({ id, text: say(id), when, hole });
-    // Первая сессия: магазин → курятник → поставить → покормить → первый сбор → играть.
-    if (d.level >= 2 && d.level <= 6 && !tutDone('shop')) {
-      const cost = def('coop').price;
-      const coopRect = () => ((b) => b && this.cellsRect(b.x, b.y, 2))(this.coop()) ?? null;
-      const ripe = () => ((b) => !!b && F.ready(b, farmNow()))(this.coop());
-      const hungry = () => ((b) => !!b && Ch.canFeed(this.save, b) > 0)(this.coop());
-      const eating = () => !!this.coop()?.jobs?.length;
-      return {
-        name: 'shop',
-        steps: [
-          act('shop', () => !this.coop() && calm() && this.save.harvest >= cost, () => around(this.shopBtn)),
-          act('buy', () => !this.coop() && !!this.named('buy_coop'), () => around(this.named('buy_coop'))),
-          act('place', () => this.ghost?.type === 'coop', () => around(this.placeBtn)),
-          tell('site', coopRect, () => !!this.coop()?.build && calm()),
-          act('feed', () => hungry() && !this.got.coop && calm(), coopRect),
-          tell('wait', coopRect, () => eating() && !ripe() && !this.got.coop && calm()),
-          act('collect', () => ripe() && !this.got.coop && calm(), coopRect),
-          tell('play', () => around(this.playBtn), () => this.got.coop > 0 && calm()),
-        ],
-        finished: () => c().did('play') || (this.coop() ? !this.got.coop && !this.coop()!.build && !eating() && !hungry() : !this.ghost && this.save.harvest < cost),
-      };
-    }
+    if (!introDone(d)) return this.intro();
+    if (!moveDone(d)) return this.moveLesson();
+    if (d.level >= 3 && !tutDone('quests')) return { name: 'quests', steps: [tell('quests', () => around(this.questBtn))], finished: () => c().did('quests') };
+    if (d.level >= 4 && !tutDone('garage')) return { name: 'garage', steps: [tell('garage', () => around(this.garageBtn)), tell('boosters', () => around(this.shopBtn))], finished: () => c().did('boosters') };
     if (chestsReady(d) && !d.chests && !tutDone('chest'))
       return {
         name: 'chest',
@@ -1890,10 +2042,8 @@ export class FarmScene extends Phaser.Scene {
         finished: () => !maker(),
       };
     }
-    if (d.level >= 3 && !tutDone('quests')) return { name: 'quests', steps: [tell('quests', () => around(this.questBtn))], finished: () => c().did('quests') };
-    if (d.level >= 4 && !tutDone('garage')) return { name: 'garage', steps: [tell('garage', () => around(this.garageBtn)), tell('boosters', () => around(this.shopBtn))], finished: () => c().did('boosters') };
     // Урок «title» — прежний, про звание фермы: кто его видел, про уют уже знает.
-    if (F.cozy(d) >= 30 && !tutDone('cozy') && !tutDone('title')) return { name: 'cozy', steps: [tell('cozy', () => around(this.counters.cozy))], finished: () => c().did('cozy') };
+    if (F.cozy(d) >= 30 && !tutDone('cozy') && !tutDone('title') && !d.flags.step_farm_intro_cozy) return { name: 'cozy', steps: [tell('cozy', () => around(this.counters.cozy))], finished: () => c().did('cozy') };
     const plot = d.level >= 2 && !tutDone('plot') ? d.plots.findIndex((_, p) => F.plotWhyNot(d, p) === null) : -1;
     if (plot >= 0) {
       const q = plotCell(plot);
@@ -1924,7 +2074,9 @@ export class FarmScene extends Phaser.Scene {
         finished: () => c().did('pass_task') || !this.passBtn,
       };
     }
-    if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn)), tell('road', () => ((b) => (b ? this.cellsRect(b.x, b.y, F.sizeOf(b)) : around(this.buildBtn)))(F.roadless(this.save)[0]))], finished: () => c().did('road') };
+    // Дорожка ускоряет работу: показываем на первой постройке без подъезда (про молоток — урок move).
+    const lone = () => F.roadless(this.save)[0];
+    if (d.level >= 5 && lone() && !tutDone('build')) return { name: 'build', steps: [tell('road', () => ((b) => (b ? this.cellsRect(b.x, b.y, F.sizeOf(b)) : null))(lone()))], finished: () => c().did('road') || !lone() };
     return null;
   }
 
@@ -1960,7 +2112,7 @@ export class FarmScene extends Phaser.Scene {
 
   /** Раз в секунду: игрок давно на ферме и ничем не занят — пёс выглядывает и зовёт на уровень, потом уходит. */
   private invite() {
-    const free = this.settled && this.calm() && !this.coach;
+    const free = this.settled && this.calm() && !this.coach && !this.quiet;
     if (this.dogOut) {
       if (!free || --this.dogWait <= 0) this.dogAway();
       return;

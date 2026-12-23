@@ -12,6 +12,9 @@ import { addGrass, addProgressBar, addRibbon, labelStyle } from '../ui/kit';
 import { keepFitted, type ViewRect } from '../ui/viewport';
 import { ART, artKey, artName, checkLoaded, hasArt, queueArt, wantsPreview, type ArtFile } from '../ui/art';
 import { motionOn } from '../ui/motion';
+import { startsOnLevel } from '../farm/newbie';
+import { SaveService } from '../state/save';
+import { coachOn } from '../ui/coach';
 
 /** Картинки самой заставки — грузятся первыми. */
 const SPLASH = [ART.tex('grass'), ART.ui('ribbon'), ART.ui('bar_empty'), ART.ui('bar_fill'), ART.tractor('carrot'), ART.trailer('carrot'), ART.building('house_1')];
@@ -87,7 +90,10 @@ export class PreloadScene extends Phaser.Scene {
   private goNext(preview: boolean) {
     if (preview) return void this.scene.start('ArtPreview');
     const fromUrl = Math.floor(Number(new URLSearchParams(location.search).get('level')));
+    const save = SaveService.load();
     if (fromUrl >= 1) this.scene.start('Level', { level: fromUrl });
+    // Новичок сначала играет: на ферму попадёт после второго уровня.
+    else if (coachOn() && startsOnLevel(save)) this.scene.start('Level', { level: save.level });
     else this.scene.start('Farm');
   }
 }

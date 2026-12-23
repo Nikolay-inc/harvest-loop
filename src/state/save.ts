@@ -10,8 +10,9 @@ import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, toTwoByTwo, withTrade } from '../farm/legacy';
 import type { Reward } from '../data/chests';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
+import { knownFlags } from '../farm/newbie';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -445,6 +446,7 @@ export type Migration = (data: Raw) => Raw;
  * v12 — стройка по времени: `build` у построек.
  * v13 — все постройки 2×2: бывшие 3×3 встают у переднего края своего места.
  * v14 — 48 участков и 5-й уровень построек: формат прежний, но старая версия игры обрезала бы и то и другое.
+ * v15 — первый вход (задание 12): кто играл раньше, ферму знает — новые уроки ему не показываем (`knownFlags`).
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -478,6 +480,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   11: (d) => d,
   12: toTwoByTwo,
   13: (d) => d,
+  14: (d) => ({ ...d, flags: { ...(isObj(d.flags) ? d.flags : {}), ...knownFlags(count(d.level, 1), isObj(d.flags) ? d.flags : {}) } }),
 };
 
 /**

@@ -36,6 +36,8 @@ export interface CoachStep {
   path?: () => { x: number; y: number }[];
   /** Рассказ: дальше — по тапу в любом месте. */
   tap?: boolean;
+  /** Рассказ прочитан. */
+  done?: () => void;
 }
 
 /** Над окнами (20000). */
@@ -74,8 +76,30 @@ export class Coach {
     private steps: CoachStep[],
     private finished: () => boolean,
     private onEnd: () => void = () => {},
+    /** Помнить пройденные шаги в сохранении: игру перезапустили посреди урока — он продолжится с того же места. */
+    private keep = false,
   ) {
     scene.events.once('shutdown', () => (this.over = true));
+    if (!keep) return;
+    const { flags } = SaveService.load();
+    for (const s of steps) if (flags[this.flag(s.id)]) this.told.add(s.id);
+  }
+
+  private flag(id: string) {
+    return `step_${this.name}_${id}`;
+  }
+  /** Шаг пройден — больше не показывать. */
+  mark(id: string) {
+    this.told.add(id);
+    if (this.keep) SaveService.update((d) => void (d.flags[this.flag(id)] = true));
+  }
+  /** Урок пройден. */
+  finish() {
+    if (this.over) return;
+    this.over = true;
+    this.hide();
+    SaveService.update((d) => void (d.flags[`tut_${this.name}`] = true));
+    this.onEnd();
   }
 
   /** Сейчас на экране шаг — уровень стоит на паузе. */
@@ -94,13 +118,7 @@ export class Coach {
   update() {
     if (this.over) return;
     this.pending = false;
-    if (this.finished()) {
-      this.over = true;
-      this.hide();
-      SaveService.update((d) => void (d.flags[`tut_${this.name}`] = true));
-      this.onEnd();
-      return;
-    }
+    if (this.finished()) return this.finish();
     const next = this.steps.find((s) => !this.told.has(s.id) && s.when()) ?? null;
     const hole = next?.hole?.() ?? null;
     // Предмет сдвинулся (карта, поезд) — подсветка за ним.
@@ -146,9 +164,10 @@ export class Coach {
       if (alpha < 0.01) q.setAlpha(0.001);
       if (s.tap)
         q.on('pointerup', () => {
-          if (scene.time.now - born < TAP_GUARD) return;
+          if (scene.time.now - born < TAP_GUARD || this.told.has(s.id)) return;
           sfx('tap');
-          this.told.add(s.id);
+          this.mark(s.id);
+          s.done?.();
         });
       layer.add(q);
     };
@@ -170,7 +189,7 @@ export class Coach {
     const above = h ? h.y - v.y : 0;
     const below = h ? v.y + v.h - h.y - h.h : 0;
     const cy = !h ? v.y + v.h / 2 : above > below ? v.y + Math.max(190, above / 2) : v.y + v.h - Math.max(190, below / 2);
-    const talk = scene.add.container(W / 2, cy);
+    const talk = scene.add.container(W / 2, cy).setName('coach_talk');
     const tw = 700;
     const txt = scene.add.text(0, 0, s.text, labelStyle(TYPE.body + 6, false)).setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(tw - 90);
     const more = s.tap ? scene.add.text(0, 0, t('coach_next'), labelStyle(TYPE.caption, false)).setOrigin(0.5, 0).setAlpha(0.65) : null;

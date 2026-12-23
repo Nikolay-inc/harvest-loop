@@ -56,6 +56,7 @@ import { confetti, dust, splash, sparkles } from '../ui/particles';
 import { W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
+import { afterWin } from '../farm/newbie';
 
 const DIR_NAME = ['up', 'right', 'down', 'left'] as const;
 
@@ -137,6 +138,8 @@ export class LevelScene extends Phaser.Scene {
   private coach: Coach | null = null;
   /** Следующие уроки уровня по порядку. */
   private lessons: (() => Coach)[] = [];
+  /** Первый вход: уровни идут подряд, без кнопок на ферму. */
+  private newbie = false;
   /** Для обучения: тапы по закрытым поездам и вытащенные буксиром. */
   private blockedTaps = 0;
   private towed = 0;
@@ -199,7 +202,9 @@ export class LevelScene extends Phaser.Scene {
     this.background(currentView(this));
 
     // Шапка: «назад» значком, номер уровня на плашке, собранный урожай.
-    addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62).setDepth(Z.hud);
+    // Новичку на первых уровнях уходить некуда: фермы он ещё не видел.
+    this.newbie = coachOn() && !this.daily && afterWin(SaveService.load(), this.level) !== 'both';
+    if (!this.newbie) addRoundButton(this, 40 + 62, topY, 'back', () => this.toFarm(), 62).setDepth(Z.hud);
     const title = this.add.text(W / 2, topY - 5, this.daily ? t('daily_title') : t('level_title', { n: this.level }), labelStyle(TYPE.title)).setOrigin(0.5).setDepth(Z.hud + 1);
     const room = W - 2 * 300;
     if (title.width > room - 60) title.setScale((room - 60) / title.width);
@@ -271,7 +276,7 @@ export class LevelScene extends Phaser.Scene {
     this.startCoach();
 
     // «Назад» на Android и Escape — на ферму.
-    const back = () => this.toFarm();
+    const back = () => !this.newbie && this.toFarm();
     this.game.events.on(APP_BACK, back);
     this.input.keyboard?.on('keydown-ESC', back);
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
@@ -1148,7 +1153,10 @@ export class LevelScene extends Phaser.Scene {
     // Строка «в амбар» — только если были полные прицепы; амбар переполнен — ещё строка с кнопкой в него.
     const over = anyFull && barnRoom(SaveService.load()) === 0;
     const kinds = Object.keys(goods).length;
-    const extra = anyFull ? (over ? 240 : 130) + (kinds > 3 ? 84 : 0) : 0;
+    // Первый вход: с первого уровня — сразу на второй, со второго — на ферму, и почему туда.
+    const way = this.newbie ? afterWin(save, n) : 'both';
+    const why2 = way === 'farm' ? 90 : 0;
+    const extra = (anyFull ? (over ? 240 : 130) + (kinds > 3 ? 84 : 0) : 0) + why2;
     const c = addWindow(this, { w: 880, h: (ad ? 1060 : 900) + extra, title: t('win_title'), closable: false }).content;
     c.setY(c.y - (ad ? 80 : 0) - extra / 2);
     // Уходим с победы: иногда — межуровневая реклама (правила — monetization/rules.ts).
@@ -1211,13 +1219,15 @@ export class LevelScene extends Phaser.Scene {
       pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
       c.add(double);
     }
-    // После самого первого уровня главный путь — на ферму: там ждёт её урок (главная кнопка — зелёная справа).
-    const home = n === 1 && !again && !this.daily;
-    const farm = addButton(this, this.daily ? 0 : home ? 200 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily || home ? 'green' : 'cream', w: this.daily ? 420 : 340 }).setName('win_farm');
-    // На ферме есть что построить или забрать.
-    setDot(this, farm, farmCalls(SaveService.load()), farm.width / 2 - 18, -farm.height / 2 + 12);
-    c.add(farm);
-    if (!this.daily) c.add(addButton(this, home ? -200 : 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: home ? 'cream' : 'green', w: 340 }).setName('win_next'));
+    const only = this.daily > '' || way === 'farm';
+    if (way === 'farm') c.add(fitText(this.add.text(0, low - 125, t('win_to_farm'), labelStyle(TYPE.body + 2, false)).setOrigin(0.5).setName('win_why'), 760));
+    if (way !== 'next') {
+      const farm = addButton(this, only ? 0 : -200, low, t(way === 'farm' ? 'go_farm' : 'to_farm'), leave(() => this.toFarm(gained, goods)), { kind: only ? 'green' : 'cream', w: only ? 420 : 340 }).setName('win_farm');
+      // На ферме есть что построить или забрать.
+      if (way === 'both') setDot(this, farm, farmCalls(SaveService.load()), farm.width / 2 - 18, -farm.height / 2 + 12);
+      c.add(farm);
+    }
+    if (!only) c.add(addButton(this, way === 'next' ? 0 : 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: way === 'next' ? 420 : 340 }).setName('win_next'));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
@@ -1255,8 +1265,8 @@ export class LevelScene extends Phaser.Scene {
       box.add(addIcon(this, 0, -150, 'harvest', 170));
       const text = this.add.text(0, 20, t('fail_stuck_note'), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(740);
       box.add(text);
-      box.add(addButton(this, -200, 210, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-      box.add(addButton(this, 200, 210, t('retry'), () => this.scene.restart(this.again()), { kind: 'green', w: 340 }));
+      if (!this.newbie) box.add(addButton(this, -200, 210, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+      box.add(addButton(this, this.newbie ? 0 : 200, 210, t('retry'), () => this.scene.restart(this.again()), { kind: 'green', w: 340 }));
       return;
     }
     // «Навес +2» в запасе — первым делом он, без монет; бустер — раз за уровень.
@@ -1308,8 +1318,8 @@ export class LevelScene extends Phaser.Scene {
     const one = this.add.text(0, low(228), t('stars_continue'), labelStyle(TYPE.caption + 2, false)).setOrigin(0.5).setName('fail_stars');
     if (one.width > 780) one.setScale(780 / one.width);
     c.add(one);
-    c.add(addButton(this, -200, low(320), t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, low(320), t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
+    if (!this.newbie) c.add(addButton(this, -200, low(320), t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, this.newbie ? 0 : 200, low(320), t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
   }
 
   // ---------- общее ----------
