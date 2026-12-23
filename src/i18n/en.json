@@ -136,6 +136,7 @@
   "place": "Place",
   "cancel": "Cancel",
   "limit": "Already built",
+  "owned_of": "own {n} of {max}",
   "limit_bed": "Level up for more",
   "open": "Open",
   "need_level": "Reach level {n}",

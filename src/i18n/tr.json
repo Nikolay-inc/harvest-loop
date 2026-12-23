@@ -136,6 +136,7 @@
   "place": "Yerleştir",
   "cancel": "İptal",
   "limit": "Zaten kurulu",
+  "owned_of": "var: {n}/{max}",
   "limit_bed": "Fazlası için seviye atla",
   "open": "Aç",
   "need_level": "{n}. seviyeye ulaş",

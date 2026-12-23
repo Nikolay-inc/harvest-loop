@@ -136,6 +136,7 @@
   "place": "Așază",
   "cancel": "Anulează",
   "limit": "Deja construit",
+  "owned_of": "ai {n} din {max}",
   "limit_bed": "Mai multe la alt nivel",
   "open": "Deschide",
   "need_level": "Ajungi la nivelul {n}",

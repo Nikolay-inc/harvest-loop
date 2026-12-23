@@ -975,7 +975,7 @@ try {
       await page.evaluate(`${f}.shop('build')`);
       await go(page, 900);
       await shot(page, `dots-shop-${w}`);
-      expect((await inWin(page, 'tab_build')) && !(await inWin(page, 'tab_deco')) && (await inWin(page, 'tab_stock')) && (await count(page)) > 1, `${w}: точки на вкладках и карточках`);
+      expect((await inWin(page, 'tab_build')) && !(await inWin(page, 'tab_deco')) && (await inWin(page, 'tab_stock')) && (await count(page)) === 1, `${w}: точки на вкладках и на одной карточке`);
       expect((await cut(page)) === 0, `${w}: в магазине точки не срезаны краем списка`);
       expect((await page.evaluate(() => { let hit = false; const walk = (o: any) => { if (o.name === 'buy_bed') hit = true; (o.list || []).forEach(walk); }; (window as any).game.scene.getScene('Farm').children.list.forEach(walk); return hit; })) as boolean, `${w}: грядка — в «Постройках»`);
       await click(page, await label(page, 'Склад'), 500);
@@ -1027,6 +1027,14 @@ try {
       expect(!/сборка/.test(all), `${w}: номера сборки на ферме нет`);
       // Пёс: сначала его нет, через минуту выглядывает, сам уходит, по тапу — уровень.
       expect((await page.evaluate(`!${f}.dog.visible && !${f}.dogOut`)) as boolean, `${w}: пёс спрятан`);
+      // Крестик окна и круглые кнопки: 44×44 pt — палец в 21 pt от центра ещё попадает.
+      const k = w / 1080;
+      const far = w > 500 ? 60 * k : 21;
+      await page.evaluate(`void ${f}.shop('build')`);
+      await go(page, 600);
+      const close = await page.evaluate(() => { let hit = null as any; const walk = (o: any) => { if (o.name === 'close') hit = o; (o.list || []).forEach(walk); }; const s = (window as any).game.scene.getScene('Farm'); s.children.list.forEach(walk); const m = hit.getWorldTransformMatrix(); const cam = s.cameras.main; const g = (window as any).game; const q = g.canvas.getBoundingClientRect().width / g.scale.width; return { x: (m.tx - cam.worldView.x) * cam.zoom * q, y: (m.ty - cam.worldView.y) * cam.zoom * q }; });
+      await click(page, { x: close.x - far, y: close.y + far }, 600);
+      expect(await page.evaluate(() => { let n = 0; const walk = (o: any) => { if (o.name === 'close') n++; (o.list || []).forEach(walk); }; (window as any).game.scene.getScene('Farm').children.list.forEach(walk); return n === 0; }), `${w}: крестик ловит палец рядом с ним`);
       await go(page, 62_000);
       await shot(page, `invite-${w}`);
       expect((await page.evaluate(`${f}.dogOut && Math.abs(${f}.dog.y - ${f}.dogY) < 2`)) as boolean, `${w}: через минуту пёс зовёт играть`);

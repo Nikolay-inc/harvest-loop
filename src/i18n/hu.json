@@ -136,6 +136,7 @@
   "place": "Lerakom",
   "cancel": "Mégse",
   "limit": "Már megépült",
+  "owned_of": "van: {n}/{max}",
   "limit_bed": "Magasabb szinten több",
   "open": "Megnyit",
   "need_level": "Szükséges szint: {n}",

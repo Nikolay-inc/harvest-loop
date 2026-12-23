@@ -136,6 +136,7 @@
   "place": "Postavi",
   "cancel": "Odustani",
   "limit": "Već izgrađeno",
+  "owned_of": "imaš {n} od {max}",
   "limit_bed": "Još uz višu razinu",
   "open": "Otvori",
   "need_level": "Dođi do razine {n}",

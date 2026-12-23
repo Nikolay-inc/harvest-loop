@@ -4,7 +4,7 @@
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { limitOf, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canBuild, STOCK_NEW, stockNew } from '../farm/alerts';
+import { canBuild, nextBuild, STOCK_NEW, stockNew } from '../farm/alerts';
 import { canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
@@ -176,7 +176,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       else if (type === 'bed') seedOrder(d.level, '').filter((s) => SEEDS[s].level <= d.level).slice(0, 4).forEach((s, i, all) => card.add(addGood(scene, (i - (all.length - 1) / 2) * 98, 72, s, 88))); // что на ней растёт
       if (timed) card.add(fitText(text(scene, 105, mid - 14, spanText(timed * 1000), TYPE.body), 210));
       const max = limitOf(d, type);
-      if (Number.isFinite(max)) card.add(text(scene, 105, mid + (timed ? 50 : e && memory.tab !== 'build' ? 58 : 14), `${owned(d, type)}/${max}`, TYPE.body));
+      if (Number.isFinite(max)) card.add(fitText(text(scene, 105, mid + (timed ? 50 : e && memory.tab !== 'build' ? 58 : 14), t('owned_of', { n: owned(d, type), max }), TYPE.body), 184));
       const y = cardH / 2 - 62;
       if (why === 'level') return pair(scene, card, 0, y, 'lock', t('from_level', { n: it.level }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));
@@ -184,7 +184,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);
       if (why) b.setEnabled(false);
       card.add(b);
-      if (!why && memory.tab === 'build') card.add(addDot(scene, cardW / 2 - 34, -cardH / 2 + 36));
+      if (memory.tab === 'build' && type === nextBuild(d)) card.add(addDot(scene, cardW / 2 - 34, -cardH / 2 + 36));
     }]);
   };
   draw();
@@ -460,7 +460,7 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
         c.add([go, addCloseButton(scene, 410, y - 4, () => {
           on.drop(i);
           update();
-        }, 36)]);
+        }, 36, 104)]); // шире нельзя: рядом «Выполнить»
         return c;
       };
       list.reset();

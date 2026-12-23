@@ -136,6 +136,7 @@
   "place": "Colocar",
   "cancel": "Cancelar",
   "limit": "Ya construido",
+  "owned_of": "tienes {n} de {max}",
   "limit_bed": "Sube de nivel",
   "open": "Abrir",
   "need_level": "Llega al nivel {n}",

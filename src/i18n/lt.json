@@ -136,6 +136,7 @@
   "place": "Pastatyti",
   "cancel": "Atšaukti",
   "limit": "Jau pastatyta",
+  "owned_of": "turi {n} iš {max}",
   "limit_bed": "Daugiau kylant lygiu",
   "open": "Atverti",
   "need_level": "Pasiek {n} lygį",

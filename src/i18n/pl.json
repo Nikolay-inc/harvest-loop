@@ -136,6 +136,7 @@
   "place": "Postaw",
   "cancel": "Anuluj",
   "limit": "Już zbudowane",
+  "owned_of": "masz {n} z {max}",
   "limit_bed": "Więcej z poziomem",
   "open": "Otwórz",
   "need_level": "Dojdź do poziomu {n}",

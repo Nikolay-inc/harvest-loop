@@ -136,6 +136,7 @@
   "place": "Piazza",
   "cancel": "Annulla",
   "limit": "Già costruito",
+  "owned_of": "hai {n} di {max}",
   "limit_bed": "Sali di livello",
   "open": "Apri",
   "need_level": "Arriva al livello {n}",

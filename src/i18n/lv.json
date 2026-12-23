@@ -136,6 +136,7 @@
   "place": "Novietot",
   "cancel": "Atcelt",
   "limit": "Jau uzbūvēts",
+  "owned_of": "ir {n} no {max}",
   "limit_bed": "Vēl ar augstāku līmeni",
   "open": "Atvērt",
   "need_level": "Sasniedz {n}. līmeni",

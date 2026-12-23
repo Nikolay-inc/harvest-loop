@@ -136,6 +136,7 @@
   "place": "Aufstellen",
   "cancel": "Abbrechen",
   "limit": "Schon gebaut",
+  "owned_of": "{n} von {max}",
   "limit_bed": "Mehr mit Level-Up",
   "open": "Öffnen",
   "need_level": "Erreiche Level {n}",

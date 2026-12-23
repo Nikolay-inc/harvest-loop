@@ -136,6 +136,7 @@
   "place": "Neerzetten",
   "cancel": "Annuleren",
   "limit": "Al gebouwd",
+  "owned_of": "{n} van {max}",
   "limit_bed": "Stijg een level",
   "open": "Openen",
   "need_level": "Haal level {n}",

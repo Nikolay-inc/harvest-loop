@@ -94,8 +94,13 @@ export interface Button extends Phaser.GameObjects.Container {
  * Нажатие: сжатие до 0,94 на pointerdown, на отпускание над кнопкой — упругий возврат, звук и действие.
  * Неактивная (`setData('disabled', true)`) не реагирует.
  */
-function pressable(c: Phaser.GameObjects.Container, onClick: () => void) {
-  c.setInteractive({ useHandCursor: true });
+/** Зона нажатия маленьких кнопок: 44 pt на самом узком экране (360 точек — 1080 единиц). */
+const MIN_HIT = 136;
+
+/** hit — сторона зоны нажатия, если она больше самой кнопки. */
+function pressable(c: Phaser.GameObjects.Container, onClick: () => void, hit = 0) {
+  if (hit > c.width) c.setInteractive({ hitArea: new Phaser.Geom.Rectangle((c.width - hit) / 2, (c.height - hit) / 2, hit, hit), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
+  else c.setInteractive({ useHandCursor: true });
   let pressed = false;
   const base = () => (c.getData('baseScale') as number | undefined) ?? 1;
   const release = (bouncy: boolean) => {
@@ -249,12 +254,11 @@ export function addRoundButton(
   }
   c.add(addIcon(scene, 0, -r * 0.03, icon, r * 0.95));
   c.setSize(r * 2, r * 2);
-  pressable(c, onClick);
+  pressable(c, onClick, MIN_HIT);
   c.setEnabled = (on: boolean) => {
     // Без цели нажатия кнопка просто тусклая (инструменты стройки), серый — у кнопок-действий (addButton).
     c.setData('disabled', !on).setAlpha(on ? 1 : 0.55);
-    if (on) c.setInteractive({ useHandCursor: true });
-    else c.disableInteractive();
+    if (c.input) c.input.enabled = on;
   };
   return c;
 }
@@ -322,7 +326,7 @@ export function addToast(scene: Phaser.Scene, x: number, y: number, text: string
 }
 
 /** Красная круглая кнопка «закрыть» (ui/btn_close). */
-export function addCloseButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, r = 44): Phaser.GameObjects.Container {
+export function addCloseButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, r = 44, hit = MIN_HIT): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
   const key = art(scene, 'btn_close');
   if (key) {
@@ -338,7 +342,7 @@ export function addCloseButton(scene: Phaser.Scene, x: number, y: number, onClic
     c.add(g);
   }
   c.setSize(r * 2, r * 2);
-  pressable(c, onClick);
+  pressable(c, onClick, hit);
   return c;
 }
 
@@ -570,7 +574,7 @@ export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; tit
     scene.tweens.add({ targets: win, scale: 0.85, alpha: 0, duration: 160, ease: 'Sine.In', onComplete: done });
   };
   if (opts.closable !== false) {
-    win.add(addCloseButton(scene, opts.w / 2 - 18, -opts.h / 2 + 18, () => root.close(), 46));
+    win.add(addCloseButton(scene, opts.w / 2 - 18, -opts.h / 2 + 18, () => root.close(), 46).setName('close'));
     dim.on('pointerup', () => root.close());
   }
   root.add([dim, win]);

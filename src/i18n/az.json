@@ -136,6 +136,7 @@
   "place": "Yerləşdir",
   "cancel": "Ləğv et",
   "limit": "Artıq tikilib",
+  "owned_of": "Var: {n}/{max}",
   "limit_bed": "Səviyyən artanda yenisi açılacaq",
   "open": "Aç",
   "need_level": "Lazım olan səviyyə: {n}",

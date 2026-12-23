@@ -136,6 +136,7 @@
   "place": "Aseta",
   "cancel": "Peruuta",
   "limit": "Jo rakennettu",
+  "owned_of": "on {n}/{max}",
   "limit_bed": "Lisää tason noustessa",
   "open": "Avaa",
   "need_level": "Pääse tasolle {n}",

@@ -7,11 +7,18 @@ import { chestsReady } from '../data/chests';
 import { questsReady } from '../data/quests';
 import { COLLECTION, wayOf, type TractorId } from '../data/tractors';
 import type { Building, SaveData } from '../state/save';
-import { plotWhyNot, upgradePrice, whyNot } from './farm';
+import { owned, plotWhyNot, priceOf, upgradePrice, whyNot } from './farm';
 import { ordersReady } from './orders';
 
 /** Постройки, на которые хватает и уровня, и денег, и место в лимите ещё есть. */
 export const canBuild = (d: SaveData): ItemType[] => SHOP_BUILD.filter((t) => !whyNot(d, t));
+
+/** Что отметить точкой в магазине: самая дешёвая из построек, которых ещё не было; все уже есть — самая дешёвая доступная. */
+export function nextBuild(d: SaveData): ItemType | null {
+  const all = canBuild(d);
+  const fresh = all.filter((t) => !owned(d, t));
+  return (fresh.length ? fresh : all).reduce<ItemType | null>((best, t) => (best === null || priceOf(d, t) < priceOf(d, best) ? t : best), null);
+}
 
 /** Флаг «на склад пришёл новый предмет»: ставит награда, снимает открытая вкладка «Склад». */
 export const STOCK_NEW = 'stock_new';

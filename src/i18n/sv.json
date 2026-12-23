@@ -136,6 +136,7 @@
   "place": "Placera",
   "cancel": "Avbryt",
   "limit": "Redan byggd",
+  "owned_of": "har {n} av {max}",
   "limit_bed": "Fler med högre nivå",
   "open": "Öppna",
   "need_level": "Nå nivå {n}",

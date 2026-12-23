@@ -136,6 +136,7 @@
   "place": "Paiguta",
   "cancel": "Loobu",
   "limit": "Juba ehitatud",
+  "owned_of": "olemas {n}/{max}",
   "limit_bed": "Veel kõrgemal tasemel",
   "open": "Ava",
   "need_level": "Jõua tasemele {n}",

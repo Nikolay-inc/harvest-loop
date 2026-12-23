@@ -25,7 +25,7 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
   // Напоминания — только в приложении.
   const ROWS = ALL.filter((k) => k !== 'notify' || canNotify());
   const extra = (ROWS.length - 4) * 66;
-  const win = openWindow(scene, { w: 860, h: 1260 + 2 * extra, title: t('set_title') });
+  const win = openWindow(scene, { w: 860, h: 1330 + 2 * extra, title: t('set_title') });
   ROWS.forEach((key, i) => {
     const y = -470 - extra + i * 132;
     const label = text(scene, -350, y, t(LABEL[key]), TYPE.body + 4).setOrigin(0, 0.5);
@@ -62,7 +62,7 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
     // Документы — на сайте студии.
     button(scene, 0, 365 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
     button(scene, 0, 490 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
-    text(scene, 0, 576 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
+    text(scene, 0, 588 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
   ]);
   return win;
 }

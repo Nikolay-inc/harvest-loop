@@ -136,6 +136,7 @@
   "place": "Postaviť",
   "cancel": "Zrušiť",
   "limit": "Už postavené",
+  "owned_of": "máš {n} z {max}",
   "limit_bed": "Viac s ďalšou úrovňou",
   "open": "Otvoriť",
   "need_level": "Dosiahni úroveň {n}",

@@ -136,6 +136,7 @@
   "place": "Postavi",
   "cancel": "Prekliči",
   "limit": "Že zgrajeno",
+  "owned_of": "imaš {n} od {max}",
   "limit_bed": "Več na višji stopnji",
   "open": "Odpri",
   "need_level": "Dosezi stopnjo {n}",

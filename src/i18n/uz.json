@@ -136,6 +136,7 @@
   "place": "Qoʻyish",
   "cancel": "Bekor qil",
   "limit": "Qurib boʻlingan",
+  "owned_of": "bor: {n}/{max}",
   "limit_bed": "Darajang oshsa, yana ochiladi",
   "open": "Ochish",
   "need_level": "Kerakli daraja: {n}",

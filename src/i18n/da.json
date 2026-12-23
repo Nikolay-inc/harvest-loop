@@ -136,6 +136,7 @@
   "place": "Placér",
   "cancel": "Annuller",
   "limit": "Allerede bygget",
+  "owned_of": "har {n} af {max}",
   "limit_bed": "Flere på højere niveau",
   "open": "Åbn",
   "need_level": "Nå bane {n}",
