@@ -5,9 +5,11 @@
 import { GOODS } from '../src/data/goods';
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
+import sharp from 'sharp';
 import { createServer } from 'vite';
 import { solve, type MarketData } from '../src/core/market';
-import { ITEM_TYPES } from '../src/data/buildings';
+import { def, ITEM_TYPES } from '../src/data/buildings';
+import { PLOT_LEVELS } from '../src/farm/map';
 import { BARN } from '../src/data/goods';
 import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
@@ -151,6 +153,92 @@ const shot = async (page: Page, name: string) => {
   await draw(page);
   await page.screenshot({ path: `${OUT}/farm-${name}.png` });
 };
+
+/**
+ * Каждый предмет стоит внутри своих клеток. Рамку считаем по самим пикселям кадра: предмет рисуется на чёрном и на белом,
+ * разница даёт прозрачность, мягкая тень (меньше 0,35) не в счёт. Заодно — раскадровка docs/footprints.png.
+ */
+async function footprints() {
+  const page = await open({ width: 1000, height: 1100 }, { ...emptySave(), level: 300, farmerSeen: 99, buildings: [], plots: PLOT_LEVELS.map(() => true) });
+  const types = ITEM_TYPES.filter((t) => !['path', 'fence'].includes(def(t).kind));
+  await page.evaluate(() => {
+    const s = (window as any).game.scene.getScene('Farm');
+    s.enterBuild();
+    s.world.zoomAt(540, 960, 1);
+    s.world.centerOn(9, 6, 540, 960);
+    // Раз в секунду ферма сверяется с сохранением — здесь предметы ставим сами.
+    s.world.syncFor = s.world.sync.bind(s.world);
+    s.world.sync = () => {};
+  });
+  await go(page, 500);
+  const bad: string[] = [];
+  const tiles: { png: Buffer; name: string }[] = [];
+  for (const t of types) {
+    const kind = def(t).kind;
+    // Уровень 3 — постройка чуть крупнее и с флажками: клеток столько же.
+    for (const lv of kind === 'deco' || kind === 'bed' ? [1] : [1, 3]) {
+      const r = await page.evaluate(
+        ({ t, lv, n }) => {
+          const w = window as any;
+          const [g, s] = [w.game, w.game.scene.getScene('Farm')];
+          const W = s.world;
+          W.syncFor({ ...s.save, buildings: [{ id: 'x1', type: t, x: 8, y: 6, lv, t0: 0 }] }, Date.now());
+          const root = W.sprite('x1');
+          const gl = g.renderer.gl as WebGLRenderingContext;
+          const [bw, bh] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+          const was = new Map<any, boolean>();
+          const hide = (o: any) => (was.set(o, o.visible), (o.visible = false));
+          for (const o of s.children.list) if (o !== W.root) hide(o);
+          for (const o of W.root.list) if (o !== root) hide(o);
+          const back = s.add.rectangle(540, 960, 9000, 9000, 0).setDepth(-99);
+          const snap = (c: number) => {
+            back.setFillStyle(c, 1);
+            g.step(w.hlNow, 0);
+            const px = new Uint8Array(bw * bh * 4);
+            gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            return px;
+          };
+          const [b, a] = [snap(0), snap(0xffffff)];
+          back.destroy();
+          for (const [o, v] of was) o.visible = v;
+          let [x0, y0, x1, y1] = [bw, bh, -1, -1];
+          for (let y = 0; y < bh; y++)
+            for (let x = 0; x < bw; x++) {
+              const i = (y * bw + x) * 4;
+              if (255 - (a[i + 1] - b[i + 1]) < 90) continue;
+              const top = bh - 1 - y;
+              x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, top); y1 = Math.max(y1, top + 1);
+            }
+          const cam = s.cameras.main;
+          const k = (bw / g.scale.width) * cam.zoom;
+          const at = (cx: number, cy: number) => ((p: any) => ({ x: (p.x - cam.worldView.x) * k, y: (p.y - cam.worldView.y) * k }))(W.toScreen(cx * 132, cy * 132));
+          const [c0, c1] = [at(8, 6), at(8 + n, 6 + n)];
+          const side = c1.x - c0.x;
+          // Подсветка клеток — для раскадровки.
+          W.showCells(Array.from({ length: n * n }, (_, i) => ({ x: 8 + (i % n), y: 6 + Math.floor(i / n), ok: true })));
+          return { left: (c0.x - x0) / side, right: (x1 - c1.x) / side, down: (y1 - c1.y) / side, high: (y1 - y0) / side, empty: x1 < 0 };
+        },
+        { t, lv, n: def(t).size },
+      );
+      const pc = (v: number) => `${Math.round(v * 1000) / 10} %`;
+      if (r.empty || r.left > 0.03 || r.right > 0.03 || r.down > 0.03 || r.high > 2.06) bad.push(`${t} (ур. ${lv}): слева ${pc(r.left)}, справа ${pc(r.right)}, снизу ${pc(r.down)}, высота ${Math.round(r.high * 100) / 100}`);
+      if (lv > 1) continue;
+      // Плитка раскадровки: клетки с сеткой и запас сверху под высокое.
+      const n = def(t).size;
+      const [a, b] = [await cell(page, 7.5, 6 + n + 0.4 - (n + 1) * 1.25), await cell(page, 8 + n + 0.5, 6 + n + 0.4)];
+      await draw(page);
+      tiles.push({ png: await page.screenshot({ clip: { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y } }), name: t });
+    }
+  }
+  expect(bad.length === 0, `предметы внутри своих клеток: ${types.length} шт.${bad.length ? `\n  ${bad.join('\n  ')}` : ''}`);
+  const [cw, ch, cols] = [200, 270, 6];
+  const rows = Math.ceil(tiles.length / cols);
+  const layers = await Promise.all(tiles.map(async ({ png }, i) => ({ input: await sharp(png).resize(cw - 8, ch - 30, { fit: 'cover', position: 'bottom' }).png().toBuffer(), left: (i % cols) * cw + 4, top: Math.floor(i / cols) * ch + 4 })));
+  const names = tiles.map(({ name }, i) => `<text x="${(i % cols) * cw + cw / 2}" y="${Math.floor(i / cols) * ch + ch - 8}" text-anchor="middle">${name}</text>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cw * cols}" height="${ch * rows}" font-family="Arial" font-size="16" fill="#3a2a18">${names}</svg>`;
+  await sharp({ create: { width: cw * cols, height: ch * rows, channels: 3, background: '#fff6e4' } }).composite([...layers, { input: Buffer.from(svg), left: 0, top: 0 }]).png({ palette: true, quality: 90 }).toFile('docs/footprints.png');
+  await page.context().close();
+}
 
 try {
   if (process.argv.includes('--skins')) {
@@ -452,6 +540,18 @@ try {
       await shot(page, `land-far-${w}`);
       await page.context().close();
     });
+    // Постройки стоят внутри своих клеток: ферма как у игрока, обычный вид и стройка.
+    const foot = only('footprints').map(async (size) => {
+      const page = await open(size, richSave());
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(11, 7, 540, 960));
+      await go(page, 300);
+      await shot(page, `foot-play-${size.width}`);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').enterBuild());
+      await go(page, 400);
+      await shot(page, `foot-build-${size.width}`);
+      await page.context().close();
+    });
+    if (only('footprints').length) foot.push(footprints());
     // Рамки не мерцают: 120 кадров подряд одинаковы до пикселя, где бы ни кончился буфер вершин.
     const frames = only('frames').length ? (['panel', 'window', 'kit'] as const).map(async (what) => {
       const page = await open(SIZES[0], { ...richSave(), settings: { ...emptySave().settings, reduceMotion: true } });
@@ -1040,7 +1140,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
+    await Promise.all([...basic, ...land, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {

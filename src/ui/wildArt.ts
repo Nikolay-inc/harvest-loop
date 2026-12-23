@@ -1,9 +1,9 @@
-// Рисунки дикой земли: лист wild_land.png (map/tree_oak, map/stump…), пока его нет — яблоня без яблок (farm_start), куст и
-// камень (farm_land), остальное кодом. Каждый рисунок кодом — один раз в текстуру `wild:<имя>`.
+// Рисунки дикой земли: картинки wild_*.png (map/tree_oak, map/stump…), куст и камень — farm_land. Нет картинки — яблоня без
+// яблок (farm_start) или рисунок кодом, один раз в текстуру `wild:<имя>`.
 
 import type Phaser from 'phaser';
 import type { Wild } from '../farm/wild';
-import { ART, artKey, hasArt, WILD_TODO } from './art';
+import { ART, artBox, artKey, hasArt } from './art';
 import { drawForestTree } from './farmArt';
 import { OUTLINE } from './icons';
 import { CELL } from './itemArt';
@@ -93,8 +93,7 @@ const DRAW: Record<Wild, (g: G) => void> = {
 };
 
 export function addWild(scene: Phaser.Scene, kind: Wild, x: number, y: number, k: number, flip: boolean): Phaser.GameObjects.Image {
-  const own = kind === 'bush' ? ART.map('bush') : (WILD_TODO as readonly string[]).includes(kind) ? `map/${kind}` : null;
-  const name = [own, kind === 'rocks' ? ART.map('rock') : null].find((n) => n && hasArt(scene, n));
+  const name = [`map/${kind}`, kind === 'rocks' ? ART.map('rock') : null].find((n) => n && hasArt(scene, n));
   const tint = !name && plainTree(scene) ? TINT[kind] : undefined;
   const key = name ? artKey(name) : tint ? TREE : `wild:${kind}`;
   if (!name && !tint && !scene.textures.exists(key)) {
@@ -103,7 +102,10 @@ export function addWild(scene: Phaser.Scene, kind: Wild, x: number, y: number, k
     g.generateTexture(key, 128, 128);
     g.destroy();
   }
-  const img = scene.add.image(x, y, key).setOrigin(0.5, 0.94).setFlipX(flip);
+  // Ширина и низ — по непрозрачной части: тень и поля картинки не в счёт.
+  const [l, , r, b] = name ? artBox(name) : [0, 0, 1, 0.94];
+  const ox = (l + r) / 2;
+  const img = scene.add.image(x, y, key).setOrigin(flip ? 1 - ox : ox, b).setFlipX(flip);
   if (tint) img.setTint(tint);
-  return img.setScale((WIDTH[kind] * k * CELL) / img.width);
+  return img.setScale((WIDTH[kind] * k * CELL) / (img.width * (r - l)));
 }

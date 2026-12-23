@@ -1283,6 +1283,132 @@
         "dovecote",
         "goldhen"
       ]
+    },
+    {
+      "file": "wild_log.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "log"
+      ],
+      "size": 224,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "wild_stump.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "stump"
+      ],
+      "size": 192,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.45
+    },
+    {
+      "file": "wild_mushrooms.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "mushrooms"
+      ],
+      "size": 160,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "mushrooms"
+      ]
+    },
+    {
+      "file": "wild_grass_tall.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "grass_tall"
+      ],
+      "size": 176,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.5,
+      "solid": [
+        "grass_tall"
+      ],
+      "green": true
+    },
+    {
+      "file": "wild_tree_oak.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "tree_oak"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "wild_tree_pine.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "tree_pine"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "wild_tree_birch.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "map",
+      "names": [
+        "tree_birch"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 170,
+      "ground": 0.6
     }
   ]
 }

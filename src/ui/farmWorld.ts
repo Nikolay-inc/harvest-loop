@@ -534,7 +534,7 @@ export class FarmWorld {
   private buildSite(b: Building, half: 1 | 2, sig: string): Sprite {
     const look = siteLook(this.scene, sizeOf(b), half);
     const root = this.put(this.scene.add.container(0, 0), 0);
-    root.add(this.scene.add.image(0, 0, look.key).setOrigin(0.5, look.originY).setScale(look.scale));
+    root.add(this.scene.add.image(0, 0, look.key).setOrigin(look.originX, look.originY).setScale(look.scale));
     return { root, sig, cropScale: 1 };
   }
 
@@ -587,13 +587,16 @@ export class FarmWorld {
     }
     if (kind === 'bed') return this.buildBed(b, root, sig);
     const look = itemLook(s, t);
-    const img = s.add.image(0, 0, look.key).setOrigin(0.5, look.originY);
+    const img = s.add.image(0, 0, look.key).setOrigin(b.flip ? 1 - look.originX : look.originX, look.originY);
     img.setScale(look.scale * (1 + 0.04 * (Math.min(MAX_LEVEL, b.lv) - 1))).setFlipX(!!b.flip);
     root.add(img);
+    /** Точка картинки (доли сторон) относительно низа предмета. */
+    const spot = (x: number, y: number) => ({ x: (b.flip ? -1 : 1) * (x - look.originX) * img.displayWidth, y: (y - look.originY) * img.displayHeight });
     // Улучшенная постройка: флажки по уровню у подножия.
     for (let i = 1; i < Math.min(MAX_LEVEL, b.lv); i++) {
       const x = (i === 1 ? -0.44 : 0.44) * sizeOf(b) * CELL;
-      const g = s.add.graphics({ x, y: -14 });
+      // Полотнище — внутрь: за клетки не выходит.
+      const g = s.add.graphics({ x, y: -14 }).setScale(i === 1 ? 1 : -1, 1);
       g.fillStyle(OUTLINE, 1).fillRect(-5, -78, 10, 80);
       g.fillStyle(0xf0c080, 1).fillRect(-2, -75, 5, 74);
       g.fillStyle(OUTLINE, 1).fillTriangle(3, -80, 48, -62, 3, -42);
@@ -601,16 +604,16 @@ export class FarmWorld {
       g.fillStyle(b.type !== 'barn' && b.lv > MAX_LEVEL - 1 + i ? 0xe8423f : 0xffc928, 1).fillTriangle(5, -74, 39, -62, 5, -49);
       root.add(g);
     }
-    if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
+    if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : spot(0.28, 0.13));
     if (t === 'cottage') {
       const code = look.key.startsWith('item:');
-      const from = code ? { x: CELL * 0.45, y: -CELL * 1.74 } : { x: -img.displayWidth * 0.174, y: -img.displayHeight * 0.965 };
+      const from = code ? { x: CELL * 0.45, y: -CELL * 1.74 } : spot(0.326, -0.035);
       if (!code) this.curl(root, from);
       this.smoke(root, from);
     }
     const beast = HERDS[t];
     if (beast) this.herd(root, b, beast, (penOf(b)?.animals ?? 1) > 2 ? (b.lv > 1 ? 3 : 2) : b.lv > 1 ? 2 : 1);
-    if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
+    if (t === 'fountain' || t === 'bigfountain') this.drops(root, -spot(0.5, 0.15).y / 0.8);
     if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return { root, sig, cropScale: 1 };
   }
@@ -935,16 +938,18 @@ export class FarmWorld {
     /** Мелкие ходят быстрее и клюют чаще. */
     const small = ['hen', 'duck', 'rabbit'].includes(animal);
     const half = (sizeOf(b) * CELL) / 2;
+    // Ходят внутри своих клеток: ни боком, ни копытами за край.
+    const reach = half - (CELL * HERD[animal]) / 2;
     const rand = rng(b.x * 31 + b.y * 17 + 3);
     for (let i = 0; i < count; i++) {
-      const beast = s.add.image((rand() * 2 - 1) * half * 0.8, 4 + rand() * 22, stand).setOrigin(0.5, art ? 0.93 : 1);
+      const beast = s.add.image((rand() * 2 - 1) * reach, -22 + rand() * 16, stand).setOrigin(0.5, art ? 0.93 : 1);
       const scale = (CELL * HERD[animal]) / beast.width;
       beast.setScale(scale).setFlipX(rand() < 0.5);
       root.add(beast);
       if (!motionOn()) continue;
       const walk = () => {
-        const x = (rand() * 2 - 1) * half * 0.85;
-        const y = 4 + rand() * 24;
+        const x = (rand() * 2 - 1) * reach;
+        const y = -22 + rand() * 18;
         const ms = 300 + Math.abs(x - beast.x) * (small ? 9 : 22);
         beast.setTexture(stand).setFlipX(x < beast.x).setAngle(0);
         // Нос вниз: картинка смотрит вправо, отражённая — влево.

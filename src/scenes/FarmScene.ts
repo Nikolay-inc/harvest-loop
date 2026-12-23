@@ -1543,7 +1543,7 @@ export class FarmScene extends Phaser.Scene {
       return;
     }
     const look = itemLook(this, type);
-    const img = this.add.image(0, 0, look.key).setOrigin(0.5, look.originY).setScale(look.scale).setAlpha(0.88);
+    const img = this.add.image(0, 0, look.key).setOrigin(look.originX, look.originY).setScale(look.scale).setAlpha(0.88);
     this.world.root.add(img);
     this.ghost = { type, stock, x: at.x, y: at.y, img };
     if (motionOn()) this.tweens.add({ targets: img, alpha: 0.65, duration: 480, yoyo: true, repeat: -1 });

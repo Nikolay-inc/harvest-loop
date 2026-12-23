@@ -10,6 +10,7 @@ import type Phaser from 'phaser';
 import files from 'virtual:art-manifest';
 import { track } from '../analytics';
 import { def, type ItemType, type Seed } from '../data/buildings';
+import boxes from './artBox.json';
 
 export interface ArtFile {
   /** Путь от public/art/ с расширением. */
@@ -28,6 +29,8 @@ const EXT = /\.(png|webp|jpe?g)$/i;
 export const artName = (path: string) => path.replace(EXT, '');
 /** Ключ текстуры картинки. */
 export const artKey = (name: string) => `art:${name}`;
+/** Непрозрачная часть картинки фермы в долях сторон [слева, сверху, справа, снизу], без тени (считает npm run art). */
+export const artBox = (name: string) => ((boxes as Record<string, number[]>)[name] ?? [0, 0, 1, 1]) as [number, number, number, number];
 
 /** Культуры: шесть цветов поездов (docs/ART.md, бриф стиля). */
 export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry'] as const;
@@ -75,8 +78,10 @@ export const ART = {
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
 
-/** Дикая земля закрытых участков: листа wild_land ещё нет (docs/ART-TODO.md). */
-export const WILD_TODO = ['tree_oak', 'tree_pine', 'tree_birch', 'stump', 'grass_tall', 'log', 'mushrooms', 'rocks'] as const;
+/** Дикая земля закрытых участков (листы wild_*.png); камень — с листа farm_land. */
+export const WILD_ART = ['tree_oak', 'tree_pine', 'tree_birch', 'stump', 'grass_tall', 'log', 'mushrooms', 'bush'] as const;
+/** Чего на листах ещё нет (docs/ART-TODO.md). */
+export const WILD_TODO = ['rocks'] as const;
 
 /** Грузовик заказов (лист farm_animals): нарисован носом влево, вправо — отражение. */
 export const TRUCK_ART = 'buildings/truck';

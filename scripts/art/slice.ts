@@ -142,6 +142,8 @@ export interface WhiteOpts {
   hole?: number;
   /** Объекты листа: тень — только ниже `ground` (иначе за неё сойдут белые цветы), в `solid` просветов не ищем. */
   zones?: readonly (Box & { ground: number; solid?: boolean })[];
+  /** Тень на земле зеленоватая (под травой), а не тёплая. */
+  green?: boolean;
 }
 
 /** Ширина каймы, где краска смешана с белым фоном, px (мягкий край травы под постройкой). */
@@ -156,7 +158,7 @@ const FRINGE_SMALL = 3;
  * прозрачность («белое → прозрачное»), внутрь идём, пока не встретили непрозрачную краску: тёмный контур не пускает
  * дальше, поэтому белая шерсть и перья целы. С `shadow` так же разбирается мягкая тень на земле любой ширины.
  */
-function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes, hole = HOLE, zones }: WhiteOpts) {
+function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes, hole = HOLE, zones, green }: WhiteOpts) {
   const white = (p: number) => Math.min(src[p * 4], src[p * 4 + 1], src[p * 4 + 2]) > 243;
   const mask = new Uint8Array(w * h);
   // Объект под пикселем: 0 — нет, иначе номер в zones + 1.
@@ -185,7 +187,7 @@ function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: numb
         if (q < 0 || q >= w * h || seen[q]) continue;
         const [r, g, b] = [src[q * 4], src[q * 4 + 1], src[q * 4 + 2]];
         const small = seen[p] === 2;
-        const soft = shadow && !small && ground(q) && Math.min(r, g, b) > 125 && r >= g - 6 && g >= b - 6 && r - b < 75;
+        const soft = shadow && !small && ground(q) && Math.min(r, g, b) > 125 && (green ? Math.max(r, g, b) - Math.min(r, g, b) < 50 : r >= g - 6 && g >= b - 6 && r - b < 75);
         if (step >= (small ? FRINGE_SMALL : FRINGE) && !soft) continue;
         const k = Math.min(1, soft ? ((255 - (r + g + b) / 3) / 255) * 1.15 : (1 - Math.min(r, g, b) / 255) * 1.12);
         seen[q] = seen[p];
@@ -200,6 +202,20 @@ function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: numb
     ring = next;
   }
 }
+
+/** Рамка непрозрачной части картинки в долях сторон [слева, сверху, справа, снизу]; мягкая тень не в счёт. */
+export function opaqueBox({ data, width: w, height: h }: Img): [number, number, number, number] {
+  let [l, t, r, b] = [w, h, 0, 0];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] < OPAQUE) continue;
+      [l, t, r, b] = [Math.min(l, x), Math.min(t, y), Math.max(r, x + 1), Math.max(b, y + 1)];
+    }
+  const at = (v: number, side: number) => Math.round((v / side) * 1e4) / 1e4;
+  return [at(l, w), at(t, h), at(r, w), at(b, h)];
+}
+/** Прозрачнее этого (альфа 0,35) — тень. */
+const OPAQUE = 90;
 
 /** Прозрачность листа: настоящая (больше 5 % пикселей прозрачны) — как есть, иначе фон убирается по краям. */
 export function ensureAlpha(img: Img, opts: WhiteOpts = {}): { img: Img; kind: BgKind } {

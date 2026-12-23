@@ -8,11 +8,11 @@
 // Лист спрайтов режется, только если объектов ровно столько, сколько имён в таблице: иначе имена съедут. Тогда
 // лист пропускается, а в art-src/_debug/<лист>.png — найденные объекты с номерами.
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { ART_SHEETS, type ArtSheet } from '../src/ui/artSheets';
-import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, trim, type Found, type Img } from './art/slice';
+import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, opaqueBox, seamScore, sheetScale, trim, type Found, type Img } from './art/slice';
 
 const WEBP = { quality: 86, alphaQuality: 100, effort: 5 } as const;
 /** Шов плитки, после которого она укладывается зеркально (seamScore). */
@@ -170,6 +170,14 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   return { ok: true, bytes };
 }
 
+/** Рамки непрозрачной части картинок фермы: по ним предмет встаёт на клетки (src/ui/itemArt.ts, seat). */
+async function writeBoxes(out: string) {
+  const names = ['buildings', 'decor', 'map'].flatMap((d) => (existsSync(join(out, d)) ? readdirSync(join(out, d)) : []).filter((f) => f.endsWith('.webp')).map((f) => `${d}/${f.slice(0, -5)}`));
+  const rows: string[] = [];
+  for (const n of [...names, 'offer/offer_header'].sort()) rows.push(`  ${JSON.stringify(n)}: ${JSON.stringify(opaqueBox(await readRgba(join(out, `${n}.webp`))))}`);
+  writeFileSync('src/ui/artBox.json', `{\n${rows.join(',\n')}\n}\n`);
+}
+
 async function main() {
   const { src, out, debug, only } = args();
   const debugDir = join(src, '_debug');
@@ -207,6 +215,7 @@ async function main() {
     }
   }
   console.log(`\nНарезано листов: ${done}, с ошибкой: ${failed}, ещё нет в ${src}/: ${missing.length}${missing.length ? ` (${missing.join(', ')})` : ''}. Вес: ${kb(total)}.`);
+  if (done && out === 'public/art') await writeBoxes(out);
   if (done) console.log('Проверка: npm run dev → http://localhost:5173/?art=preview');
   if (failed) process.exit(1);
 }

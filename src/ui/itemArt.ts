@@ -6,7 +6,7 @@
 import Phaser from 'phaser';
 import type { ItemType } from '../data/buildings';
 import { def } from '../data/buildings';
-import { artKey, hasArt, itemArtName, SITE_ART } from './art';
+import { artBox, artKey, hasArt, itemArtName, SITE_ART } from './art';
 import { BED_LOOK, bedKey } from './bedArt';
 import { drawAppleTree, drawBarn, drawFlowerbed, drawForestTree, drawHouse, drawSign } from './farmArt';
 import { OUTLINE } from './icons';
@@ -699,21 +699,30 @@ function garland(p: Pen, frame: number, flower: number) {
 
 // ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Ширина картинки в долях стороны предмета и точка опоры снизу. */
-const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
-  // Узкий высокий декор: по ширине клетки он стал бы выше дома.
-  lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
-  birdbath: [0.78, 0.95], telescope: [0.86, 0.95], dovecote: [0.72, 0.95], goldhen: [0.8, 0.95], lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], scarecrow_gold: [1, 0.96], fair_arch: [1.08, 0.94], carousel: [0.9, 0.94], giftstall: [0.98, 0.93], balloon: [1, 0.96],
-  ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary',
-    'snackbar', 'duckpond', 'oilmill', 'goatshed', 'jamhouse', 'rabbitry', 'juicebar', 'icecream', 'fishpond', 'tailor', 'restaurant', 'school', 'florist', 'observatory', 'ferris',
-    'orchard', 'teahouse', 'alpacas', 'candleshop', 'chocolatery', 'museum', 'ostriches', 'toyshop', 'theatre', 'balloons'] as const).map((t) => [t, [1.16, 0.93]])),
-  // Главные постройки чуть крупнее соседей, хотя клеток столько же.
-  ...Object.fromEntries((['market', 'townhall', 'restaurant', 'school', 'ferris', 'museum', 'theatre', 'balloons'] as const).map((t) => [t, [1.24, 0.93]])) };
+/** Непрозрачная часть картинки занимает столько сторон предмета в ширину и не больше стольких — в высоту. */
+const WIDE = 0.94;
+const HIGH = 1.9;
+/** Низ картинки (без тени) — на столько сторон внутрь от нижнего края клеток. */
+const INSET = 0.04;
+/** Своя ширина — у узкого и высокого: по ширине клетки оно стало бы выше дома. Больше 1 нельзя: вылезет за клетки. */
+const FIT: Partial<Record<ItemType, number>> = {
+  tree: 1, birch: 0.98, flowers: 0.98, bush: 0.93, rock: 0.68, sign: 0.52, lamp: 0.58, clock: 0.59, vane: 0.57, bust: 0.64, column: 0.75, citylamp: 0.85, birdhouse: 0.77, mailbox: 0.75,
+  birdbath: 0.75, telescope: 0.82, dovecote: 0.69, goldhen: 0.76, lanterns: 0.87, rooster: 0.75, topiary: 0.8, scarecrow: 0.92, scarecrow_gold: 0.96, carousel: 0.88,
+};
+
+/** Поставить картинку на клетки стороной side px: ширина и низ считаются по непрозрачной части (artBox.json). */
+function seat(scene: Phaser.Scene, name: string, side: number, wide = WIDE): ItemLook {
+  const src = scene.textures.get(artKey(name)).getSourceImage();
+  const [l, t, r, b] = artBox(name);
+  const scale = Math.min((side * wide) / ((r - l) * src.width), (side * HIGH) / ((b - t) * src.height));
+  return { key: artKey(name), scale, originX: (l + r) / 2, originY: b + (side * INSET) / (scale * src.height) };
+}
 
 export interface ItemLook {
   key: string;
   /** Масштаб и опора картинки на карте (клетка — CELL). */
   scale: number;
+  originX: number;
   originY: number;
 }
 
@@ -724,15 +733,11 @@ const TOP = 0.35;
 /** Текстура предмета. Дорожки и заборы — отдельно (`tileKey`), здесь — их одиночный вид. */
 export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
   const kind = def(t).kind;
-  if (kind === 'path' || kind === 'fence') return { key: tileKey(scene, t, kind === 'path' ? 15 : 10), scale: 1, originY: kind === 'path' ? 1 : TILE_BASE };
-  if (kind === 'bed') return { key: bedKey(scene, CELL), ...BED_LOOK };
+  if (kind === 'path' || kind === 'fence') return { key: tileKey(scene, t, kind === 'path' ? 15 : 10), scale: 1, originX: 0.5, originY: kind === 'path' ? 1 : TILE_BASE };
+  if (kind === 'bed') return { key: bedKey(scene, CELL), originX: 0.5, ...BED_LOOK };
   const side = def(t).size * CELL;
   const name = itemArtName(t);
-  if (hasArt(scene, name)) {
-    const [w, base] = FIT[t] ?? [1.02, 0.95];
-    const src = scene.textures.get(artKey(name)).getSourceImage();
-    return { key: artKey(name), scale: (side * w) / src.width, originY: base };
-  }
+  if (hasArt(scene, name)) return seat(scene, name, side, FIT[t]);
   const key = `item:${t}`;
   const [w, h] = [side * (1 + PAD * 2), side * (1 + TOP) + 8];
   if (!scene.textures.exists(key)) {
@@ -741,7 +746,7 @@ export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
     g.generateTexture(key, Math.ceil(w), Math.ceil(h));
     g.destroy();
   }
-  return { key, scale: 1, originY: (side * (1 + TOP)) / h };
+  return { key, scale: 1, originX: 0.5, originY: (side * (1 + TOP)) / h };
 }
 
 /** Стройка кодом: в начале — фундамент, доски и ограждение; дальше — каркас с лесами. */
@@ -770,7 +775,7 @@ const SITE: Record<1 | 2, (p: Pen) => void> = {
 export function siteLook(scene: Phaser.Scene, size: number, half: 1 | 2): ItemLook {
   const side = size * CELL;
   const name = SITE_ART[half - 1];
-  if (hasArt(scene, name)) return { key: artKey(name), scale: (side * 1.04) / scene.textures.get(artKey(name)).getSourceImage().width, originY: 0.95 };
+  if (hasArt(scene, name)) return seat(scene, name, side);
   const key = `item:site_${half}`;
   const base = 2 * CELL;
   const [w, h] = [base * (1 + PAD * 2), base * (1 + TOP) + 8];
@@ -780,7 +785,7 @@ export function siteLook(scene: Phaser.Scene, size: number, half: 1 | 2): ItemLo
     g.generateTexture(key, Math.ceil(w), Math.ceil(h));
     g.destroy();
   }
-  return { key, scale: side / base, originY: (base * (1 + TOP)) / h };
+  return { key, scale: side / base, originX: 0.5, originY: (base * (1 + TOP)) / h };
 }
 
 /** Предмет картинкой с наибольшей стороной size (магазин, окна). x, y — центр. */
