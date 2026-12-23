@@ -82,6 +82,14 @@ Reply only with the image.
 | 51 | offer\_l.png | 1248×832 | sprites 1×1 | icons | offer\_l | 460 |
 | 52 | offer\_timer.png | 1248×832 | sprites 1×1 | icons | offer\_timer | 180 |
 | 53 | offer\_badge.png | 1248×832 | sprites 1×1 | offer | offer\_badge | 260 |
+| 54 | farm\_new\_1.png | 1248×832 | sprites 3×3 | buildings | snackbar\_1, duckpond\_1, oilmill\_1, goatshed\_1, jamhouse\_1, rabbitry\_1, juicebar\_1, icecream\_1, fishpond\_1 | 384 |
+| 55 | farm\_new\_2.png | 1248×832 | sprites 3×2 | buildings | tailor\_1, restaurant\_1, florist\_1, school\_1, observatory\_1, ferris\_1 | 416 |
+| 56 | crops\_new.png | 1248×832 | sprites 3×3 | crops | corn, sunflower, potato, strawberry, grape, pepper, rose, lavender | 160 |
+| 57 | goods\_new\_1.png | 1248×832 | sprites 3×3 | goods | feather, goat\_milk, fluff, fish, popcorn, chips, oil, jam, carrot\_juice | 128 |
+| 58 | goods\_new\_2.png | 1248×832 | sprites 3×3 | goods | grape\_juice, icecream, pillow, hat, pizza, pumpkin\_soup, fish\_dish, bouquet, perfume | 128 |
+| 59 | animals\_new.png | 1248×832 | sprites 3×2 | animals | duck, goat, rabbit, duck\_eat, goat\_eat, rabbit\_eat | 220 |
+| 60 | build\_site.png | 1248×420 | sprites 2×1 | buildings | site\_1, site\_2 | 448 |
+| 61 | icons\_build.png | 1248×412 | sprites 2×1 | icons | levels, helmet | 192 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 

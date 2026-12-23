@@ -889,6 +889,202 @@
         "offer_badge"
       ],
       "size": 260
+    },
+    {
+      "file": "farm_new_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "buildings",
+      "names": [
+        "snackbar_1",
+        "duckpond_1",
+        "oilmill_1",
+        "goatshed_1",
+        "jamhouse_1",
+        "rabbitry_1",
+        "juicebar_1",
+        "icecream_1",
+        "fishpond_1"
+      ],
+      "size": 384,
+      "holes": true
+    },
+    {
+      "file": "farm_new_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "buildings",
+      "names": [
+        "tailor_1",
+        "restaurant_1",
+        "florist_1",
+        "school_1",
+        "observatory_1",
+        "ferris_1"
+      ],
+      "size": 416,
+      "holes": true,
+      "hole": 40,
+      "ground": 0.6,
+      "solid": [
+        "tailor_1",
+        "restaurant_1",
+        "florist_1",
+        "school_1",
+        "observatory_1"
+      ]
+    },
+    {
+      "file": "crops_new.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "crops",
+      "names": [
+        "corn",
+        "sunflower",
+        "potato",
+        "strawberry",
+        "grape",
+        "pepper",
+        "rose",
+        "lavender"
+      ],
+      "size": 160,
+      "holes": true,
+      "hole": 25,
+      "ground": 0.6,
+      "solid": [
+        "corn",
+        "potato",
+        "strawberry",
+        "pepper"
+      ]
+    },
+    {
+      "file": "goods_new_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "goods",
+      "names": [
+        "feather",
+        "goat_milk",
+        "fluff",
+        "fish",
+        "popcorn",
+        "chips",
+        "oil",
+        "jam",
+        "carrot_juice"
+      ],
+      "size": 128,
+      "holes": true,
+      "ground": 0.6,
+      "solid": [
+        "feather",
+        "fluff",
+        "fish",
+        "popcorn",
+        "jam"
+      ]
+    },
+    {
+      "file": "goods_new_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "goods",
+      "names": [
+        "grape_juice",
+        "icecream",
+        "pillow",
+        "hat",
+        "pizza",
+        "pumpkin_soup",
+        "fish_dish",
+        "bouquet",
+        "perfume"
+      ],
+      "size": 128,
+      "holes": true,
+      "ground": 0.6,
+      "solid": [
+        "icecream",
+        "pillow",
+        "hat",
+        "fish_dish",
+        "pumpkin_soup"
+      ]
+    },
+    {
+      "file": "animals_new.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "animals",
+      "names": [
+        "duck",
+        "goat",
+        "rabbit",
+        "duck_eat",
+        "goat_eat",
+        "rabbit_eat"
+      ],
+      "size": 220,
+      "holes": true,
+      "solid": [
+        "duck",
+        "duck_eat",
+        "goat",
+        "goat_eat",
+        "rabbit"
+      ],
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "build_site.png",
+      "kind": "sprites",
+      "grid": [
+        2,
+        1
+      ],
+      "folder": "buildings",
+      "names": [
+        "site_1",
+        "site_2"
+      ],
+      "size": 448,
+      "holes": true
+    },
+    {
+      "file": "icons_build.png",
+      "kind": "sprites",
+      "grid": [
+        2,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "levels",
+        "helmet"
+      ],
+      "size": 192
     }
   ]
 }
