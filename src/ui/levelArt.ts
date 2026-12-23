@@ -5,6 +5,7 @@
 
 import Phaser from 'phaser';
 import { ART, artKey, hasArt, type Crop } from './art';
+import { repaintGreen } from './repaint';
 import { OUTLINE } from './icons';
 import { rng } from './kit';
 import { isTractor, type TractorId } from '../data/tractors';
@@ -585,8 +586,26 @@ export function addTrain(scene: Phaser.Scene, x0: number, y0: number, c: number,
 }
 
 /** Комбайн носом вверх: широкая жатка впереди, на крыше — значок культуры (цвет картинки один на всех). */
+/** Комбайн на листе один, зелёный: корпус перекрашивается в цвет культуры, как у тракторов. Текстура — одна на культуру. */
+function combineKey(scene: Phaser.Scene, crop: Crop): string {
+  const key = `combine:${crop}`;
+  if (scene.textures.exists(key)) return key;
+  const src = scene.textures.get(artKey(ART.yard('combine'))).getSourceImage() as HTMLImageElement;
+  const tex = scene.textures.createCanvas(key, src.width, src.height)!;
+  const ctx = tex.getContext();
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, src.width, src.height);
+  repaintGreen(img.data, CROP_COLOR[crop]);
+  ctx.putImageData(img, 0, 0);
+  tex.refresh();
+  return key;
+}
+
 function addCombine(scene: Phaser.Scene, box: Phaser.GameObjects.Container, crop: Crop, c: number) {
-  if (hasArt(scene, ART.yard('combine'))) box.add(fitImage(scene, 0, 0, ART.yard('combine'), c * 1.02).setRotation(Math.PI));
+  if (hasArt(scene, ART.yard('combine'))) {
+    const img = scene.add.image(0, 0, combineKey(scene, crop)).setRotation(Math.PI);
+    box.add(img.setScale((c * 1.02) / Math.max(img.width, img.height)));
+  }
   else {
     const g = scene.add.graphics();
     drawTractor(g, crop, c * 0.9);
