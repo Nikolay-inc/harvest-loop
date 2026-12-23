@@ -31,6 +31,7 @@ import { C, H, W } from './ui/theme';
 import { refreshScaleOnRotate } from './ui/viewport';
 import { fixNineSlice } from './ui/sliceFix';
 import { sessionStart } from './analytics';
+import { initFirebase } from './analytics/firebase';
 import { initRemote } from './analytics/remoteConfig';
 
 /** Язык: ?lang=<язык>|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
@@ -67,6 +68,7 @@ async function boot() {
     const prefs = await safeNative('preferences', () => createPreferencesBackend(Preferences, { legacyLocalStorage: localStorage }), null, 5000);
     if (prefs) SaveService.setBackend(prefs);
   }
+  initFirebase();
   initRemote(location.search);
   await initLocale();
   fixNineSlice();

@@ -31,12 +31,15 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
           APP_ENV: ${{ secrets.APP_ENV }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "::error::Нет секрета ANDROID_KEYSTORE_BASE64"; exit 1; }
           mkdir -p android/keystore
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/keystore/harvestloop-upload.jks
           printf '%s\n' "$KEYSTORE_PROPERTIES" > android/keystore.properties
           printf '%s\n' "$APP_ENV" > .env.app
+          test -n "$GOOGLE_SERVICES_JSON" || { echo "::error::Нет секрета GOOGLE_SERVICES_JSON"; exit 1; }
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
       - run: npm run android:bundle
       - uses: actions/upload-artifact@v4
         with:

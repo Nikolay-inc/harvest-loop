@@ -6,7 +6,7 @@
 - **Ферма** — главный экран (тропы уровней нет): урожай с уровней тратится на постройки, монеты — на декор и участки. Постройки дают монеты, бустеры и уют, но не меняют правила уровней — все уровни одинаковые для всех, их проверяет решатель.
 - 90 уровней в трёх этапах: Хутор (1–30), Деревня (31–60), Городок (61–90), по новой механике каждые 10 уровней.
 - Валюты: урожай (только с уровней, на постройки) и монеты (на декор, участки, бустеры).
-- Стек: TypeScript, Phaser 3, Vite, Vitest, Capacitor 7 (Android и iOS), Supabase (аккаунты и облако). Реклама (AdMob), покупки (RevenueCat) и аналитика (Firebase) — пока заглушки, подключаются на этапах 9 и 11.
+- Стек: TypeScript, Phaser 3, Vite, Vitest, Capacitor 7 (Android и iOS), Supabase (аккаунты и облако). Аналитика и настройки с сервера — Firebase (только в приложениях). Реклама (AdMob) и покупки (RevenueCat) — пока заглушки, подключаются на этапе 9.
 - Вертикальный экран: поле 1080×1920, режим `Scale.EXPAND`, камера ставит раскладку в безопасную зону (вырез, полоска «домой»). Только портрет — и в вебе, и в приложениях.
 - Стиль — рисованный мультяшный 2D, яркий и тёплый (раздел «Графика и стиль» плана). Пока графика рисуется кодом в цветах прототипа; шрифт — Nunito (npm-пакет `@fontsource/nunito`, в бандле).
 - Отвечай и комментируй на русском. Тексты игрока — только через ключи i18n.
@@ -216,7 +216,9 @@
 
 - 33 языка — `LANGS` в `src/i18n/index.ts`: en и ru в сборке, остальные грузятся куском (`loadLang`); сменить язык — `loadLang` + `loadFontsFor`, потом `setLocale` и перезапуск сцены (`openLanguages` в `settingsWindow.ts`). Новый ключ — во все 33 файла; термины и ограничения — `src/i18n/glossary.md`. `npm run i18n-check` проверяет формы множественного числа и длину, `-- --only=de,fr` — часть языков.
 - Шрифты письма — `src/ui/fonts.ts`: греческий, грузинский и армянский — Noto Sans. Проверка экранов — `npm run e2e-farm -- langs`.
-- События — таблица `EVENTS` в `src/analytics/index.ts` (имя и параметры проверяет TypeScript). Поставщик — `setAnalyticsProvider`; Firebase подключится адаптером, когда будут ключи.
+- События — таблица `EVENTS` в `src/analytics/index.ts` (имя и параметры проверяет TypeScript). Поставщик — `setAnalyticsProvider`.
+- Firebase — `src/analytics/firebase.ts`, только в приложениях (плагины `@capacitor-firebase/*`; из пакетов берём лишь типы, npm-пакет `firebase` не нужен). Сбор статистики выключен в `AndroidManifest.xml` и `Info.plist`, включает его `initFirebase`: в ЕЭЗ, Британии и Швейцарии (`needsConsent`, по часовому поясу) — нет, пока не появится окно согласия вместе с AdMob. Настройки с сервера берутся везде.
+- `android/app/google-services.json` и `ios/App/App/GoogleService-Info.plist` — не в git (репозиторий открытый); без второго iOS не соберётся, на GitHub первый — секрет `GOOGLE_SERVICES_JSON`. Смотреть события вживую: запуск с аргументом `-FIRDebugEnabled` (iOS) или `adb shell setprop debug.firebase.analytics.app com.severgames.harvestloop` → DebugView.
 - Баланс с сервера — `src/analytics/remoteConfig.ts` (`REMOTE`: значение и границы). Полученное сейчас действует со следующего запуска. Новое число: строка в `REMOTE` и применение в `applyRemote`; проверка — `?rc=ключ:значение` в разработке.
 
 ## Релиз (этап 12)
@@ -225,5 +227,6 @@
 - Номер сборки везде — число коммитов: веб (`vite.config.ts`), Android (`build.gradle`), iOS (`npm run ios:version`, входит в `cap:ios`). `npm run android:bundle` — подписанный AAB; на GitHub — ручной запуск `android.yml`.
 - Юридические страницы — `site/*.html`, копия на сайт студии — `npm run legal:sync` (коммит и пуш там — руками). Меняются данные, реклама или покупки — поправить `site/` и `PrivacyInfo.xcprivacy`.
 - `npm run store-shots [-- iphone67]` и `npm run promo` — скриншоты и ролик из настоящей игры в `artifacts/store/` (не в git); общая сцена — `scripts/stage.ts`, сохранение — `scripts/richSave.ts`.
+- iOS — от 15.0 (ниже Xcode 27 не собирает).
 - Android: compileSdk/targetSdk 36 (требование Google Play), minSdk 24 — `android/variables.gradle`, та же связка AGP и Gradle, что в Tinker Stack.
 - Прогоны в браузере сами берут следующий свободный порт, если свой занят (на машине бывают серверы соседних игр).

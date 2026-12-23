@@ -8,6 +8,10 @@ dist
 .env.*.local
 .env.app
 
+# Файлы Firebase: репозиторий открытый (где взять — docs/release-checklist.md)
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
+
 # Подписи и собранные AAB / IPA — не в git
 artifacts/
 android/keystore/

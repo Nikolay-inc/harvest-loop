@@ -10,7 +10,7 @@
 | Supabase | проект; в SQL Editor выполнить `supabase/001_init.sql` и `supabase/002_server_time.sql`; в Authentication → URL Configuration адрес `https://nikolay-inc.github.io/harvest-loop/` | Project URL и publishable key | `.env.local`, `.env.app`; для сайта — переменные репозитория `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables) |
 | AdMob | два приложения (Android и iOS), в каждом блоки Rewarded и Interstitial; в Privacy & messaging — сообщения GDPR и IDFA | 2 ID приложений (`ca-app-pub-…~…`), 4 ID блоков (`ca-app-pub-…/…`) | прислать мне или `.env.app` |
 | RevenueCat | проект, приложения Android и iOS, entitlement `no_ads`, 6 продуктов | публичные ключи `goog_…` и `appl_…` | прислать мне или `.env.app` |
-| Firebase | проект с Analytics и Remote Config, приложения Android и iOS | `google-services.json`, `GoogleService-Info.plist` | прислать мне |
+| Firebase | проект с Analytics и Remote Config, приложения Android и iOS | `google-services.json`, `GoogleService-Info.plist` | подключено; файлы лежат в `android/app/` и `ios/App/App/`, в git их нет — на новом компьютере скачать из консоли Firebase |
 
 Публичные ключи и эти файлы присылать можно. Секретные (`service_role`, `.jks`, пароли, ключ App Store Connect) не присылайте: их место на вашем компьютере или в секретах GitHub.
 
@@ -54,7 +54,7 @@ npm run legal:sync
    keyPassword=<пароль>
    ```
 
-2. **Сборка**: `npm run android:bundle` → `artifacts/android/*.aab`. Номер сборки — число коммитов, поэтому сначала коммит. На GitHub — Actions → «Android release (AAB)»; секреты: `ANDROID_KEYSTORE_BASE64` (`base64 -i android/keystore/harvestloop-upload.jks`), `ANDROID_KEYSTORE_PROPERTIES` (текст файла), `APP_ENV` (текст `.env.app`).
+2. **Сборка**: `npm run android:bundle` → `artifacts/android/*.aab`. Номер сборки — число коммитов, поэтому сначала коммит. На GitHub — Actions → «Android release (AAB)»; секреты: `ANDROID_KEYSTORE_BASE64` (`base64 -i android/keystore/harvestloop-upload.jks`), `ANDROID_KEYSTORE_PROPERTIES` (текст файла), `APP_ENV` (текст `.env.app`), `GOOGLE_SERVICES_JSON` (текст `android/app/google-services.json`).
 3. **Play Console**: создать приложение (игра, бесплатная), Play App Signing включён, тексты — `docs/store/`, скриншоты — `artifacts/store/`.
 4. **Содержание приложения**: политика; реклама — да; доступ без ограничений; возраст 13+; IARC — головоломка, покупки есть; удаление аккаунта — `delete.html`. Data safety: почта, прогресс, рекламный ID, события игры, покупки; шифрование — да; удаление — да.
 5. **Закрытый тест**: личному аккаунту разработчика, созданному после ноября 2023 года, нужно 12 тестеров 14 дней подряд, потом — заявка на рабочую версию.

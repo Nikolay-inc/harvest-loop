@@ -9,6 +9,7 @@ const { env, missing } = androidEnv();
 const props = existsSync('android/keystore.properties') ? readFileSync('android/keystore.properties', 'utf8') : '';
 const key = /^storeFile=(.+)$/m.exec(props)?.[1]?.trim() ?? '';
 if (!key || !existsSync(`android/${key}`)) missing.push('upload key: android/keystore.properties и файл из storeFile — как создать, см. docs/release-checklist.md');
+if (!existsSync('android/app/google-services.json')) missing.push('android/app/google-services.json — без него нет статистики и настроек с сервера (docs/release-checklist.md)');
 if (missing.length) {
   console.error(`Не хватает:\n- ${missing.join('\n- ')}`);
   process.exit(1);
