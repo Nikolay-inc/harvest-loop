@@ -19,6 +19,8 @@
 | `icons/noroad` | icons.png | 128 | round cream badge with a small sandy dirt road going into the distance, crossed out by a thick glossy red diagonal bar |
 | `icons/tool_sickle` | icons.png | 192 | farm sickle tool: a big shiny curved steel blade with a short chunky wooden handle at the bottom right, slightly tilted, thick dark brown outline |
 | `icons/seed_bag` | icons.png | 192 | small round burlap seed pouch tied with a red ribbon at the top, plain empty front side (a crop icon is drawn over it), thick dark brown outline |
+| `icons/cozy` | icons.png | 128 | small cozy cottage front view with a thick red tiled roof, cream walls and one big glossy pink heart on the wall instead of a door, simple bold shape readable at 40 px |
+| `icons/xp` | icons.png | 128 | farmer's straw hat with a wide brim and a red ribbon, exactly like the dog helper's hat, slightly tilted, no head under it |
 | `icons/gift` | icons.png | 128 | red gift box with a yellow ribbon and a big yellow bow |
 
 ## Новые листы для фермы (этап 5)

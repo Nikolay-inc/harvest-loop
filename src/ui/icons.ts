@@ -3,6 +3,7 @@
 
 import Phaser from 'phaser';
 import type { IconName } from './art';
+import type { SoftIcon } from './softIcons';
 import { C } from './theme';
 
 /** Контур рисованной графики (бриф стиля, docs/ART.md). */
@@ -70,7 +71,7 @@ export function drawHarvest(g: Phaser.GameObjects.Graphics, x: number, y: number
 }
 
 /** Значок по имени листа icons.png. */
-export function drawIcon(g: Phaser.GameObjects.Graphics, name: IconName, x: number, y: number, s: number) {
+export function drawIcon(g: Phaser.GameObjects.Graphics, name: Exclude<IconName, SoftIcon>, x: number, y: number, s: number) {
   const r = s * 0.5;
   const lw = Math.max(2, s * 0.06);
   const line = () => g.lineStyle(lw, OUTLINE, 1);

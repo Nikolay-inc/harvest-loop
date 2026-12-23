@@ -9,13 +9,12 @@ import type { Good } from '../data/goods';
 import type { TractorId } from '../data/tractors';
 import type { IconName } from './art';
 import { addArrow, addGood } from './goodArt';
-import { OUTLINE } from './icons';
 import { addItemImage } from './itemArt';
 import { addIcon, labelStyle } from './kit';
 import { placeRow } from './rowLayout';
 import { addSkin } from './tractorSkins';
 
-/** Одна пара. Картинка — что-то одно; xp — зелёный кружок опыта, как у уровня фермера в шапке. */
+/** Одна пара. Картинка — что-то одно; xp — соломенная шляпа, как у уровня фермера в шапке. */
 export interface Gain {
   icon?: IconName;
   good?: Good;
@@ -42,11 +41,7 @@ export function addGainPic(scene: Phaser.Scene, g: Gain, size: number): Phaser.G
   if (g.good) return addGood(scene, 0, 0, g.good, size) as Phaser.GameObjects.Image;
   if (g.item) return addItemImage(scene, 0, 0, g.item, size);
   if (g.tractor) return addSkin(scene, g.tractor, 'carrot', 'tractor', size);
-  if (g.xp) {
-    const dot = scene.add.graphics();
-    return dot.fillStyle(OUTLINE, 1).fillCircle(0, 0, size * 0.42).fillStyle(0x6fd13a, 1).fillCircle(0, 0, size * 0.32).fillStyle(0xffffff, 0.5).fillCircle(-size * 0.1, -size * 0.11, size * 0.08);
-  }
-  return addIcon(scene, 0, 0, g.icon ?? 'gift', size) as Phaser.GameObjects.Image;
+  return addIcon(scene, 0, 0, g.xp ? 'xp' : (g.icon ?? 'gift'), size) as Phaser.GameObjects.Image;
 }
 
 export interface RewardRow extends Phaser.GameObjects.Container {

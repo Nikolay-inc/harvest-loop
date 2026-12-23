@@ -9,6 +9,7 @@ import { ART, artKey, hasArt, type IconName, type UiPart } from './art';
 import { bounce, countTo, pop } from './juice';
 import { motionOn } from './motion';
 import { drawIcon, drawStar, OUTLINE } from './icons';
+import { isSoft, softIcon } from './softIcons';
 import { C, FONT, hex } from './theme';
 import { TYPE } from './typo';
 import type { ViewRect } from './viewport';
@@ -184,6 +185,7 @@ export function addIcon(scene: Phaser.Scene, x: number, y: number, name: IconNam
     const img = scene.add.image(x, y, key);
     return img.setScale(size / Math.max(img.width, img.height));
   }
+  if (isSoft(name)) return scene.add.image(x, y, softIcon(scene, name)).setDisplaySize(size, size);
   const g = scene.add.graphics({ x, y });
   drawIcon(g, name, 0, 0, size);
   return g;

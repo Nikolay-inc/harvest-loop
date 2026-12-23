@@ -72,7 +72,7 @@ function flowOf(b: Pick<Building, 'type' | 'lv'>): { ins: [Good, number][]; out:
 function effect(b: Pick<Building, 'type' | 'lv'>): { icon: IconName; text: string } | null {
   const it = def(typeOf(b));
   if (it.kind === 'work') return { icon: BOOSTER_ICON[it.booster!], text: t('per_time', { n: 1, time: spanText(period(b)) }) };
-  if (it.cozy) return { icon: 'heart', text: `+${it.cozy * b.lv}` };
+  if (it.cozy) return { icon: 'cozy', text: `+${it.cozy * b.lv}` };
   return null;
 }
 
@@ -453,7 +453,7 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
         o.want.forEach(([g, k], q) => need(scene, c, -385 + q * 132, y - 24, g, k, have(d, g), 104));
         // Монеты крупно, ниже — опыт фермера и уют.
         c.add(addRewardRow(scene, 82, y - 46, [{ icon: 'coin', text: `+${o.coins}` }], { size: 84, max: 250, font: 0.62 }));
-        c.add(addRewardRow(scene, 82, y + 46, [{ xp: true, text: `+${o.xp}` }, { icon: 'heart', text: `+${ORDERS.cozy}` }], { size: 54, max: 250, font: 0.7 }));
+        c.add(addRewardRow(scene, 82, y + 46, [{ xp: true, text: `+${o.xp}` }, { icon: 'cozy', text: `+${ORDERS.cozy}` }], { size: 54, max: 250, font: 0.7 }));
         // Выполнить нельзя — вместо кнопки плоский серый кружок: взгляд цепляется только за готовые.
         const go = ok ? addRoundButton(scene, 296, y - 4, 'check', () => (win.close(), on.fill(i)), 78, 'green').setName('order_send') : waiting(scene, 296, y - 4);
         if (ok && pulse(scene, go, 0.06)) go.once('destroy', () => scene.tweens?.killTweensOf(go));

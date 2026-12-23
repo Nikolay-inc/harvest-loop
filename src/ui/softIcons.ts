@@ -1,0 +1,68 @@
+// Значки, которых на листе icons.png ещё нет, но стоят рядом с картинками в шапке: рисуются на canvas с объёмом и бликами
+// и потому не выбиваются из набора. Каждый — один раз в текстуру `icon:<имя>`. Придёт картинка — addIcon возьмёт её.
+
+import type Phaser from 'phaser';
+
+export const SOFT_ICONS = ['cozy', 'xp'] as const;
+export type SoftIcon = (typeof SOFT_ICONS)[number];
+
+const SIZE = 192;
+const LINE = '#4a2e1b';
+
+type C = CanvasRenderingContext2D;
+const grad = (c: C, y0: number, y1: number, ...stops: string[]) => {
+  const g = c.createLinearGradient(0, y0, 0, y1);
+  stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
+  return g;
+};
+/** Контур и заливка одной фигуры. */
+const shape = (c: C, path: Path2D, fill: string | CanvasGradient, line = 10) => {
+  c.lineWidth = line;
+  c.strokeStyle = LINE;
+  c.lineJoin = c.lineCap = 'round';
+  c.stroke(path);
+  c.fillStyle = fill;
+  c.fill(path);
+};
+
+const DRAW: Record<SoftIcon, (c: C) => void> = {
+  // Домик с сердцем на стене: уют фермы.
+  cozy: (c) => {
+    shape(c, new Path2D('M124 34 h24 v44 h-24 z'), grad(c, 30, 80, '#d9a27a', '#a8674a'));
+    shape(c, new Path2D('M38 90 L96 44 L154 90 V166 Q154 176 144 176 H48 Q38 176 38 166 Z'), grad(c, 60, 176, '#fff3d6', '#f0cf98'));
+    shape(c, new Path2D('M96 14 Q101 14 106 18 L180 80 Q188 88 181 97 Q173 105 164 98 L96 42 L28 98 Q19 105 11 97 Q4 88 12 80 L86 18 Q91 14 96 14 Z'), grad(c, 14, 100, '#ff7a4d', '#c8371f'));
+    c.strokeStyle = 'rgba(255,255,255,.55)';
+    c.lineWidth = 6;
+    c.stroke(new Path2D('M84 30 L40 67'));
+    shape(c, new Path2D('M96 160 C62 136 56 122 58 108 C61 92 84 88 96 106 C108 88 131 92 134 108 C136 122 130 136 96 160 Z'), grad(c, 94, 160, '#ff6d92', '#e01e50'), 8);
+    c.fillStyle = 'rgba(255,255,255,.8)';
+    c.fill(new Path2D('M68 108 q3 -9 12 -8 q-1 7 -8 14 q-5 1 -4 -6 z'));
+  },
+  // Соломенная шляпа с красной лентой, как у пса: опыт фермера.
+  xp: (c) => {
+    c.translate(96, 100);
+    c.rotate(-0.1);
+    c.translate(-96, -100);
+    shape(c, new Path2D('M96 104 C150 104 186 118 186 136 C186 156 146 168 96 168 C46 168 6 156 6 136 C6 118 42 104 96 104 Z'), grad(c, 104, 168, '#ffdf7e', '#e0982f'));
+    shape(c, new Path2D('M40 134 C40 66 58 28 96 28 C134 28 152 66 152 134 C152 148 40 148 40 134 Z'), grad(c, 28, 140, '#ffe895', '#eeb045'), 9);
+    shape(c, new Path2D('M41 112 C62 124 130 124 151 112 L152 134 C140 149 52 149 40 134 Z'), grad(c, 112, 146, '#f4553f', '#b9271d'), 7);
+    c.strokeStyle = 'rgba(168,104,24,.5)';
+    c.lineWidth = 4;
+    c.stroke(new Path2D('M56 84 q40 14 80 0 M66 58 q30 11 60 0 M22 138 q10 14 34 19 M170 138 q-10 14 -34 19'));
+    c.strokeStyle = 'rgba(255,255,255,.75)';
+    c.lineWidth = 7;
+    c.stroke(new Path2D('M66 66 q6 -20 20 -25'));
+  },
+};
+
+/** Ключ готовой текстуры значка. */
+export function softIcon(scene: Phaser.Scene, name: SoftIcon): string {
+  const key = `icon:${name}`;
+  if (!scene.textures.exists(key)) {
+    const tex = scene.textures.createCanvas(key, SIZE, SIZE)!;
+    DRAW[name](tex.getContext());
+    tex.refresh();
+  }
+  return key;
+}
+export const isSoft = (name: string): name is SoftIcon => (SOFT_ICONS as readonly string[]).includes(name);

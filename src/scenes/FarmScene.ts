@@ -217,7 +217,7 @@ export class FarmScene extends Phaser.Scene {
     this.counters = {
       harvest: addCounter(this, 40, topY, 'harvest', this.save.harvest, cw).setDepth(HUD),
       coins: addCounter(this, 40 + cw + 20, topY, 'coin', this.save.coins, cw, 96, Store.available() ? 72 : 22).setDepth(HUD),
-      cozy: addCounter(this, 40 + 2 * (cw + 20), topY, 'heart', F.cozy(this.save), cw).setDepth(HUD),
+      cozy: addCounter(this, 40 + 2 * (cw + 20), topY, 'cozy', F.cozy(this.save), cw).setDepth(HUD),
     };
     if (Store.available()) {
       this.counters.coins.add(addBadge(this, cw / 2 - 34, -2, '+', 30));
@@ -286,7 +286,8 @@ export class FarmScene extends Phaser.Scene {
     const level = this.add.text(-w / 2 + 40, -3, '', labelStyle(TYPE.body)).setOrigin(0.5);
     const disc = this.add.graphics();
     disc.fillStyle(0x4a2e1b, 1).fillCircle(-w / 2 + 40, 0, 40).fillStyle(0x3d9a26, 1).fillCircle(-w / 2 + 40, 0, 35).fillStyle(0x6fd13a, 1).fillCircle(-w / 2 + 40, -3, 31);
-    left.add([bar, disc, level]).setSize(w, 86).setInteractive({ useHandCursor: true }).on('pointerup', () => void openFarmer(this, this.save));
+    // Шляпа набекрень на кружке уровня: опыт — это «фермер», а не просто число.
+    left.add([bar, disc, level, addIcon(this, -w / 2 + 12, -30, 'xp', 64).setAngle(-14)]).setSize(w, 86).setInteractive({ useHandCursor: true }).on('pointerup', () => void openFarmer(this, this.save));
     const right = this.add.container(W / 2 + w / 2 + 8, y).setDepth(HUD);
     const stars = this.add.text(-w / 2 + 92, -3, '', labelStyle(TYPE.body)).setOrigin(0, 0.5);
     const chest = this.add.container(w / 2 - 50, -4, [addIcon(this, 0, 0, 'chest', 88)]);
