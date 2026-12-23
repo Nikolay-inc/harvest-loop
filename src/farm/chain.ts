@@ -4,7 +4,7 @@
 // Работа постройки — `Building.jobs`: что получится, сколько и когда готово. Срок считается один раз, при запуске:
 // переставленная потом дорожка на начатое не влияет. Рецепты идут по очереди, животных кормят всех сразу.
 
-import { def, type Seed } from '../data/buildings';
+import { def, MAX_LEVEL, type Seed } from '../data/buildings';
 import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { hasAccess, sizeOf, typeOf } from './farm';
@@ -15,7 +15,10 @@ export type Bag = Partial<Record<Good, number>>;
 
 export const have = (d: SaveData, g: Good) => d.barn[g] ?? 0;
 export const barnLevel = (d: SaveData) => d.buildings.find((b) => b.type === 'barn')?.lv ?? 1;
-export const barnSize = (d: SaveData) => BARN.base + BARN.perLevel * (barnLevel(d) - 1);
+export const barnSize = (d: SaveData) => {
+  const lv = barnLevel(d);
+  return BARN.base + BARN.perLevel * (Math.min(MAX_LEVEL, lv) - 1) + BARN.more * Math.max(0, lv - MAX_LEVEL);
+};
 export const barnUsed = (d: SaveData) => GOODS.reduce((s, g) => s + have(d, g), 0);
 export const barnRoom = (d: SaveData) => Math.max(0, barnSize(d) - barnUsed(d));
 

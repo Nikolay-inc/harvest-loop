@@ -56,7 +56,8 @@ export const newTractors = (d: SaveData) => canBuyTractors(d).filter((id) => !d.
 /** Участок можно купить, и на эту цену игрок ещё не смотрел. */
 export const plotCalls = (d: SaveData, p: number) => plotWhyNot(d, p) === null && !d.flags[SEEN.plot(d)];
 
-/** Самое дешёвое улучшение, на которое хватает урожая и которое ещё не смотрели: точка на карте одна, чтобы не пестрило. */
+/** Самое дешёвое улучшение, на которое хватает урожая и которое ещё не смотрели: точка на карте одна, чтобы не пестрило.
+ * Расширение амбара за монеты точку не зажигает: конца у него нет, и она горела бы всегда. */
 export function nextUpgrade(d: SaveData): Building | null {
   let best: Building | null = null;
   for (const b of d.buildings) {

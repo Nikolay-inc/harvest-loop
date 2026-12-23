@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { def, isSeed, SEEDS, type ItemType } from '../data/buildings';
+import { def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings';
 import { recipesOf } from '../data/goods';
 import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, hungryFor, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
@@ -541,10 +541,10 @@ export class FarmWorld {
     if (kind === 'bed') return this.buildBed(b, root, sig);
     const look = itemLook(s, t);
     const img = s.add.image(0, 0, look.key).setOrigin(0.5, look.originY);
-    img.setScale(look.scale * (1 + 0.04 * (b.lv - 1))).setFlipX(!!b.flip);
+    img.setScale(look.scale * (1 + 0.04 * (Math.min(MAX_LEVEL, b.lv) - 1))).setFlipX(!!b.flip);
     root.add(img);
     // Улучшенная постройка: флажки по уровню у подножия.
-    for (let i = 1; i < b.lv; i++) {
+    for (let i = 1; i < Math.min(MAX_LEVEL, b.lv); i++) {
       const x = (i === 1 ? -0.44 : 0.44) * sizeOf(b) * CELL;
       const g = s.add.graphics({ x, y: -14 });
       g.fillStyle(OUTLINE, 1).fillRect(-5, -78, 10, 80);

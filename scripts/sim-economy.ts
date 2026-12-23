@@ -196,9 +196,9 @@ function play(perDay: number, seed = 7, season = false) {
         waited.push(d.level - PLOT_LEVELS[plot]);
         continue;
       }
-      // Копим на постройку, которая скоро откроется или уже открыта; иначе — улучшения.
+      // Копим на постройку, которая скоро откроется или уже открыта; иначе — улучшения; когда построено всё, амбар первым.
       const saving = unique.find((t) => def(t).level <= d.level + 4);
-      const up = d.buildings.filter((b) => (F.upgradePrice(b) ?? Infinity) <= d.harvest - (saving ? def(saving).price * 0.5 : 0)).sort((a, b) => F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
+      const up = d.buildings.filter((b) => (F.upgradePrice(b) ?? Infinity) <= d.harvest - (saving ? def(saving).price * 0.5 : 0)).sort((a, b) => (unique.length ? 0 : Number(b.type === 'barn') - Number(a.type === 'barn')) || F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
       if (up && !saving && F.upgrade(d, up.id)) {
         log.push({ day, level: d.level, what: `${up.type} → ${up.lv}` });
         week('upgrade');
@@ -214,6 +214,13 @@ function play(perDay: number, seed = 7, season = false) {
         log.push({ day, level: d.level, what: `трактор ${model}` });
         continue;
       }
+      // Амбар за монеты — на лишнее: пока не открыты все участки, запас на следующие важнее.
+      const barn = d.buildings.find((b) => b.type === 'barn')!;
+      if (d.coins > (F.barnCoins(barn) ?? Infinity) + (d.plots.every(Boolean) ? 1500 : 3000) && F.upgrade(d, barn.id)) {
+        log.push({ day, level: d.level, what: `амбар → ${barn.lv}` });
+        week('upgrade');
+        continue;
+      }
       break;
     }
     const got = F.claimCozy(d);
@@ -226,7 +233,7 @@ function play(perDay: number, seed = 7, season = false) {
   /** Построек из тех, что уже продаются, и уровней улучшений из всех. */
   const share = () => {
     const open = BUILD.filter((t) => def(t).level <= d.level);
-    const lv = d.buildings.filter((b) => canUpgrade(F.typeOf(b))).reduce((s, b) => s + b.lv, 0);
+    const lv = d.buildings.filter((b) => canUpgrade(F.typeOf(b))).reduce((s, b) => s + Math.min(3, b.lv), 0);
     return { items: open.filter((t) => F.owned(d, t) > 0).length / open.length, levels: lv / (ITEM_TYPES.filter(canUpgrade).length * 3) };
   };
   type Mark = ReturnType<typeof share> & { day: number; cozy: number; plots: number; coins: number; harvest: number; farmer: number };

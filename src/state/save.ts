@@ -5,7 +5,7 @@
 
 import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
-import { GOODS, isGood, START_GOODS, type Good } from '../data/goods';
+import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
@@ -237,7 +237,7 @@ function normalizeBuilding(raw: unknown): Building | null {
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.filter((j): j is Raw => isObj(j) && isGood(j.g) && count(j.n) > 0).map((j) => ({ g: j.g as Good, n: count(j.n), end: count(j.end) })) : [];
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}) };
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(type === 'barn' ? BARN.max : 3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}) };
 }
 
 function normalizeOrder(raw: unknown): Order {

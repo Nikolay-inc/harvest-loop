@@ -3,7 +3,7 @@
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { barnBonus, barnCoins, hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
 import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
 import { canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
@@ -226,14 +226,15 @@ export interface ItemHooks {
 }
 
 /** Зелёная кнопка «Улучшить» с ценой; не хватает — серая, под ней — сколько есть из скольких и где взять ещё. */
-function upgradeButton(scene: Phaser.Scene, c: Phaser.GameObjects.Container, d: SaveData, price: number, y: number, w: number, onClick: () => void, name = t('upgrade')) {
+function upgradeButton(scene: Phaser.Scene, c: Phaser.GameObjects.Container, d: SaveData, price: number, y: number, w: number, onClick: () => void, name = t('upgrade'), by: 'harvest' | 'coins' = 'harvest') {
   const up = button(scene, 0, y, '', onClick, w, 'green', 116).setName('upgrade');
   up.add(fitText(scene.add.text(-w / 2 + 40, -6, name, labelStyle(TYPE.body)).setOrigin(0, 0.5), w * 0.52));
-  pair(scene, up, w * 0.29, -4, 'harvest', String(price), TYPE.number, w * 0.37, true);
+  const icon = by === 'coins' ? 'coin' : 'harvest';
+  pair(scene, up, w * 0.29, -4, icon, fmt(price), TYPE.number, w * 0.37, true);
   c.add(up);
-  if (d.harvest >= price) return;
+  if (d[by] >= price) return;
   up.setEnabled(false);
-  pair(scene, c, 0, y + 96, 'harvest', `${d.harvest} / ${price} · ${t('harvest_from')}`, TYPE.caption + 5, 760);
+  pair(scene, c, 0, y + 96, icon, by === 'coins' ? `${fmt(d.coins)} / ${fmt(price)}` : `${d.harvest} / ${price} · ${t('harvest_from')}`, TYPE.caption + 5, 760);
 }
 
 /** Нижний ряд: переместить и, если можно, убрать на склад. */
@@ -409,11 +410,11 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
   const update = live(
     scene,
     win,
-    () => ((d) => JSON.stringify([d.barn, d.harvest >= (barnPrice(d) ?? 0), barnLevel(d)]))(SaveService.load()),
+    () => ((d) => JSON.stringify([d.barn, d.harvest, d.coins, barnLevel(d)]))(SaveService.load()),
     (c) => {
       const d = SaveService.load();
       const [used, size] = [barnUsed(d), barnSize(d)];
-      const bonus = 10 * (barnLevel(d) - 1);
+      const bonus = Math.round(100 * (barnBonus(d) - 1));
       const bx = bonus ? -110 : 0;
       c.add(addProgressBar(scene, bx, top + 130, 580, 66, Math.min(1, used / size)));
       c.add(text(scene, bx, top + 126, `${used}/${size}`, TYPE.number, true).setColor(used > size ? '#ffd0c0' : '#ffffff'));
@@ -444,15 +445,17 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
       goods.forEach((g, i) => list.item(4 + Math.floor(i / 3) * (ch + 12), ch, make(g, ((i % 3) - 1) * (cw + 14)), g));
       list.finish(Math.ceil(goods.length / 3) * (ch + 12));
       const y = h / 2 - 290;
-      const price = barnPrice(d);
-      if (price === null) c.add(fitText(text(scene, 0, y + 6, t('max_level')), 600));
-      else upgradeButton(scene, c, d, price, y, 640, () => (win.close(), on.upgrade()), t('barn_more', { n: BARN.perLevel }));
+      // Окно остаётся открытым: новые места видно сразу, и можно расширить ещё раз.
+      const grow = () => (on.upgrade(), update());
+      const barn = d.buildings.find((b) => b.type === 'barn');
+      const [price, coins] = barn ? [upgradePrice(barn), barnCoins(barn)] : [null, null];
+      if (price !== null) upgradeButton(scene, c, d, price, y, 640, grow, t('barn_more', { n: BARN.perLevel }));
+      else if (coins !== null) upgradeButton(scene, c, d, coins, y, 640, grow, t('barn_more', { n: BARN.more }), 'coins');
       c.add(button(scene, 0, h / 2 - 112, t('move'), () => (win.close(), on.move()), 420, 'cream', 100));
     },
   );
   return win;
 }
-const barnPrice = (d: SaveData) => ((b) => (b ? upgradePrice(b) : null))(d.buildings.find((b) => b.type === 'barn'));
 
 // ── Рецепты ───────────────────────────────────────────────────────────────────────────────────────────────────
 

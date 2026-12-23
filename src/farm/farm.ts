@@ -5,7 +5,7 @@
 import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
 import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
-import { BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
+import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
 import { isOpen, MAP_COLS, MAP_ROWS, onEdge, plotOffer, ROAD_Y, touchesRoad } from './map';
@@ -302,12 +302,23 @@ export const emptyBeds = (d: SaveData) => d.buildings.filter((b) => b.type === '
 
 // ── Улучшения и уют ──────────────────────────────────────────────────────────
 
-/** Цена следующего уровня: цена × текущий уровень; null — дальше некуда. */
+/** Цена следующего уровня в урожае: цена × текущий уровень; null — дальше некуда (амбар — за монеты, barnCoins). */
 export const upgradePrice = (b: Pick<Building, 'type' | 'lv'>) => (canUpgrade(typeOf(b)) && b.lv < MAX_LEVEL ? def(typeOf(b)).price * b.lv : null);
+
+/** Амбар после 3-го уровня: цена следующего расширения в монетах; null — ещё за урожай или это не амбар. */
+export const barnCoins = (b: Pick<Building, 'type' | 'lv'>) => (b.type === 'barn' && b.lv >= MAX_LEVEL && b.lv < BARN.max ? BARN.coins + BARN.step * (b.lv - MAX_LEVEL) : null);
 
 /** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). */
 export function upgrade(d: SaveData, id: string): boolean {
   const b = d.buildings.find((q) => q.id === id);
+  const coins = b && barnCoins(b);
+  if (b && coins) {
+    // За монеты опыта нет, как и за остальные траты монет.
+    if (d.coins < coins) return false;
+    d.coins -= coins;
+    b.lv++;
+    return true;
+  }
   const price = b && upgradePrice(b);
   if (!b || !price || d.harvest < price) return false;
   d.harvest -= price;
@@ -316,8 +327,8 @@ export function upgrade(d: SaveData, id: string): boolean {
   return true;
 }
 
-/** Урожай с уровня умножается: +10 % за каждое улучшение амбара. */
-export const barnBonus = (d: SaveData) => 1 + 0.1 * ((d.buildings.find((b) => b.type === 'barn')?.lv ?? 1) - 1);
+/** Урожай с уровня умножается: +10 % за улучшение амбара, но не больше +20 % — дальше растут только места. */
+export const barnBonus = (d: SaveData) => 1 + 0.1 * (Math.min(MAX_LEVEL, d.buildings.find((b) => b.type === 'barn')?.lv ?? 1) - 1);
 
 /** Уют: всё, что стоит на карте (склад не в счёт), и выполненные заказы. */
 export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (def(typeOf(b)).cozy ?? 0) * b.lv, 0) + d.orders.done * ORDERS.cozy;

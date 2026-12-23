@@ -1117,7 +1117,8 @@ export class FarmScene extends Phaser.Scene {
         sfx('coin');
         track('goods_sell', { good: g, n, coins });
       },
-      upgrade: () => ((b) => b && this.upgrade(b.id))(this.save.buildings.find((b) => b.type === 'barn')),
+      // Окно открыто, новые места видны в нём: тост закрыл бы цену.
+      upgrade: () => ((b) => b && this.upgrade(b.id, true))(this.save.buildings.find((b) => b.type === 'barn')),
       move: () => this.carry(find().id),
     });
   }
@@ -1298,7 +1299,7 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private upgrade(id: string) {
+  private upgrade(id: string, quiet = false) {
     const b = this.save.buildings.find((o) => o.id === id);
     if (b && F.ready(b, farmNow())) this.collect(id);
     let ok = false;
@@ -1310,7 +1311,7 @@ export class FarmScene extends Phaser.Scene {
     this.puff(id, true);
     sfx('upgrade');
     track('building_upgrade', { type: b.type, level: b.lv });
-    this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
+    if (!quiet) this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
     this.cozyCheck();
     this.progress();
   }

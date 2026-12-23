@@ -42,6 +42,26 @@ describe('амбар', () => {
     F.upgrade(d, 's2');
     expect(Ch.barnRoom(d)).toBe(BARN.perLevel);
   });
+  it('после 3-го уровня расширяется за монеты без потолка, бонус к урожаю больше не растёт', () => {
+    const d = farm({ coins: 0, harvest: 9999 });
+    const barn = d.buildings.find((b) => b.type === 'barn')!;
+    barn.lv = 3;
+    const [size, xp] = [Ch.barnSize(d), d.farmerXp];
+    expect(size).toBe(BARN.base + 2 * BARN.perLevel);
+    expect(F.upgrade(d, barn.id)).toBe(false);
+    d.coins = 3 * BARN.coins + 3 * BARN.step;
+    for (let i = 0; i < 3; i++) expect(F.upgrade(d, barn.id)).toBe(true);
+    expect([d.coins, d.harvest, d.farmerXp]).toEqual([0, 9999, xp]);
+    expect(Ch.barnSize(d)).toBe(size + 3 * BARN.more);
+    expect(F.barnBonus(d)).toBeCloseTo(1.2);
+    barn.lv = 60;
+    expect(F.barnCoins(barn)).toBe(BARN.coins + 57 * BARN.step);
+    // Высокий уровень переживает загрузку, у остальных построек потолок прежний.
+    d.buildings.find((b) => b.type === 'house')!.lv = 60;
+    const back = migrate(JSON.parse(JSON.stringify(d)));
+    expect(back.buildings.find((b) => b.type === 'barn')!.lv).toBe(60);
+    expect(back.buildings.find((b) => b.type === 'house')!.lv).toBe(3);
+  });
   it('продажа — сразу по цене лавки, не больше, чем есть', () => {
     const d = farm({ coins: 0, barn: { egg: 3 } });
     expect(Ch.sell(d, 'egg', 5)).toBe(3 * PRICE.egg);

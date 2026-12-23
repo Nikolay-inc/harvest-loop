@@ -776,6 +776,29 @@ try {
       await click(page, await cell(page, 13, 4), 1200);
       await shot(page, `full-barn-${w}`);
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      // Высший уровень за урожай — дальше места за монеты, окно не закрывается; на третье не хватает.
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => {
+          d.coins = 1300;
+          d.barn = { carrot: 34, cabbage: 27, wheat: 15, tomato: 35, eggplant: 32, blueberry: 36, egg: 35, milk: 11, flour: 6 };
+          d.buildings.find((b: any) => b.type === 'barn').lv = 3;
+        });
+        (window as any).game.scene.getScene('Farm').barn('barn');
+      });
+      await go(page, 700);
+      await shot(page, `barn-coins-${w}`);
+      for (let i = 0; i < 2; i++) await click(page, await ui(page, "s.named('upgrade')"), 500);
+      await shot(page, `barn-coins-after-${w}`);
+      d = await state(page);
+      expect(of(d, 'barn').lv === 5 && d.coins === 50, `${w}: амбар расширен дважды за монеты (${of(d, 'barn').lv}, ${d.coins})`);
+      await click(page, await ui(page, "s.named('upgrade')"), 400);
+      expect(of(await state(page), 'barn').lv === 5, `${w}: монет не хватает — кнопка не нажимается`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
     await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress]);

@@ -70,8 +70,11 @@ export const recipesOf = (t: string) => GOODS.filter((g) => RECIPES[g]?.at === t
 
 /** Грядка даёт столько единиц культуры. */
 export const BED_YIELD = { n: 2 };
-/** Амбар: мест на 1-м уровне и за каждое улучшение. */
-export const BARN = { base: 150, perLevel: 40 };
+/**
+ * Амбар: мест на 1-м уровне и за улучшение. До 3-го уровня — за урожай, как все постройки; дальше — за монеты и без
+ * потолка: more мест за раз, цена coins, каждое следующее дороже на step. max — только защита сохранения от мусора.
+ */
+export const BARN = { base: 150, perLevel: 40, more: 50, coins: 500, step: 250, max: 999 };
 /** Подъезд и клумбы у пасеки ускоряют: доля времени. */
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };

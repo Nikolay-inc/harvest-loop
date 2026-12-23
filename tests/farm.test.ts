@@ -234,7 +234,7 @@ describe('улучшения и уют', () => {
     expect(F.upgrade(d, 's2')).toBe(true);
     expect(F.upgrade(d, 's2')).toBe(true);
     expect(d.harvest).toBe(9999 - 180 - 360);
-    expect(F.upgrade(d, 's2')).toBe(false);
+    expect(F.upgradePrice(d.buildings.find((b) => b.id === 's2')!)).toBeNull();
     expect(F.barnBonus(d)).toBeCloseTo(1.2);
   });
   it('пороги уюта растут и выдают монеты один раз', () => {
