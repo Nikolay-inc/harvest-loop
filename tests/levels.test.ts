@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isBig, lvCfg, mechanics, parkRate, SHED_LESSON, SHED_LESSON_MIN, TARGET_EXCEPTIONS } from '../src/core/gen';
+import { bestMoves, isBig, lvCfg, mechanics, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN } from '../src/core/gen';
 import { LevelGame, mechanicsOf, WEED, PUMPKIN } from '../src/core/level';
-import { sim, botPlan, botPatient } from '../src/core/bots';
 import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
 
 // Быстрая проверка набора Хутора (полная — npm run verify с прогонами ботов).
@@ -55,9 +54,7 @@ describe('уровни в JSON', () => {
   it('уровень решается ботом в свой лимит ходов', () => {
     for (const L of [1, 3, 10, 20, 30]) {
       const lv = fromJson(LEVELS[L]);
-      const r = [sim(lv, botPlan), sim(lv, botPatient, 17, 0.8)].filter((x) => x.win);
-      expect(r.length, `L${L}`).toBeGreaterThan(0);
-      expect(Math.min(...r.map((x) => x.used)), `L${L}`).toBeLessThanOrEqual(lv.moves);
+      expect(bestMoves(lv), `L${L}`).toBeLessThanOrEqual(lv.best!);
     }
   });
 
@@ -68,11 +65,26 @@ describe('уровни в JSON', () => {
     expect(JSON.parse(JSON.stringify(toJson(lv))).moves).toBeNull();
   });
 
-  it('исключения из целей ботов — с причиной', () => {
-    for (const [L, why] of Object.entries(TARGET_EXCEPTIONS)) {
-      expect(Number(L)).toBeLessThanOrEqual(30);
-      expect(why.length).toBeGreaterThan(10);
+  it('запас ходов: +5 на 3–4, +3 на 5–7 и вводных, +2 до 30-го и сразу после вводного, дальше +1', () => {
+    for (const L of nums.filter((n) => n > 2)) {
+      const intro = L > 10 && L % 10 === 1;
+      const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || L % 10 === 2 ? 2 : 1;
+      expect(LEVELS[L].moves! - LEVELS[L].best!, `L${L}`).toBe(want);
     }
+  });
+
+  it('записанные доли ботов попадают в цели', () => {
+    for (const L of nums) {
+      const { rf = 0, gf = 0, sm = 0 } = LEVELS[L];
+      expect(meetsTarget(L, { rf, gf, sm }), `L${L}: ${rf} ${gf} ${sm}`).toBe(true);
+    }
+  });
+
+  it('цели замечают скучный, непроходимый и нечестный уровень', () => {
+    expect(meetsTarget(3, { rf: 0.5, gf: 0, sm: 1 })).toBe(false); // жадный не проигрывает никогда
+    expect(meetsTarget(45, { rf: 0.95, gf: 0.8, sm: 0.3 })).toBe(false); // думающий игрок проигрывает
+    expect(meetsTarget(31, { rf: 0.6, gf: 0.5, sm: 0.7 })).toBe(false); // на вводном «умному» нужно 80 %
+    expect(meetsTarget(45, { rf: 0.95, gf: 0.8, sm: 0.7 })).toBe(true);
   });
 });
 

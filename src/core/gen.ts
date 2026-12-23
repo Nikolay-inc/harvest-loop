@@ -30,6 +30,8 @@ export interface LevelCfg {
   gt: number;
   gmax: number;
   rmax: number;
+  /** Наименьшая доля побед «умного» игрока (smartWin); 0 — не проверяется. */
+  smart: number;
   /** Запас ходов сверх лучшего решения (99 — без лимита). */
   slack: number;
   /** Ручная картинка поля (levels/pics/*.txt): номер цвета 0…k−1 или null — вместо узора и шума. */
@@ -87,9 +89,10 @@ export const isBig = (l: number) => l % 10 === 0;
 /**
  * Параметры уровня. Хутор (1–30) — по заданию 3.2 плана: поле 6×6–7×7 (7×7 — каждый 10-й и с 21-го, кроме передышек), 2–3 культуры,
  * поезда до 2 прицепов до 7-го уровня и до 3 дальше, уровни 1–2 без лимита ходов (навес 10, дорога 12), дальше навес
- * 8 → 7 → 6, дорога 10 → 9. Деревня (31–60): поле 8×8, двор 6–7 × 6, 4–5 культур. Городок (61–90): поле 8×8, каждый
+ * 6, дорога 10 → 9. Деревня (31–60): поле 8×8, двор 6–7 × 6, 4–5 культур. Городок (61–90): поле 8×8, каждый
  * 10-й — 9×9, двор 7×7, поезда до 4 прицепов. Узоры по кругу: кольца, половины, четверти. Цели ботов — по плану,
- * у первого уровня с новой механикой мягче (isIntro) и на 2 хода больше запаса.
+ * у первого уровня с новой механикой мягче (isIntro) и запас +3. Запас ходов: +5 / +3 / +2 на 3–4 / 5–7 / 8–30, дальше +1,
+ * а сразу после вводного (22, 32, …) — +2: новое ещё не привычно.
  */
 export function lvCfg(l: number): LevelCfg {
   const tut = l <= 2;
@@ -105,7 +108,7 @@ export function lvCfg(l: number): LevelCfg {
     k: hutor ? (tut ? 2 : 3) : easy || intro ? 4 : l % 10 >= 6 || isBig(l) ? 5 : 4,
     maxT: tut ? 2 : hutor ? (l <= 7 ? 2 : 3) : town ? 4 : 3,
     minT: l <= 9 ? 1 : 2,
-    SL: tut ? 10 : l <= 4 ? 8 : l <= 5 ? 7 : hutor ? 6 : town ? 8 : 7,
+    SL: tut ? 10 : hutor ? 6 : town ? 8 : 7,
     RC: tut ? 12 : l <= 4 ? 10 : hutor ? 9 : town ? 12 : 10,
     dens: tut ? 0.5 : l <= 5 ? 0.72 : 0.85,
     perturb: tut ? 0 : hutor && l <= 7 ? 0.4 : Math.min(0.6, 0.25 + l * 0.04),
@@ -116,7 +119,8 @@ export function lvCfg(l: number): LevelCfg {
     gt,
     gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : intro ? 0.75 : 1,
     rmax: tut ? 0 : l <= 4 ? 0.84 : intro ? 0.88 : 1,
-    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 ? 3 : l <= 12 ? 2 : intro ? 3 : 1,
+    smart: tut ? 0 : l <= 10 || intro ? 0.8 : 0.6,
+    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 || intro ? 3 : hutor || l % 10 === 2 ? 2 : 1,
     yc: hutor ? YC : town ? 7 : l % 2 ? 7 : YC,
     maxRows: town ? 7 : 6,
     ...mechanics(l),
@@ -458,27 +462,20 @@ function peel(g: Grid, big: [number, number][], hayList: [number, number][], pc:
 }
 
 export interface GenReport extends LevelData {
-  /** Доли проигрышей случайного и жадного ботов при лимите ходов. */
+  /** Доли проигрышей случайного и жадного ботов при лимите ходов, доля побед «умного». */
   rf: number;
   gf: number;
-  /** Оценка кандидата (больше — ближе к целям). */
+  sm: number;
+  /** Оценка кандидата: 0 — все цели, меньше — дальше от них. */
   sc: number;
 }
 
-/** Прогонов случайного и жадного ботов на уровень (план: 6–8). */
-export const BOT_RUNS = 8;
-
-/**
- * Уровни, где цели ботов не достигаются при числах плана (проверено перебором узоров, шума и размера поля): на 3–4-м
- * навес 8 и запас +5 ходов — боты проигрывают реже целей. Числа плана важнее — это обучение; вопрос в
- * docs/STATUS.md. verify такие уровни не валит, в отчёте — «exception» с причиной (по-английски: это не текст игрока).
- */
-export const TARGET_EXCEPTIONS: Record<number, string> = {
-  3: 'shed 8 and +5 moves: random and greedy bots lose less often than the target',
-  4: 'shed 8 and +5 moves: the greedy bot never loses (target 15%)',
-  5: 'full trailers only: random bot loses 63%, greedy 25% (targets 65% and 30%)',
-  6: 'random bot loses 5 of 8 (62.5%), one run short of 65% with any pattern or field size',
-};
+/** Прогонов случайного и жадного ботов: черновой отбор кандидата и окончательная проверка (она же в verify). */
+export const BOT_RUNS = 64;
+export const CHECK_RUNS = 200;
+/** «Умный» игрок: терпеливый бот, у которого лучший из порогов выбран под уровень; партий на порог. */
+export const SMART_THR = [0.4, 0.6, 0.8, 0.95, 1] as const;
+export const SMART_RUNS = 40;
 
 /** Лучшее решение ботов «по плану» и «терпеливого» (несколько порогов). Infinity — не решили. */
 export function bestMoves(lay: LevelData): number {
@@ -494,18 +491,32 @@ export function bestMoves(lay: LevelData): number {
   return bm;
 }
 
-/** Доли проигрышей случайного и жадного ботов (по BOT_RUNS прогонов с разными зернами). */
-export function botFails(data: LevelData, runs = BOT_RUNS): { rf: number; gf: number } {
-  let rf = 0;
-  let gf = 0;
-  for (let i = 0; i < runs; i++) {
-    if (!sim(data, botRandom, i + 1).win) rf++;
-    if (!sim(data, botGreedy, i + 7).win) gf++;
-  }
-  return { rf: rf / runs, gf: gf / runs };
+/** Партии случайного и жадного ботов: доли проигрышей и чем кончились (зёрна те же, сколько партий ни играй). */
+export function botFails(data: LevelData, runs = BOT_RUNS) {
+  const out = { win: 0, shed: 0, moves: 0, stuck: 0, time: 0 };
+  const lost = [botRandom, botGreedy].map((bot) => {
+    let n = 0;
+    for (let i = 1; i <= runs; i++) {
+      const why = sim(data, bot, i * 13).why;
+      out[why ?? 'win']++;
+      if (why) n++;
+    }
+    return n / runs;
+  });
+  return { rf: lost[0], gf: lost[1], out };
 }
 
-/** Выполнены ли цели плана по ботам (обучение — без целей). */
+/** Доля побед «умного» игрока — на лучшем для уровня пороге терпения. */
+export function smartWin(data: LevelData): number {
+  let best = 0;
+  for (const th of SMART_THR) {
+    let n = 0;
+    for (let i = 1; i <= SMART_RUNS; i++) if (sim(data, botPatient, i * 17, th).win) n++;
+    best = Math.max(best, n / SMART_RUNS);
+  }
+  return best;
+}
+
 /** Урок навеса — на 2-м уровне: доля случайных игр (выезд раз в 2 с), где под навес кто-то встал. */
 export const SHED_LESSON = 2;
 export const SHED_LESSON_MIN = 0.95;
@@ -526,13 +537,42 @@ export function parkRate(data: LevelData, runs = 200): number {
   return parked / runs;
 }
 
-export function meetsTarget(L: number, rep: { rf: number; gf: number }, C: LevelCfg = lvCfg(L)): boolean {
-  if (!C.target) return true;
-  return rep.rf >= C.target && rep.rf <= Math.max(C.rmax, C.target) && rep.gf >= C.gt && rep.gf <= C.gmax;
+/** Насколько уровень мимо целей плана (0 — попал): боты проигрывают мало или слишком часто, «умный» выигрывает редко. */
+export function offTarget(rep: { rf: number; gf: number; sm: number }, C: LevelCfg): number {
+  if (!C.target) return 0;
+  const over = (x: number) => Math.max(0, x);
+  const rmax = Math.max(C.rmax, C.target);
+  return over(C.target - rep.rf) + over(rep.rf - rmax) + 2 * (over(C.gt - rep.gf) + over(rep.gf - C.gmax) + over(C.smart - rep.sm));
 }
 
-/** Лучший уровень из кандидатов: решаемый, ходов = лучшее решение + запас, ближе всего к целям ботов. */
-export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelCfg>; from?: number } = {}): GenReport | null {
+/** Выполнены ли цели плана по ботам (обучение — без целей). */
+export const meetsTarget = (L: number, rep: { rf: number; gf: number; sm: number }, C: LevelCfg = lvCfg(L)) => offTarget(rep, C) < 1e-9;
+
+/**
+ * Оценить раскладку. strict — как в verify (CHECK_RUNS партий); иначе runs партий и без «умного», если уже мимо.
+ * Явно негодные отсеиваются по первым 8 партиям.
+ */
+export function judge(lay: LevelData, C: LevelCfg, runs = BOT_RUNS, strict = false): GenReport | null {
+  const best = bestMoves(lay);
+  if (best === Infinity) return null;
+  const data: LevelData = { ...lay, best, moves: C.slack > 50 ? Infinity : best + C.slack };
+  const rep = (f: { rf: number; gf: number }, sm: number): GenReport => ({ ...data, rf: f.rf, gf: f.gf, sm, sc: -offTarget({ rf: f.rf, gf: f.gf, sm }, C) });
+  if (!C.target) return rep({ rf: 0, gf: 0 }, 1);
+  const quick = botFails(data, 8);
+  if (runs <= 8) return rep(quick, 1);
+  if (quick.rf < C.target - 0.4 || quick.gf < C.gt - 0.4 || quick.gf > C.gmax + 0.4) return rep(quick, 0);
+  const f = botFails(data, runs);
+  if (f.rf < C.target - 0.05 || f.gf < C.gt - 0.05 || f.gf > C.gmax + 0.05) return rep(f, 0);
+  const sm = smartWin(data);
+  if (!strict || sm < C.smart) return rep(f, sm);
+  return rep(botFails(data, CHECK_RUNS), sm);
+}
+
+/**
+ * Лучший уровень из кандидатов: решаемый, ходов = лучшее решение + запас, ближе всего к целям ботов.
+ * runs — партий на отбор; 8 — быстрый запасной путь игры (уровня нет в наборе), без «умного» игрока.
+ */
+export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelCfg>; from?: number; runs?: number; until?: number } = {}): GenReport | null {
   const C = { ...lvCfg(L), ...opts.cfg };
   // Попыток: по умолчанию как в прототипе (70, без решаемого — до 140); заранее (этап 3) можно больше.
   const tries = opts.tries ?? 70;
@@ -540,17 +580,10 @@ export function genLevel(L: number, opts: { tries?: number; cfg?: Partial<LevelC
   // from — с какого кандидата начинать (следующая волна поиска не повторяет прошлую).
   const from = opts.from ?? 0;
   for (let a = 0; a < tries * 2; a++) {
-    if (best && a >= tries) break;
+    if (best && (a >= tries || Date.now() > (opts.until ?? Infinity))) break;
     const lay = genLayout(L, L * 7919 + (from + a) * 131, opts.cfg);
-    if (!lay) continue;
-    const bm = bestMoves(lay);
-    if (bm === Infinity) continue;
-    const moves = C.slack > 50 ? Infinity : bm + C.slack;
-    const withMoves: LevelData = { ...lay, best: bm, moves };
-    const f = C.target ? botFails(withMoves) : { rf: 0, gf: 0 };
-    const rep: GenReport = { ...withMoves, ...f, sc: 0 };
-    const over = rep.gf > C.gmax || rep.rf > C.rmax;
-    rep.sc = Math.min(rep.rf, C.target) + 2 * Math.min(rep.gf, C.gt) - (over ? 2 : 0);
+    const rep = lay && judge(lay, C, opts.runs, true);
+    if (!rep) continue;
     if (!best || rep.sc > best.sc) best = rep;
     if (meetsTarget(L, rep, C)) break;
   }

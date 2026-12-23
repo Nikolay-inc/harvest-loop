@@ -6,7 +6,7 @@ import type { LevelData } from '../core/level';
 import { SEEDS } from './buildings';
 
 /** Уровень в JSON: лимит ходов null — без лимита (в JSON нет Infinity). */
-export type LevelJson = Omit<LevelData, 'moves'> & { moves: number | null; rf?: number; gf?: number };
+export type LevelJson = Omit<LevelData, 'moves'> & { moves: number | null; rf?: number; gf?: number; sm?: number };
 
 const files = import.meta.glob<LevelJson>('../../levels/*.json', { eager: true, import: 'default' });
 
@@ -18,11 +18,11 @@ let movesExtra: Record<number, number> = {};
 export const setMovesExtra = (m: Record<number, number>) => void (movesExtra = m);
 
 export const fromJson = (j: LevelJson): LevelData => ({ ...j, moves: j.moves ?? Infinity });
-export const toJson = (d: LevelData & { rf?: number; gf?: number }): LevelJson => ({
+export const toJson = (d: LevelData & { rf?: number; gf?: number; sm?: number }): LevelJson => ({
   L: d.L, N: d.N, cols: d.cols, g: d.g, rows: d.rows, ...(d.yc ? { yc: d.yc } : {}), SL: d.SL, RC: d.RC,
   moves: Number.isFinite(d.moves) ? d.moves : null, best: d.best, trains: d.trains, E: d.E,
   ...(d.big ? { big: d.big } : {}), ...(d.hay ? { hay: d.hay } : {}), ...(d.gate ? { gate: d.gate } : {}), ...(d.turns ? { turns: d.turns } : {}),
-  ...(d.rf !== undefined ? { rf: d.rf, gf: d.gf } : {}),
+  ...(d.rf !== undefined ? { rf: d.rf, gf: d.gf, sm: d.sm } : {}),
 });
 
 // Уровни дня (этап 10.2): levels/daily/NN_имя.txt — картинка, NN.json — готовый уровень (`npm run gen-daily`).
@@ -47,5 +47,5 @@ export function levelData(L: number): LevelData {
     if (movesExtra[L]) lv.moves = Math.max(lv.best ?? 1, lv.moves + movesExtra[L]);
     return lv;
   }
-  return genLevel(L) ?? fromJson(LEVELS[((L - 1) % 30) + 1]) ?? genLevel(((L - 1) % 30) + 1)!;
+  return genLevel(L, { runs: 8 }) ?? fromJson(LEVELS[((L - 1) % 30) + 1]) ?? genLevel(((L - 1) % 30) + 1, { runs: 8 })!;
 }

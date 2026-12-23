@@ -1,23 +1,41 @@
-// npm run gen-levels [-- 1-30 | 5 7] — готовые уровни в levels/NNN.json.
+// npm run gen-levels [-- 1-30 | 5 7] [--new] — готовые уровни в levels/NNN.json.
+// Уровень, который уже лежит в levels/ и попадает в нынешние цели, остаётся (обновляются навес и лимит ходов); --new —
+// собрать заново всё равно.
 // На уровень — до 140 кандидатов основного узора; не попал в цели ботов — запасные варианты (другой узор, больше
 // перестановок, поле другого размера), берётся первый, попавший в цели, иначе лучший из всех. Проверка — npm run verify.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { botFails, genLevel, lvCfg, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN, TARGET_EXCEPTIONS, type GenReport, type LevelCfg } from '../src/core/gen';
+import { botFails, genLevel, judge, lvCfg, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN, type GenReport, type LevelCfg } from '../src/core/gen';
 import { mechanicsOf } from '../src/core/level';
-import { toJson } from '../src/data/levels';
+import { fromJson, toJson, type LevelJson } from '../src/data/levels';
 import { levelPath, parseRange, readPic } from './levelsIO';
 
 const VARIANTS: Partial<LevelCfg>[] = [{}, { pat: 'rings1' }, { pat: 'halves' }, { pat: 'quads' }, { perturb: 0.6 }, { pat: 'rings1', perturb: 0.6 }, { pat: 'halves', perturb: 0.6 }, { pat: 'quads', perturb: 0.6 }, { dens: 1 }, { dens: 1, perturb: 0.6 }];
 
+/** Первые уровни: поезда короткие, и навес переполняется, только если порядок поездов сбит сильнее. */
+const EARLY: Partial<LevelCfg>[] = [0.8, 1].flatMap((perturb) => (['rings1', 'halves', 'quads'] as const).flatMap((pat) => [4, 6].map((jump) => ({ perturb, pat, jump }))));
+
 /** Сколько искать уровень, попадающий в цели, прежде чем взять лучший из найденных. */
 const BUDGET_MS = Number(process.env.BUDGET ?? 45) * 1000;
 
-/** Собрать один уровень и записать JSON. false — мимо целей (и не исключение). */
+const fresh = process.argv.includes('--new');
+const stats = (lv: GenReport) => `best ${lv.best} ходов ${lv.moves} случ ${lv.rf.toFixed(2)} жадн ${lv.gf.toFixed(2)} умный ${lv.sm.toFixed(2)}`;
+
+/** Собрать один уровень и записать JSON. false — мимо целей. */
 function build(L: number): boolean {
   const t0 = Date.now();
   const pic = readPic(L);
+  if (!fresh && existsSync(levelPath(L))) {
+    const C = lvCfg(L);
+    const old = fromJson(JSON.parse(readFileSync(levelPath(L), 'utf8')) as LevelJson);
+    const lv = judge({ ...old, SL: C.SL, RC: C.RC }, C, undefined, true);
+    if (lv && meetsTarget(L, lv, C) && (L !== SHED_LESSON || parkRate(lv) >= SHED_LESSON_MIN)) {
+      writeFileSync(levelPath(L), JSON.stringify(toJson(lv)) + '\n');
+      console.log(`L${L} прежний ${stats(lv)} ✓ ${Date.now() - t0} мс`);
+      return true;
+    }
+  }
   let best: GenReport | null = null;
   let used: Partial<LevelCfg> = {};
   // Последний запасной на Хуторе — поле на клетку больше или меньше (в пределах 6×6–7×7 плана).
@@ -35,14 +53,13 @@ function build(L: number): boolean {
     }
     return false;
   }
-  const variants: Partial<LevelCfg>[] = pic ? [{ pic, N: pic.length }] : L <= 30 && L > 2 ? [...VARIANTS, other, { ...other, perturb: 0.6 }] : VARIANTS;
+  const variants: Partial<LevelCfg>[] = pic ? [{}, { perturb: 0.6 }, { dens: 1 }, { dens: 1, perturb: 0.6 }].map((v) => ({ ...v, pic, N: pic.length })) : L <= 30 && L > 2 ? [...VARIANTS, other, { ...other, perturb: 0.6 }, ...(L <= 7 ? EARLY : [])] : VARIANTS;
   // Волнами: все варианты по 140 кандидатов, не вышло — следующие кандидаты тех же вариантов, пока есть время.
-  // Известные исключения (TARGET_EXCEPTIONS) и картинки — одна волна.
-  const waves = pic || TARGET_EXCEPTIONS[L] ? 1 : 20;
+  const waves = 40;
   search: for (let w = 0; w < waves; w++) {
     for (const cfg of variants) {
       if (best && Date.now() - t0 > BUDGET_MS) break search;
-      const lv = genLevel(L, { tries: 140, cfg, from: w * 280 });
+      const lv = genLevel(L, { tries: 140, cfg, from: w * 280, until: t0 + BUDGET_MS });
       if (!lv) continue;
       if (meetsTarget(L, lv, { ...lvCfg(L), ...cfg })) {
         [best, used] = [lv, cfg];
@@ -57,9 +74,9 @@ function build(L: number): boolean {
   }
   const ok = meetsTarget(L, best, { ...lvCfg(L), ...used });
   writeFileSync(levelPath(L), JSON.stringify(toJson(best)) + '\n');
-  const how = 'pic' in used ? 'картинка' : JSON.stringify(used);
-  console.log(`L${L} N${best.N} поездов ${best.trains.length} best ${best.best} ходов ${best.moves} случ ${best.rf.toFixed(2)} жадн ${best.gf.toFixed(2)} ${mechanicsOf(best).join('+')} ${how} ${ok ? '✓' : TARGET_EXCEPTIONS[L] ? '(исключение)' : '✗ мимо целей'} ${Date.now() - t0} мс`);
-  return ok || !!TARGET_EXCEPTIONS[L];
+  const how = JSON.stringify({ ...used, ...(used.pic ? { pic: 'картинка' } : {}) });
+  console.log(`L${L} N${best.N} поездов ${best.trains.length} ${stats(best)} ${mechanicsOf(best).join('+')} ${how} ${ok ? '✓' : '✗ мимо целей'} ${Date.now() - t0} мс`);
+  return ok;
 }
 
 mkdirSync('levels', { recursive: true });
@@ -71,7 +88,7 @@ else {
   // Уровни независимы — считаем в нескольких процессах (на пару ядер меньше, чем есть).
   const queue = levels.slice();
   const run = (L: number) => new Promise<void>((done) => {
-    const p = spawn('npx', ['vite-node', 'scripts/gen-levels.ts', '--', '--one', String(L)], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const p = spawn('npx', ['vite-node', 'scripts/gen-levels.ts', '--', '--one', ...(fresh ? ['--new'] : []), String(L)], { stdio: ['ignore', 'inherit', 'inherit'] });
     p.on('exit', (code) => {
       if (code) bad++;
       done();
