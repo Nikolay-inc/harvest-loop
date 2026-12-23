@@ -13,7 +13,7 @@ if (!existsSync(join(site, '.git'))) {
 const dir = join(site, 'legal', 'harvest-loop');
 mkdirSync(dir, { recursive: true });
 let changed = 0;
-for (const [from, name] of [...readdirSync('site').map((f): [string, string] => [join('site', f), f]), ['public/favicon.svg', 'favicon.svg'] as [string, string]]) {
+for (const [from, name] of [...readdirSync('site').map((f): [string, string] => [join('site', f), f]), ['public/favicon.png', 'favicon.png'] as [string, string]]) {
   const to = join(dir, name);
   if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) continue;
   copyFileSync(from, to);

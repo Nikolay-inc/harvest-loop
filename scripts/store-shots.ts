@@ -107,7 +107,7 @@ const SHOTS: { text: string; make: (size: Size) => Promise<Page> }[] = [
 async function frame(size: Size, png: Buffer, text: string, path: string) {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr });
   const page = await ctx.newPage();
-  await page.goto(`${url}favicon.svg`);
+  await page.goto(`${url}favicon.png`);
   const top = Math.round(size.height * 0.17);
   const w = Math.round(size.width * 0.86);
   await page.evaluate(

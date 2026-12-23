@@ -1,120 +1,112 @@
-// npm run icons — иконка-заглушка и заставка, нарисованные кодом (без внешних картинок): оранжевый трактор на поле.
-// Пишет исходники в assets/ (icon-only, icon-foreground, icon-background, splash, splash-dark), дальше
-// `capacitor-assets generate` нарезает их под Android и iOS. Настоящая иконка придёт с графикой (этап 8).
+// npm run icons — иконка и заставка из нарисованной картинки assets/src/app_icon.jpg (трактор с сеном на сиянии).
+// Трактор вырезается по тёмному контуру, фон с лучами рисуется заново: картинка не квадратная, а слоям Android нужны
+// отдельно фон и предмет. Пишет assets/*.png (их нарезает `capacitor-assets generate`), значок вкладки в public/ и
+// иконку для Google Play в artifacts/store/.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
 
-type RGBA = [number, number, number, number];
-type Shape = (x: number, y: number) => RGBA | null;
+const SRC = 'assets/src/app_icon.jpg';
+/** Светлее этого — фон или сено; контур темнее и останавливает заливку. */
+const LIGHT = 150;
+/** Разрывы контура до стольких px закрываются. */
+const GAP = 7;
 
-const rgb = (h: string, a = 255): RGBA => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), a];
-
-const GRASS = rgb('#6fbf4f');
-const SOIL = rgb('#8a5a32');
-const ROW = rgb('#6b4426');
-const ORANGE = rgb('#ff8a1f');
-const GLASS = rgb('#d8f0fb');
-const TYRE = rgb('#2b2f33');
-const HUB = rgb('#ffcf26');
-
-const rect = (x0: number, y0: number, x1: number, y1: number, c: RGBA, r = 0): Shape => (x, y) => {
-  if (x < x0 || x > x1 || y < y0 || y > y1) return null;
-  const dx = Math.max(x0 + r - x, 0, x - (x1 - r));
-  const dy = Math.max(y0 + r - y, 0, y - (y1 - r));
-  return dx * dx + dy * dy <= r * r ? c : null;
-};
-const circle = (cx: number, cy: number, r: number, c: RGBA): Shape => (x, y) => ((x - cx) ** 2 + (y - cy) ** 2 <= r * r ? c : null);
-
-/** Трактор в единичном квадрате, сдвиг и масштаб вокруг центра. */
-function tractor(k = 1): Shape[] {
-  const t = (v: number) => 0.5 + (v - 0.5) * k;
-  const s = (v: number) => v * k;
-  return [
-    rect(t(0.3), t(0.2), t(0.35), t(0.36), TYRE, s(0.015)),
-    rect(t(0.2), t(0.34), t(0.66), t(0.58), ORANGE, s(0.05)),
-    rect(t(0.46), t(0.16), t(0.7), t(0.44), ORANGE, s(0.04)),
-    rect(t(0.49), t(0.19), t(0.67), t(0.36), GLASS, s(0.025)),
-    circle(t(0.32), t(0.6), s(0.15), TYRE),
-    circle(t(0.32), t(0.6), s(0.06), HUB),
-    circle(t(0.69), t(0.64), s(0.105), TYRE),
-    circle(t(0.69), t(0.64), s(0.042), HUB),
-  ];
+/** Залить снаружи всё, что не стена; вернуть залитое. */
+function outside(wall: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const go = (i: number) => {
+    if (wall[i] || out[i]) return;
+    out[i] = 1;
+    stack.push(i);
+  };
+  for (let x = 0; x < w; x++) (go(x), go((h - 1) * w + x));
+  for (let y = 0; y < h; y++) (go(y * w), go(y * w + w - 1));
+  for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
+    const x = i % w;
+    if (x) go(i - 1);
+    if (x < w - 1) go(i + 1);
+    if (i >= w) go(i - w);
+    if (i < w * (h - 1)) go(i + w);
+  }
+  return out;
 }
 
-function field(): Shape[] {
-  const rows: Shape[] = [];
-  for (let i = 0; i < 4; i++) rows.push(rect(0, 0.7 + i * 0.08, 1, 0.715 + i * 0.08, ROW));
-  return [rect(0, 0, 1, 1, GRASS), rect(0, 0.66, 1, 1, SOIL), ...rows];
-}
-
-/** Рисует слои в квадрат size×size; ss — сглаживание (подвыборок на сторону). */
-function render(size: number, shapes: Shape[], bg: RGBA = [0, 0, 0, 0], ss = 3): Buffer {
-  const px = Buffer.alloc(size * size * 4);
-  for (let py = 0; py < size; py++) {
-    for (let pxi = 0; pxi < size; pxi++) {
-      const acc = [0, 0, 0, 0];
-      for (let sy = 0; sy < ss; sy++) {
-        for (let sx = 0; sx < ss; sx++) {
-          const x = (pxi + (sx + 0.5) / ss) / size;
-          const y = (py + (sy + 0.5) / ss) / size;
-          let c = bg;
-          for (const sh of shapes) c = sh(x, y) ?? c;
-          acc[0] += c[0] * c[3];
-          acc[1] += c[1] * c[3];
-          acc[2] += c[2] * c[3];
-          acc[3] += c[3];
-        }
-      }
-      const o = (py * size + pxi) * 4;
-      const a = acc[3] / (ss * ss);
-      px[o] = acc[3] ? Math.round(acc[0] / acc[3]) : 0;
-      px[o + 1] = acc[3] ? Math.round(acc[1] / acc[3]) : 0;
-      px[o + 2] = acc[3] ? Math.round(acc[2] / acc[3]) : 0;
-      px[o + 3] = Math.round(a);
+/** Всё ближе r px к отмеченному (круглая кисть). */
+function grow(m: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const out = new Uint8Array(m);
+  const brush: [number, number][] = [];
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) brush.push([x, y]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!m[y * w + x]) continue;
+      for (const [dx, dy] of brush) if (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h) out[(y + dy) * w + x + dx] = 1;
     }
   }
-  return px;
+  return out;
 }
 
-const CRC = new Int32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c;
-});
-function crc32(buf: Buffer): number {
-  let c = -1;
-  for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ -1) >>> 0;
-}
-function chunk(type: string, data: Buffer): Buffer {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([len, body, crc]);
-}
-/** RGBA-пиксели → PNG. */
-export function png(size: number, rgba: Buffer): Buffer {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const raw = Buffer.alloc(size * (size * 4 + 1));
-  for (let y = 0; y < size; y++) rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+/** Трактор с прозрачным фоном, обрезанный по краям. */
+async function cutTractor(): Promise<Buffer> {
+  const { data, info } = await sharp(SRC).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = 0.3 * data[i * 3] + 0.59 * data[i * 3 + 1] + 0.11 * data[i * 3 + 2] > LIGHT ? 0 : 1;
+  // Контур сена местами прерван: утолщаем стены, заливаем снаружи и возвращаем край на место.
+  const far = grow(outside(grow(dark, w, h, GAP), w, h), w, h, GAP);
+  const wall = new Uint8Array(w * h);
+  for (let i = 0; i < wall.length; i++) wall[i] = dark[i] || !far[i] ? 1 : 0;
+  const bg = outside(wall, w, h);
+  const mask = Buffer.alloc(w * h);
+  for (let i = 0; i < mask.length; i++) mask[i] = bg[i] ? 0 : 255;
+  // Край чуть внутрь и мягкий: снаружи контура — отсвет сияния.
+  const alpha = await sharp(mask, { raw: { width: w, height: h, channels: 1 } }).blur(1.1).linear(1.9, -150).extractChannel(0).raw().toBuffer();
+  const png = await sharp(data, { raw: { width: w, height: h, channels: 3 } }).joinChannel(alpha, { raw: { width: w, height: h, channels: 1 } }).png().toBuffer();
+  return sharp(png).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
 }
 
-mkdirSync('assets', { recursive: true });
-const out = (name: string, size: number, shapes: Shape[], ss?: number) => {
-  writeFileSync(`assets/${name}.png`, png(size, render(size, shapes, [0, 0, 0, 0], ss)));
-  console.log(`assets/${name}.png ${size}×${size}`);
+/** Солнечный фон с лучами, как на картинке. */
+const backdrop = (size: number) => {
+  const rays = Array.from({ length: 14 }, (_, i) => {
+    const [a, d] = [(i / 14) * Math.PI * 2 + 0.12, 0.11];
+    const p = (t: number) => `${512 + Math.cos(t) * 900},${520 + Math.sin(t) * 900}`;
+    return `<polygon points="512,520 ${p(a - d)} ${p(a + d)}" fill="url(#r)"/>`;
+  }).join('');
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024"><defs>
+<radialGradient id="b" gradientUnits="userSpaceOnUse" cx="512" cy="520" r="730"><stop offset="0" stop-color="#fff0a0"/><stop offset=".38" stop-color="#ffd64d"/><stop offset=".68" stop-color="#cfd84e"/><stop offset="1" stop-color="#7cc142"/></radialGradient>
+<radialGradient id="r" gradientUnits="userSpaceOnUse" cx="512" cy="520" r="730"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></radialGradient></defs>
+<rect width="1024" height="1024" fill="url(#b)"/>${rays}</svg>`);
 };
-out('icon-only', 1024, [...field(), ...tractor(0.92)]);
-out('icon-background', 1024, field());
-// Передний слой адаптивной иконки Android: всё важное — в центральных 66 %.
-out('icon-foreground', 1024, tractor(0.62));
-out('splash', 2732, [rect(0, 0, 1, 1, GRASS), ...tractor(0.22)], 1);
-out('splash-dark', 2732, [rect(0, 0, 1, 1, GRASS), ...tractor(0.22)], 1);
+
+const cut = await cutTractor();
+/** Трактор шириной share от стороны посередине прозрачного квадрата. */
+const layer = async (size: number, share: number) => {
+  const pic = await sharp(cut).resize({ width: Math.round(size * share) }).png().toBuffer({ resolveWithObject: true });
+  return sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: pic.data, left: Math.round((size - pic.info.width) / 2), top: Math.round((size - pic.info.height) / 2) }])
+    .png()
+    .toBuffer();
+};
+const icon = async (size: number, share: number) => sharp(backdrop(size)).composite([{ input: await layer(size, share) }]).removeAlpha().png().toBuffer();
+const save = async (file: string, png: Buffer | sharp.Sharp) => {
+  await sharp(Buffer.isBuffer(png) ? png : await png.png().toBuffer()).png({ compressionLevel: 9 }).toFile(file);
+  console.log(file);
+};
+
+mkdirSync('artifacts/store', { recursive: true });
+const full = await icon(1024, 0.9);
+await save('assets/icon-only.png', full);
+await save('assets/icon-background.png', sharp(backdrop(1024)));
+// Слой Android телефон обрезает кругом: углы картинки пропадут.
+await save('assets/icon-foreground.png', await layer(1024, 0.8));
+const splash = sharp({ create: { width: 2732, height: 2732, channels: 3, background: '#6fbf4f' } }).composite([{ input: await layer(2732, 0.3) }]);
+const sheet = await splash.png().toBuffer();
+await save('assets/splash.png', sheet);
+await save('assets/splash-dark.png', sheet);
+await save('artifacts/store/icon-512.png', sharp(full).resize(512));
+// Вкладка браузера: крупнее и со скруглением; значок «На экран „Домой“» скругляет сам телефон.
+const round = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" rx="210"/></svg>');
+const tab = await sharp(await icon(1024, 0.97)).composite([{ input: round, blend: 'dest-in' }]).png().toBuffer();
+await save('public/favicon.png', sharp(tab).resize(96));
+await save('public/apple-touch-icon.png', sharp(full).resize(180));
