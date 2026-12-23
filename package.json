@@ -26,6 +26,7 @@
     "gen-market": "vite-node scripts/gen-market.ts",
     "android:bundle": "vite-node scripts/android-bundle.ts --",
     "ios:version": "vite-node scripts/ios-version.ts",
+    "brand": "vite-node scripts/brand.ts --",
     "legal:sync": "vite-node scripts/legal-sync.ts --",
     "store-shots": "vite-node scripts/store-shots.ts --",
     "promo": "vite-node scripts/promo.ts --"

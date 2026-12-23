@@ -1,4 +1,4 @@
--- Harvest Loop: время сервера — защита от перевода часов на ферме (src/farm/clock.ts).
+-- Hay Wagon: время сервера — защита от перевода часов на ферме (src/farm/clock.ts).
 -- Выполнить один раз в Supabase: Dashboard → SQL Editor → вставить файл целиком → Run (после 001_init.sql).
 create or replace function public.server_now()
 returns bigint

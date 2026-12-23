@@ -1,6 +1,7 @@
 // npm run promo — промо-ролик для сторов, 26 с, 1080×1920, 30 кадров/с, без звука → artifacts/store/promo.mp4.
 // Кадры — настоящая игра по шагам 1/30 с (уровни проходит бот), подписи поверх; кодирует сам Chrome (WebCodecs, H.264).
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { GAME_TITLE } from '../src/brand';
 import { levelData } from '../src/data/levels';
 import { emptySave } from '../src/state/save';
 import { richSave } from './richSave';
@@ -17,7 +18,7 @@ const CLIPS = [
   { scene: 'Farm', data: {}, sec: 6, skip: 1, text: 'Turn the harvest into a cozy farm' },
   { scene: 'Level', data: { level: 66 }, plan: winner(levelData(66)), sec: 5, skip: 3, text: 'New twists every 10 levels' },
   { scene: 'Market', data: { stage: 6 }, sec: 4, skip: 2, text: 'Load up at the Market' },
-  { scene: 'Farm', data: {}, sec: 3, skip: 1, text: 'Harvest Loop', end: true },
+  { scene: 'Farm', data: {}, sec: 3, skip: 1, text: GAME_TITLE, end: true },
 ];
 
 const { server, browser, url } = await startStage(5195);

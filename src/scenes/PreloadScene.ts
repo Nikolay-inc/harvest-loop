@@ -4,6 +4,7 @@
 // экран проверки картинок.
 
 import Phaser from 'phaser';
+import { GAME_TITLE } from '../brand';
 import { t } from '../i18n';
 import { H, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
@@ -59,7 +60,7 @@ export class PreloadScene extends Phaser.Scene {
       train.add([tr.setScale(150 / tr.height), tc.setScale(150 / tc.height)]);
       if (motionOn()) this.tweens.add({ targets: train, y: train.y - 24, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
-    this.add.text(W / 2, cy + 20, t('app_title'), labelStyle(130)).setOrigin(0.5);
+    this.add.text(W / 2, cy + 20, GAME_TITLE, labelStyle(130)).setOrigin(0.5);
     addRibbon(this, W / 2, cy + 160, 720, t('app_subtitle'));
     const bar = addProgressBar(this, W / 2, cy + 330, 640, 60);
     this.add.text(W / 2, cy + 420, t('loading'), labelStyle(TYPE.body)).setOrigin(0.5);

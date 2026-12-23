@@ -1,12 +1,13 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { GAME_TITLE } from './src/brand';
 
-// Мобильное приложение Harvest Loop. appId закрепляется за приложением в Google Play и App Store при первой
+// Мобильное приложение. appId закрепляется за приложением в Google Play и App Store при первой
 // загрузке — потом не менять. Сборка для приложения — npm run build:app (относительные пути, base './').
 const BG = '#6fbf4f';
 
 const config: CapacitorConfig = {
   appId: 'com.severgames.harvestloop',
-  appName: 'Harvest Loop',
+  appName: GAME_TITLE,
   webDir: 'dist',
   backgroundColor: BG,
   ios: {

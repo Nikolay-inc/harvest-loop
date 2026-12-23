@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Harvest Loop</string>
-    <string name="title_activity_main">Harvest Loop</string>
+    <string name="app_name">Hay Wagon</string>
+    <string name="title_activity_main">Hay Wagon</string>
     <string name="package_name">com.severgames.harvestloop</string>
     <string name="custom_url_scheme">com.severgames.harvestloop</string>
 </resources>

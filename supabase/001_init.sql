@@ -1,4 +1,4 @@
--- Harvest Loop: облачные сохранения и удаление аккаунта (как в Tinker Stack, отдельный проект Supabase).
+-- Hay Wagon: облачные сохранения и удаление аккаунта (как в Tinker Stack, отдельный проект Supabase).
 -- Выполнить один раз в Supabase: Dashboard → SQL Editor → вставить файл целиком → Run.
 
 -- Одна строка на игрока: сохранение без настроек устройства (jsonb, src/state/merge.ts → CloudPayload).

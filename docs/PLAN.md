@@ -22,7 +22,7 @@ Dec 20, 2026 · @Николай
 
 | Решение | Варианты | По умолчанию | Нужно к шагу |
 | --- | --- | --- | --- |
-| Название | Harvest Loop · Tractor Trail · Farm Lanes · своё | «Harvest Loop: Farm Puzzle» — проверить, что имя свободно в обоих сторах | 1.1 |
+| Название | Решено 23.12.2026 | «Hay Wagon: Tractor Farm» (прежнее оказалось занято). Меняется одной командой — `npm run brand`; bundle id, адрес сайта и репозиторий прежние | 1.1 |
 | Bundle id | `com.severgames.<имя>` | `com.severgames.harvestloop` | 1.1 |
 | Ориентация | Вертикальная · горизонтальная | Вертикальная, как в прототипе | 1.1 |
 | Главный экран | Ферма с кнопкой «Играть» · отдельная тропа уровней | Ферма — главный экран, тропы нет. Номер уровня на кнопке, рост видно по карте и званию фермы | 1.2 |
@@ -287,7 +287,7 @@ Dec 20, 2026 · @Николай
 **Этап 1 · Фундамент**
 
 ```text
-Этап 1 «Фундамент» по плану docs/PLAN.md. Новая игра Sever Games — фермерская головоломка «Harvest Loop: Farm Puzzle». Рабочий прототип механики и фермы — docs/prototype/index.html (один HTML-файл, логика уровня — функции genLayout, Level и боты). Создай репозиторий Nikolay-inc/harvest-loop на основе Nikolay-inc/tinker-stack: тот же стек (Phaser 3, TypeScript, Vite, Capacitor 7, Supabase), структура папок, i18n, сохранения, аккаунты, CI и деплой на GitHub Pages. Убери механику полок, мастерскую и трассу Tinker Stack; общие модули (save, cloud, i18n, ads, iap, analytics) оставь, рекламу и покупки — заглушками.
+Этап 1 «Фундамент» по плану docs/PLAN.md. Новая игра Sever Games — фермерская головоломка «Hay Wagon: Tractor Farm». Рабочий прототип механики и фермы — docs/prototype/index.html (один HTML-файл, логика уровня — функции genLayout, Level и боты). Создай репозиторий Nikolay-inc/harvest-loop на основе Nikolay-inc/tinker-stack: тот же стек (Phaser 3, TypeScript, Vite, Capacitor 7, Supabase), структура папок, i18n, сохранения, аккаунты, CI и деплой на GitHub Pages. Убери механику полок, мастерскую и трассу Tinker Stack; общие модули (save, cloud, i18n, ads, iap, analytics) оставь, рекламу и покупки — заглушками.
 
 1.1 Название и bundle id com.severgames.harvestloop в capacitor.config, package.json, index.html; только вертикальная ориентация (iOS и Android); иконка-заглушка; языки en (основной) и ru. В CLAUDE.md: описание игры, раздел «Работа по плану» как в tinker-stack, ссылки на docs/PLAN.md и docs/prototype/index.html.
 

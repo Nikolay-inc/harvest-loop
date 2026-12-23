@@ -1,9 +1,9 @@
-# Harvest Loop — English (en)
+# Hay Wagon — English (en)
 
 ## Google Play
 
 ### Title
-Harvest Loop: Farm Puzzle
+Hay Wagon: Tractor Farm
 
 ### Short description
 Send tractors around the field, gather every crop and grow a cozy farm.
@@ -11,7 +11,7 @@ Send tractors around the field, gather every crop and grow a cozy farm.
 ### Full description
 The field is ripe and the tractors are lined up in the yard. Tap a tractor to send it onto the ring road: it drives around the field, picks the crops of its own color and leaves when its trailers are full. Sounds easy? Every launch costs a move, and a half-empty tractor has to wait in the shed. Plan the order, and the whole field will be cleared.
 
-Harvest Loop is a relaxing puzzle with no timers and no lives. The harvest you gather builds your farm: a windmill, a bakery, a town hall and dozens of decorations, all on one map that keeps growing.
+Hay Wagon is a relaxing puzzle with no timers and no lives. The harvest you gather builds your farm: a windmill, a bakery, a town hall and dozens of decorations, all on one map that keeps growing.
 
 90 LEVELS
 • A new twist every 10 levels: weeds, covered tractors, giant pumpkins, gates and keys, hay bales, turning arrows, combines
@@ -41,13 +41,13 @@ Free to play. Reward videos play only when you choose; the store has coin and bo
 ## App Store
 
 ### Name
-Harvest Loop: Farm Puzzle
+Hay Wagon: Tractor Farm
 
 ### Subtitle
-Tractors, crops & a cozy farm
+Cozy harvest & crop puzzle
 
 ### Keywords
-tractor,harvest,farm,sort,color,logic,brain,relax,offline,garden,village,build,decorate,crops,jam
+truck,barn,country,sort,color,logic,brain,relax,offline,garden,village,build,decorate,crops,jam
 
 ### Promotional text
 Send tractors around the field, gather every crop and turn the harvest into a farm of your own. No timers, no lives.

@@ -17,7 +17,7 @@
 Вставить первым сообщением в чат ChatGPT:
 
 ```text
-You are the lead artist for a mobile puzzle game "Harvest Loop: Farm Puzzle" (portrait 9:16). Use one consistent style for every image in this chat: bright, cozy, hand-painted 2D cartoon game art with the polish of top-grossing casual farm games. Chunky rounded shapes, soft cel shading with gentle gradients, thin warm dark-brown outlines (#4A2E1B), warm late-afternoon light from the top-left, small soft contact shadows, saturated but not neon colors, silhouettes that stay readable at small sizes.
+You are the lead artist for a mobile puzzle game "Hay Wagon: Tractor Farm" (portrait 9:16). Use one consistent style for every image in this chat: bright, cozy, hand-painted 2D cartoon game art with the polish of top-grossing casual farm games. Chunky rounded shapes, soft cel shading with gentle gradients, thin warm dark-brown outlines (#4A2E1B), warm late-afternoon light from the top-left, small soft contact shadows, saturated but not neon colors, silhouettes that stay readable at small sizes.
 Crop colors are fixed and also used for the vehicles that collect them: carrot orange #FF8A1F, cabbage green #45B844, wheat yellow #F0BF25, tomato red #E8423F, eggplant purple #8A4FD0, blueberry blue #3B78E0.
 Never draw text, letters, numbers, logos, watermarks or UI labels.
 When I ask for a sprite sheet: a real transparent background (PNG with alpha), every object fully separate with generous empty space around it, all objects at the same scale and viewing angle, arranged in a clean grid in exactly the order I list.

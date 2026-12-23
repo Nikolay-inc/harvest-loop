@@ -1,4 +1,4 @@
-# Проект: Harvest Loop: Farm Puzzle — ферма-головоломка
+# Проект: Hay Wagon: Tractor Farm — ферма-головоломка
 
 Четвёртая игра Sever Games: лёгкая головоломка про тракторы и урожай с фермой, которая растёт на одной карте. Собрана на основе Tinker Stack (`Nikolay-inc/tinker-stack`, локально `../tinker-stack`): тот же стек и общие модули, без механики полок, мастерской и трассы.
 
@@ -48,7 +48,7 @@
 
 ## Фундамент (этап 1.1)
 
-- Название — «Harvest Loop: Farm Puzzle» (`index.html`, в приложениях — «Harvest Loop»), bundle id `com.severgames.harvestloop` (`capacitor.config.ts`, `android/app/build.gradle`, `ios/App/App.xcodeproj`), версия — `package.json` (0.1.0), номер сборки — число коммитов (`src/version.ts`, `versionLabel`).
+- Название — «Hay Wagon: Tractor Farm», в приложениях — «Hay Wagon». Живёт в `src/brand.ts`; сменить везде — `npm run brand -- "Название" "Подзаголовок"`, подзаголовок переводится (`app_subtitle`). Ключ сохранения, адрес сайта и репозиторий — прежние (`harvest-loop`). Bundle id `com.severgames.harvestloop` (`capacitor.config.ts`, `android/app/build.gradle`, `ios/App/App.xcodeproj`), версия — `package.json` (0.1.0), номер сборки — число коммитов (`src/version.ts`, `versionLabel`).
 - Только портрет: Android — `android:screenOrientation="portrait"` у `MainActivity`; iOS — `UISupportedInterfaceOrientations` (и `~ipad`) только `Portrait`, `UIRequiresFullScreen` (иначе App Store требует все ориентации на iPad); веб — раскладка 1080×1920 по центру экрана.
 - iOS-проект — Capacitor через SPM, CocoaPods не нужен. У CLI 7.6.10 ошибка: `cap add ios --packagemanager SPM` всё равно просит CocoaPods (флаг переводится в нижний регистр и не распознаётся), поэтому `ios/` развёрнут из `node_modules/@capacitor/cli/assets/ios-spm-template.tar.gz` и `npx cap sync ios`.
 - Иконка и заставка — заглушки из кода: оранжевый трактор на траве над грядками (`scripts/make-icons.ts`, PNG без внешних библиотек). Favicon — `public/favicon.svg`.

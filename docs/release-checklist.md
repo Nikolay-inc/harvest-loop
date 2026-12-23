@@ -1,4 +1,4 @@
-# Чек-лист релиза Harvest Loop
+# Чек-лист релиза Hay Wagon
 
 Что сделать руками, чтобы игра попала в Google Play и App Store. Код, тексты и страницы готовы; ключи и аккаунты — ваши.
 Пакет и bundle ID — `com.severgames.harvestloop`. Почта поддержки — `severgamessupport@gmail.com`.
@@ -61,7 +61,7 @@ npm run legal:sync
 
 ## 4. iOS
 
-1. В Apple Developer — App ID `com.severgames.harvestloop` с In-App Purchase; в App Store Connect — приложение «Harvest Loop: Farm Puzzle».
+1. В Apple Developer — App ID `com.severgames.harvestloop` с In-App Purchase; в App Store Connect — приложение «Hay Wagon: Tractor Farm».
 2. `npm run cap:ios` — версия, сборка и Xcode. В Signing & Capabilities выбрать команду, затем Product → Archive → Distribute.
 3. App Privacy: почта, прогресс, рекламный ID (отслеживание — по запросу ATT), события, покупки.
 4. TestFlight: вход, покупка в песочнице, «Восстановить покупки», напоминания, вырез и полоска «домой».

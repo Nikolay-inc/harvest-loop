@@ -4,6 +4,7 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { planNotes } from './data/daily';
 import { dayKey } from './data/quests';
+import { GAME_TITLE } from './brand';
 import { t } from './i18n';
 import { isNative } from './platform';
 import { SaveService } from './state/save';
@@ -33,7 +34,7 @@ export async function scheduleNotes(now = Date.now()) {
   const list = planNotes(SaveService.load(), now).slice(0, IDS.length);
   planned = list.map((n) => n.at);
   await LocalNotifications.schedule({
-    notifications: list.map((n, i) => ({ id: IDS[i], title: 'Harvest Loop', body: t(TEXT[n.kind]), schedule: { at: new Date(n.at), allowWhileIdle: false } })),
+    notifications: list.map((n, i) => ({ id: IDS[i], title: GAME_TITLE, body: t(TEXT[n.kind]), schedule: { at: new Date(n.at), allowWhileIdle: false } })),
   }).catch(() => undefined);
 }
 
