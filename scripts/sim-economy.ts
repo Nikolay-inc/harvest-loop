@@ -2,7 +2,7 @@
 // простой стратегии. Отчёт docs/economy.md: когда что куплено и сходятся ли цели — постройки открываются равномерно, к
 // 90-му уровню открыты все участки, это 2–3 недели игры. Меняешь цены, уровни или таймеры — перезапусти.
 import { writeFileSync } from 'node:fs';
-import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, SEEDS, SHOP_DECO, TITLES, type ItemType, type Seed } from '../src/data/buildings';
+import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
 import { claimFarmer, openStarChest } from '../src/data/chests';
 import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/daily';
 import { enterMarket, marketOpen, winStage } from '../src/data/market';
@@ -120,9 +120,8 @@ function farmRound(now: number) {
   });
 }
 const seen = new Map<string, number>();
-/** Сколько уровней участок ждал монет; на каком уровне пришло звание. */
+/** Сколько уровней участок ждал монет. */
 const waited: number[] = [];
-const titles: number[] = [];
 /** Полных прицепов на уровне по культурам. */
 function trailers(L: number): Ch.Bag {
   const data = levelData(L);
@@ -167,8 +166,6 @@ function spend(day: number, now: number) {
     break;
   }
   const got = F.claimCozy(d);
-  const title = F.claimTitle(d);
-  if (title !== null) titles[title] = d.level;
   if (got) {
     earned.cozyCoins += got.coins;
     log.push({ day, level: d.level, what: `уют ${got.step}` });
@@ -182,8 +179,8 @@ const share = () => {
   const lv = d.buildings.filter((b) => canUpgrade(F.typeOf(b))).reduce((s, b) => s + b.lv, 0);
   return { items: open.filter((t) => F.owned(d, t) > 0).length / open.length, levels: lv / (ITEM_TYPES.filter(canUpgrade).length * 3) };
 };
-type Mark = ReturnType<typeof share> & { day: number; cozy: number; title: number; plots: number; coins: number; harvest: number; farmer: number };
-const mark = (day: number): Mark => ({ day, ...share(), cozy: F.cozy(d), title: F.titleOf(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) });
+type Mark = ReturnType<typeof share> & { day: number; cozy: number; plots: number; coins: number; harvest: number; farmer: number };
+const mark = (day: number): Mark => ({ day, ...share(), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) });
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
 const rows: string[] = [];
@@ -246,8 +243,7 @@ while (d.level <= 90 && day < 60) {
 }
 // Итог — после покупок последнего дня.
 marks[90] = mark(day);
-const TITLE = ['Хутор', 'Деревня', 'Городок'];
-for (const [L, m] of Object.entries(marks)) rows.push(`| ${L} | ${m.day} | ${pct(m.items)} | ${pct(m.levels)} | ${m.plots}/${PLOT_COUNT} | ${m.cozy} | ${TITLE[m.title]} | ${m.farmer} | ${m.harvest} | ${m.coins} |`);
+for (const [L, m] of Object.entries(marks)) rows.push(`| ${L} | ${m.day} | ${pct(m.items)} | ${pct(m.levels)} | ${m.plots}/${PLOT_COUNT} | ${m.cozy} | ${m.farmer} | ${m.harvest} | ${m.coins} |`);
 
 const first = (w: string) => log.find((e) => e.what === w);
 const sold = BUILD.map((t) => def(t).level).sort((a, b) => a - b);
@@ -266,7 +262,6 @@ const goals: [string, boolean][] = [
   [`к 90-му уровню открыты все участки: ${m90.plots} из ${PLOT_COUNT}, каждый куплен не позже, чем через ${Math.max(...waited)} уровня после открытия`, m90.plots === PLOT_COUNT && Math.max(...waited) <= 12],
   [`ферма даёт смысл урожаю: из монет фермы заказы — ${pct(earned.orderCoins / (earned.orderCoins + earned.sellCoins))} (цель — больше половины)`, earned.orderCoins > earned.sellCoins],
   [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total()} (цель — меньше трети)`, m90.coins * 3 < total()],
-  [`звания фермы: ${TITLES.slice(1).map((n, i) => `${TITLE[i + 1]} (уют ${n}) — уровень ${titles[i + 1] ?? '—'}`).join(', ')} (цель — 20–45 и 50–80)`, titles[1] >= 20 && titles[1] <= 45 && titles[2] >= 50 && titles[2] <= 80],
 ];
 writeFileSync('docs/economy.md', `# Модель экономики фермы
 
@@ -280,8 +275,8 @@ ${goals.map(([g, ok]) => `- ${ok ? '✓' : '✗'} ${g}`).join('\n')}
 
 Построек — из тех, что уже продаются; улучшений — из всех уровней всех построек.
 
-| Уровень | День | Постройки | Улучшения | Участки | Уют | Звание | Фермер | Урожай | Монеты |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Уровень | День | Постройки | Улучшения | Участки | Уют | Фермер | Урожай | Монеты |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
 Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (выполнено ${d.orders.done}), пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеров из мастерских: ${boosters.made}. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.

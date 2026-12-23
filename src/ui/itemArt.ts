@@ -11,6 +11,7 @@ import { drawAppleTree, drawBarn, drawFlowerbed, drawForestTree, drawHouse, draw
 import { OUTLINE } from './icons';
 import { drawFlower } from './kit';
 import { drawBed } from './levelArt';
+import { C } from './theme';
 
 /** Клетка карты — 44 pt узкого экрана (план, шаг 5.1). */
 export const CELL = 132;
@@ -511,6 +512,75 @@ export function addItemImage(scene: Phaser.Scene, x: number, y: number, t: ItemT
 const TILE_BASE = 1;
 
 const PATHS: Partial<Record<ItemType, [number, number, number]>> = { path: [0xc39457, 0xe2bd82, 0xcfa468], stonepath: [0x9a8e7d, 0xd5cbbd, 0xb9ad9c] };
+
+/** Въезд с дорожки на главную дорогу: сколько точек над границей клеток и под ней. */
+export const MOUTH = { top: 40, deep: 62 } as const;
+
+/**
+ * Въезд: раструб закрывает траву на обочине, дорожка расходится и растворяется в полотне дороги — стыка нет.
+ * mask — соседи дорожки: с той стороны, где дорожка продолжается, пучка травы на углу нет.
+ */
+export function mouthKey(scene: Phaser.Scene, t: ItemType, mask: number): string {
+  const key = `mouth:${t}:${mask & 10}`;
+  if (scene.textures.exists(key)) return key;
+  const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  const [edge, face, dot] = PATHS[t]!.map(css);
+  const { top, deep } = MOUTH;
+  const tex = scene.textures.createCanvas(key, CELL, top + deep)!;
+  const g = tex.getContext();
+  const half = CELL * 0.27;
+  const wide = CELL / 2 - 4;
+  // Верх полотна дороги.
+  const lip = 14;
+  g.translate(CELL / 2, top);
+  const flare = (grow: number, low: boolean) => {
+    g.beginPath();
+    g.moveTo(-half - grow, -top);
+    g.bezierCurveTo(-half - grow, -8, -half - grow - 6, lip - 4, -wide - grow, lip);
+    if (low) g.bezierCurveTo(-wide * 0.8, deep * 1.05, wide * 0.8, deep * 1.05, wide + grow, lip);
+    else g.lineTo(wide + grow, lip);
+    g.bezierCurveTo(half + grow + 6, lip - 4, half + grow, -8, half + grow, -top);
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = face;
+  flare(0, true);
+  g.fillStyle = dot;
+  for (const [x, y, w] of [[-14, -6, 9], [18, 10, 11], [-30, 20, 8], [4, 30, 9], [36, 24, 6]]) {
+    g.beginPath();
+    g.ellipse(x, y, w, w * 0.6, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // В полотно дороги дорожка уходит постепенно.
+  const fade = g.createLinearGradient(0, lip - 6, 0, deep - 6);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(0.4, 'rgba(0,0,0,0.62)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = fade;
+  g.fillRect(-CELL / 2, -top, CELL, top + deep);
+  // Тёмный край — только до дороги, под дорожкой.
+  g.globalCompositeOperation = 'destination-over';
+  g.fillStyle = edge;
+  g.save();
+  g.beginPath();
+  g.rect(-CELL / 2, -top, CELL, top + lip - 5);
+  g.clip();
+  flare(6, false);
+  g.restore();
+  g.globalCompositeOperation = 'source-over';
+  for (const [side, bit] of [[-1, 8], [1, 2]]) {
+    if (mask & bit) continue;
+    for (const [x, y, w, h, c] of [[52, 12, 13, 7, C.grassDark], [57, 6, 9, 7, C.grass]]) {
+      g.fillStyle = css(c);
+      g.beginPath();
+      g.ellipse(side * x, y, w, h, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  tex.refresh();
+  return key;
+}
 
 /** Текстура клетки дорожки или забора по маске соседей. */
 export function tileKey(scene: Phaser.Scene, t: ItemType, mask: number): string {

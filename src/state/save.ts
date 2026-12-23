@@ -130,8 +130,6 @@ export interface SaveData {
   orders: { list: Order[]; done: number };
   /** Сколько порогов уюта уже выдали награду (этап 5.2). */
   cozyClaimed: number;
-  /** Звание фермы по уюту, которое уже отпраздновали: 0 — Хутор, 1 — Деревня, 2 — Городок. */
-  title: number;
   farmerXp: number;
   /** До какого уровня фермера выданы награды (этап 6.1). */
   farmerSeen: number;
@@ -169,7 +167,6 @@ export const emptySave = (now = new Date()): SaveData => ({
   barn: { ...START_GOODS },
   orders: { list: [], done: 0 },
   cozyClaimed: 0,
-  title: 0,
   farmerXp: 0,
   farmerSeen: 1,
   chests: 0,
@@ -298,7 +295,6 @@ export function normalize(raw: Raw): SaveData {
     if (Array.isArray(raw.orders.list)) d.orders.list = raw.orders.list.slice(0, 5).map(normalizeOrder);
   }
   d.cozyClaimed = count(raw.cozyClaimed);
-  d.title = Math.min(2, count(raw.title));
   d.farmerXp = count(raw.farmerXp);
   d.farmerSeen = Math.max(1, count(raw.farmerSeen, 1));
   d.chests = count(raw.chests);
@@ -336,7 +332,7 @@ export type Migration = (data: Raw) => Raw;
  * v5 — ежедневное и «Рынок» (этап 10): `daily`, `market`.
  * v6 — главная дорога (задание 2): граница районов стала на ряд шире, старая ферма получает подъезд.
  * v7 — цепочки производства: `barn`, `orders`, `jobs` у построек; лавка и доска заказов встают на свободное место.
- * v8 — одна ферма вместо трёх районов (задание 3): новая карта, `title`.
+ * v8 — одна ферма вместо трёх районов (задание 3): новая карта.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {

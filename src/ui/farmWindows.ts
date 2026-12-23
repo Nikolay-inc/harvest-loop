@@ -3,8 +3,9 @@
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { limitOf, owned, period, plotWhyNot, priceOf, ready, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canUpgrade, currency, def, MAX_LEVEL, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
+import { limitOf, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { canBuild, STOCK_NEW, stockNew } from '../farm/alerts';
+import { canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
 import { farmNow } from '../farm/clock';
@@ -16,7 +17,8 @@ import { SaveService, type Building, type SaveData } from '../state/save';
 import { type IconName } from './art';
 import { addArrow, addGood, goodName } from './goodArt';
 import { addItemImage } from './itemArt';
-import { addButton, addCloseButton, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, type Button, type ButtonKind, type Window } from './kit';
+import { pulse } from './juice';
+import { addButton, addCloseButton, addDot, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, setDot, type Button, type ButtonKind, type Window } from './kit';
 import { addFlow, addRewardRow } from './rewardRow';
 import { spanText } from '../farm/time';
 import { addScrollList } from './scrollList';
@@ -101,12 +103,17 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
 
   const draw = () => {
     body.removeAll(true);
-    (['build', 'deco', 'stock'] as ShopTab[]).forEach((k, i) =>
-      body.add(button(scene, (i - 1) * 300, top + 60, t(`tab_${k}`), () => {
+    // Склад открыт — новое на нём увидели.
+    if (memory.tab === 'stock' && SaveService.load().flags[STOCK_NEW]) SaveService.update((q) => void delete q.flags[STOCK_NEW]);
+    const now = SaveService.load();
+    (['build', 'deco', 'stock'] as ShopTab[]).forEach((k, i) => {
+      const tab = button(scene, (i - 1) * 300, top + 60, t(`tab_${k}`), () => {
         showTab(k);
         draw();
-      }, 286, memory.tab === k ? 'orange' : 'cream', 104)),
-    );
+      }, 286, memory.tab === k ? 'orange' : 'cream', 104).setName(`tab_${k}`);
+      setDot(scene, tab, k === 'build' ? canBuild(now).length > 0 : k === 'stock' && stockNew(now), tab.width / 2 - 14, -42);
+      body.add(tab);
+    });
     cardH = memory.tab === 'build' ? 480 : 360;
     const all = cards();
     const was = memory.pos;
@@ -166,6 +173,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
         if (e) pair(scene, card, 105, mid - 8, e.icon, e.text, TYPE.body, 210);
       } else if (flow) card.add(addFlow(scene, 0, 72, flow.ins, flow.out, 92, 400));
       else if (e) pair(scene, card, 0, 72, e.icon, timed ? '+1' : e.text, TYPE.number, 400);
+      else if (type === 'bed') seedOrder(d.level, '').filter((s) => SEEDS[s].level <= d.level).slice(0, 4).forEach((s, i, all) => card.add(addGood(scene, (i - (all.length - 1) / 2) * 98, 72, s, 88))); // что на ней растёт
       if (timed) card.add(fitText(text(scene, 105, mid - 14, spanText(timed * 1000), TYPE.body), 210));
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(text(scene, 105, mid + (timed ? 50 : e && memory.tab !== 'build' ? 58 : 14), `${owned(d, type)}/${max}`, TYPE.body));
@@ -176,6 +184,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);
       if (why) b.setEnabled(false);
       card.add(b);
+      if (!why && memory.tab === 'build') card.add(addDot(scene, cardW / 2 - 34, -cardH / 2 + 36));
     }]);
   };
   draw();
@@ -440,13 +449,14 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
           return c;
         }
         const ok = canFill(d, o);
-        c.add(card(scene, 0, y, 930, row - 18, false, ok ? 0x6fbf3a : undefined));
+        c.add(orderCard(scene, 930, row - 18, ok));
         o.want.forEach(([g, k], q) => need(scene, c, -385 + q * 132, y - 24, g, k, have(d, g), 104));
         // Монеты крупно, ниже — опыт фермера и уют.
         c.add(addRewardRow(scene, 82, y - 46, [{ icon: 'coin', text: `+${o.coins}` }], { size: 84, max: 250, font: 0.62 }));
         c.add(addRewardRow(scene, 82, y + 46, [{ xp: true, text: `+${o.xp}` }, { icon: 'heart', text: `+${ORDERS.cozy}` }], { size: 54, max: 250, font: 0.7 }));
-        const go = addRoundButton(scene, 296, y - 4, 'check', () => (win.close(), on.fill(i)), 72, 'green').setName(ok ? 'order_send' : 'order_wait');
-        go.setEnabled(ok);
+        // Выполнить нельзя — вместо кнопки плоский серый кружок: взгляд цепляется только за готовые.
+        const go = ok ? addRoundButton(scene, 296, y - 4, 'check', () => (win.close(), on.fill(i)), 78, 'green').setName('order_send') : waiting(scene, 296, y - 4);
+        if (ok && pulse(scene, go, 0.06)) go.once('destroy', () => scene.tweens?.killTweensOf(go));
         c.add([go, addCloseButton(scene, 410, y - 4, () => {
           on.drop(i);
           update();
@@ -462,26 +472,35 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
   return win;
 }
 
-// ── Участок ───────────────────────────────────────────────────────────────────────────────────────────
-
-/** Строка условия: галочка или замок, значок, подпись. */
-function rule(scene: Phaser.Scene, c: Phaser.GameObjects.Container, y: number, ok: boolean, icon: IconName, label: string) {
+/** Карточка заказа: готовый — светло-зелёный в толстой зелёной рамке, остальные — обычные. */
+function orderCard(scene: Phaser.Scene, w: number, h: number, ok: boolean): Phaser.GameObjects.GameObject {
+  if (!ok) return card(scene, 0, 0, w, h, false);
   const g = scene.add.graphics();
-  g.fillStyle(ok ? 0xdff3c4 : 0xf6dfc8, 1).fillRoundedRect(-370, y - 52, 740, 104, 24);
-  c.add([g, addIcon(scene, -310, y, icon, 76), fitText(scene.add.text(-250, y - 2, label, labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 500), addIcon(scene, 315, y, ok ? 'check' : 'lock', 64)]);
+  g.fillStyle(0x2f7d1c, 1).fillRoundedRect(-w / 2 - 5, -h / 2 - 5, w + 10, h + 12, 31);
+  g.fillStyle(0x5fc931, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 26);
+  g.fillStyle(0xeefbdc, 1).fillRoundedRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 16);
+  return g;
+}
+/** Погасшая галочка: заказ ещё не собран. */
+function waiting(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  g.fillStyle(0xcdbd9c, 1).fillCircle(0, 0, 58);
+  g.fillStyle(0xe3d7bd, 1).fillCircle(0, 0, 50);
+  g.lineStyle(11, 0xb5a37e, 1).beginPath().moveTo(-21, 2).lineTo(-6, 17).lineTo(22, -15).strokePath();
+  return scene.add.container(x, y, [g, scene.add.zone(0, 0, 116, 116)]).setName('order_wait');
 }
 
+// ── Участок ───────────────────────────────────────────────────────────────────────────────────────────
+
+/** Купить участок. Закрытый по уровню сюда не попадает — о нём говорит подсказка на карте. */
 export function openPlotWindow(scene: Phaser.Scene, d: SaveData, p: number, onBuy: () => void): Window {
   const o = plotOffer(d.plots, p);
   const why = plotWhyNot(d, p);
-  const rules: [boolean, IconName, string][] = [];
-  if (d.level < o.level) rules.push([false, 'harvest', t('need_level', { n: o.level })]);
-  const h = 640 + rules.length * 120;
+  const h = 640;
   const win = openWindow(scene, { w: 880, h, title: t('plot_title') });
   const c = win.content;
   const top = -h / 2 + 110;
   c.add(text(scene, 0, top + 70, t('plot_note')).setWordWrapWidth(740));
-  rules.forEach((r, i) => rule(scene, c, top + 210 + i * 120, ...r));
   const b = button(scene, 0, h / 2 - 190, '', () => (win.close(), onBuy()), 560, 'green', 130);
   pair(scene, b, 0, -4, 'coin', String(o.price), TYPE.number, 500, true);
   c.add(b);

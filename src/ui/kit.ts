@@ -268,6 +268,27 @@ export function addBadge(scene: Phaser.Scene, x: number, y: number, text: string
   return c;
 }
 
+/** Точка «доступно»: коралловая, с кремовым ободком, мягко пульсирует. Когда гореть — farm/alerts.ts. */
+export function addDot(scene: Phaser.Scene, x: number, y: number, r = 19): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  g.fillStyle(OUTLINE, 1).fillCircle(0, 0, r + 8);
+  g.fillStyle(0xfff1d6, 1).fillCircle(0, 0, r + 5);
+  g.fillStyle(0xd9382c, 1).fillCircle(0, 0, r);
+  g.fillStyle(0xff6a4d, 1).fillCircle(0, -r * 0.1, r * 0.86);
+  g.fillStyle(0xffffff, 0.6).fillEllipse(-r * 0.28, -r * 0.42, r * 0.55, r * 0.36);
+  // У Graphics нет размеров: без зоны getBounds кнопки с точкой уезжает в угол, и обучение подсвечивает не её.
+  const c = scene.add.container(x, y, [g, scene.add.zone(0, 0, r * 2, r * 2)]).setName('dot');
+  if (motionOn()) scene.tweens.add({ targets: g, scale: 1.14, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  g.once('destroy', () => scene.tweens?.killTweensOf(g));
+  return c;
+}
+/** Зажечь или погасить точку на кнопке или карточке. */
+export function setDot(scene: Phaser.Scene, host: Phaser.GameObjects.Container, on: boolean, x = 48, y = -48) {
+  const was = host.getByName('dot');
+  if (on && !was) host.add(addDot(scene, x, y));
+  if (!on) was?.destroy();
+}
+
 /** Кремовая подпись-«таблетка» с тёмным текстом (подсказки, пояснения). */
 export function addNote(scene: Phaser.Scene, x: number, y: number, text: string): Phaser.GameObjects.Container {
   const label = scene.add.text(0, 0, text, labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center');

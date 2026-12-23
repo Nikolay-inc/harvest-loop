@@ -41,7 +41,9 @@ import {
   labelStyle,
   type Counter,
   type RoundButton,
+  setDot,
 } from '../ui/kit';
+import { farmCalls } from '../farm/alerts';
 import { addCropIcon, addField, addGate, addRoad, addShed, addTrain, addTurnArrow, addUnit, addYard, CROP_COLOR, DIR_ROT, setTractorModel, type FieldItem, type FieldObject, type FieldView, type TrainUnit } from '../ui/levelArt';
 import { levelLayout, type LevelLayout } from '../ui/levelLayout';
 import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
@@ -1011,7 +1013,10 @@ export class LevelScene extends Phaser.Scene {
       pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
       c.add(double);
     }
-    c.add(addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }));
+    const farm = addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }).setName('win_farm');
+    // На ферме есть что построить или забрать.
+    setDot(this, farm, farmCalls(SaveService.load()), farm.width / 2 - 18, -farm.height / 2 + 12);
+    c.add(farm);
     if (!this.daily) c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);

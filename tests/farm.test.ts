@@ -1,7 +1,7 @@
 // Правила фермы (этап 5): карта, расстановка, покупки, склад, участки, звания, производство, грядки, уют, часы.
 
 import { describe, expect, it } from 'vitest';
-import { SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, TITLES } from '../src/data/buildings';
+import { SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
 import { BRIDGE_X, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
@@ -251,18 +251,6 @@ describe('улучшения и уют', () => {
   it('декора каталога хватает на все пороги', () => {
     const sum = ITEM_TYPES.reduce((s, t) => s + (def(t).cozy ?? 0) * (def(t).kind === 'deco' ? 2 : 3 * (def(t).max ?? 1)), 0);
     expect(sum).toBeGreaterThanOrEqual(COZY_STEPS.at(-1)![0]);
-  });
-  it('звание — по уюту, празднуется один раз и не теряется', () => {
-    const d = rich();
-    expect(F.titleOf(d)).toBe(0);
-    expect(F.claimTitle(d)).toBeNull();
-    d.orders.done = TITLES[1];
-    expect(F.claimTitle(d)).toBe(1);
-    expect(F.claimTitle(d)).toBeNull();
-    d.orders.done = 0;
-    expect(F.titleOf(d)).toBe(1);
-    d.orders.done = TITLES[2];
-    expect(F.titleOf(d)).toBe(2);
   });
 });
 

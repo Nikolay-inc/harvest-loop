@@ -54,7 +54,10 @@ export function rollChest(d: SaveData, rand: () => number = Math.random): Reward
 export function grant(d: SaveData, r: Reward) {
   d.coins += r.coins;
   for (const b of r.boosters) d.boosters[b]++;
-  if (r.item) d.inventory.push({ type: r.item, lv: 1 });
+  if (r.item) {
+    d.inventory.push({ type: r.item, lv: 1 });
+    d.flags.stock_new = true; // точка на «Складе», см. farm/alerts.ts
+  }
   if (r.tractor && !d.tractorsOwned.includes(r.tractor)) d.tractorsOwned.push(r.tractor);
 }
 

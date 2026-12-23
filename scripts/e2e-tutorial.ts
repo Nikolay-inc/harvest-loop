@@ -181,12 +181,12 @@ try {
       const t2 = await follow(late, w, 3000);
       expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
       await late.context().close();
-      // Звание фермы — когда уюта набралось.
+      // Уют — когда его набралось.
       const cozy = done(9, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build'), coins: 0 });
       cozy.orders.done = 20;
       const title = await open(size, cozy, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t0 = await follow(title, w, 3000);
-      expect(t0.includes('title'), `${w}: звание фермы — ${t0}`);
+      expect(t0.includes('cozy'), `${w}: уют — ${t0}`);
       await title.context().close();
       // Лавка и первый заказ, потом первая мельница.
       const trade = await open(size, done(6, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests'), coins: 0, barn: { cabbage: 14, wheat: 14 } }), '', 'Farm');

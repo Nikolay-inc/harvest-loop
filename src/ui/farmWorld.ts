@@ -5,18 +5,19 @@
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { def, isSeed, SEEDS, type ItemType } from '../data/buildings';
-import { barnBlocks, canFeed, doneJobs, have, jobsOf, penOf } from '../farm/chain';
+import { recipesOf } from '../data/goods';
+import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
-import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
+import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plotOffer, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
 import { wildOf } from '../farm/wild';
 import type { Building, SaveData } from '../state/save';
 import { ART, artKey, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
-import { CELL, itemLook, tileKey } from './itemArt';
-import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
+import { CELL, itemLook, MOUTH, mouthKey, tileKey } from './itemArt';
+import { addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawBed, drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
@@ -50,7 +51,17 @@ interface Sprite {
   /** Вид собран для этого состояния — меняется, только когда изменилось оно. */
   sig: string;
   crop?: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  /** Въезд с дорожки на главную дорогу. */
+  mouth?: Phaser.GameObjects.Image;
   cropScale: number;
+  /** Растение созрело и «дышит». */
+  ripe?: boolean;
+}
+
+/** Красный оттенок предмета в руке: здесь он не встанет. */
+function redden(o: Phaser.GameObjects.GameObject, on: boolean) {
+  if (o instanceof Phaser.GameObjects.Container) for (const c of o.list) redden(c, on);
+  else if (o instanceof Phaser.GameObjects.Image) on ? o.setTint(0xff9488) : o.clearTint();
 }
 
 export class FarmWorld {
@@ -65,8 +76,12 @@ export class FarmWorld {
   private bubbles = new Map<string, Phaser.GameObjects.Container>();
   private noRoad = new Map<string, Phaser.GameObjects.Container>();
   private signs: Phaser.GameObjects.Container[] = [];
+  private upDot: Phaser.GameObjects.Container | null = null;
   private grid: Phaser.GameObjects.Graphics;
   private cells: Phaser.GameObjects.Graphics;
+  /** Клетки, которые мешают поставить предмет, — поверх всего. */
+  private blocked: Phaser.GameObjects.Graphics;
+  private reddened: Phaser.GameObjects.GameObject | null = null;
   private quiet = false;
   private save: SaveData | null = null;
   private plotsSig = '';
@@ -82,6 +97,7 @@ export class FarmWorld {
     this.shade = this.put(scene.add.graphics(), Z.shade);
     this.grid = this.put(scene.add.graphics(), Z.grid).setAlpha(0).setVisible(false);
     this.cells = this.put(scene.add.graphics(), Z.cells);
+    this.blocked = this.put(scene.add.graphics(), Z.top - 20);
     this.road(ROAD_Y * CELL);
     this.river(RIVER_Y * CELL);
     this.bridge((BRIDGE_X + 0.5) * CELL, RIVER_Y * CELL);
@@ -161,7 +177,7 @@ export class FarmWorld {
     const list = this.quiet ? [] : this.under();
     for (const s of this.signs) {
       const p = this.toScreen(s.x, s.y);
-      const [w, h] = [(s.width / 2) * this.scale, (s.height / 2) * this.scale];
+      const [w, h] = [(s.width / 2) * this.scale * s.scaleX, (s.height / 2) * this.scale * s.scaleY];
       s.setVisible(!this.quiet && !list.some((r) => p.x + w > r.x && p.x - w < r.x + r.w && p.y + h > r.y && p.y - h < r.y + r.h));
     }
   }
@@ -205,15 +221,16 @@ export class FarmWorld {
     }
   }
 
+  /** Мост лежит поверх дорожек: они заходят под его край. */
   private bridge(x: number, y: number) {
     const s = this.scene;
     if (hasArt(s, 'map/bridge')) {
-      const img = this.put(s.add.image(x, y + CELL / 2, artKey('map/bridge')), Z.band + 4);
+      const img = this.put(s.add.image(x, y + CELL / 2, artKey('map/bridge')), Z.path + 1);
       // Картинка вытянута вверх (2,4 : 1), а река — в одну клетку: сжимаем по высоте, берега с запасом под опоры.
       img.setDisplaySize(CELL * 1.25, CELL * 1.62);
       return;
     }
-    const g = this.put(s.add.graphics(), Z.band + 4);
+    const g = this.put(s.add.graphics(), Z.path + 1);
     const w = CELL * 1.05;
     const [t, h] = [y - 14, CELL + 28];
     g.fillStyle(0x1d3a12, 0.25).fillRect(x - w / 2 + 6, t + 10, w, h);
@@ -372,13 +389,31 @@ export class FarmWorld {
     this.scene.tweens.add({ targets: this.grid, alpha: on ? 1 : 0, duration: 200, onComplete: () => this.grid.setVisible(on) });
   }
 
-  /** Клетки под предметом: свободные зелёные, занятые красные. */
-  showCells(list: { x: number; y: number; ok: boolean }[]) {
+  /**
+   * Клетки под предметом. Встаёт — все зелёные; мешает хоть одна — все красные, предмет в руке краснеет, а помеха
+   * подсвечена поверх: сама занятая клетка спрятана под тем, что на ней стоит.
+   */
+  showCells(list: { x: number; y: number; ok: boolean }[], held?: Phaser.GameObjects.GameObject) {
+    const bad = list.some((c) => !c.ok);
     const g = this.cells.clear();
+    const top = this.blocked.clear();
     for (const c of list) {
-      g.fillStyle(c.ok ? 0x6fe05a : 0xf0483e, 0.6).fillRoundedRect(c.x * CELL + 3, c.y * CELL + 3, CELL - 6, CELL - 6, 14);
+      g.fillStyle(bad ? 0xf0483e : 0x6fe05a, bad ? 0.85 : 0.6).fillRoundedRect(c.x * CELL + 3, c.y * CELL + 3, CELL - 6, CELL - 6, 14);
       g.lineStyle(5, 0xffffff, 0.9).strokeRoundedRect(c.x * CELL + 5, c.y * CELL + 5, CELL - 10, CELL - 10, 12);
+      if (!c.ok) {
+        top.fillStyle(0xf0483e, 0.45).fillRoundedRect(c.x * CELL + 3, c.y * CELL + 3, CELL - 6, CELL - 6, 14);
+        top.lineStyle(6, 0xd9382c, 1).strokeRoundedRect(c.x * CELL + 5, c.y * CELL + 5, CELL - 10, CELL - 10, 12);
+      }
     }
+    const next = bad && held ? held : null;
+    if (next === this.reddened) return;
+    if (this.reddened?.active) redden(this.reddened, false);
+    if (next) redden(next, true);
+    this.reddened = next;
+  }
+  /** Картинка предмета — чтобы покрасить, пока он в руке. */
+  spriteOf(id: string) {
+    return this.sprites.get(id)?.root;
   }
 
   /**
@@ -386,7 +421,8 @@ export class FarmWorld {
    * одна на всех, посередине. Тап ловит сцена (по клетке участка).
    */
   setSigns(d: SaveData, label: (p: number) => { icon: IconName; text: string; dim: boolean }) {
-    const edge = d.plots.flatMap((_, p) => (onEdge(d.plots, p) ? [p] : []));
+    // Только то, что уже продаётся: с какого уровня остальное — подсказкой по тапу.
+    const edge = d.plots.flatMap((_, p) => (onEdge(d.plots, p) && d.level >= plotOffer(d.plots, p).level ? [p] : []));
     const sig = edge.map((p) => `${p}:${Object.values(label(p)).join()}`).join(';');
     if (sig === this.signsSig) return;
     this.signsSig = sig;
@@ -399,7 +435,9 @@ export class FarmWorld {
       const near = mid.reduce((a, b) => (far(b) < far(a) ? b : a));
       const l = label(group[0]);
       const p = far(near) > PLOT_CELLS / 2 + 0.01 ? near : at;
-      return this.board(p.x * CELL, p.y * CELL, l.icon, l.text).setAlpha(l.dim ? 0.88 : 1);
+      const sign = this.board(p.x * CELL, p.y * CELL, l.icon, l.text, 0.8).setAlpha(l.dim ? 0.88 : 1);
+      if (!l.dim) sign.add(addDot(this.scene, sign.width / 2 - 8, -sign.height / 2 + 6));
+      return sign;
     });
     this.cover();
     this.sort();
@@ -441,7 +479,7 @@ export class FarmWorld {
     for (const b of d.buildings) {
       const kind = def(typeOf(b)).kind;
       const mask = kind === 'path' || kind === 'fence' ? joinMask(d, b) : 0;
-      const sig = `${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}`;
+      const sig = `${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}${kind === 'path' && b.y + 1 === ROAD_Y ? ':road' : ''}`;
       let s = this.sprites.get(b.id);
       if (!s || s.sig !== sig) {
         s?.root.destroy();
@@ -452,9 +490,17 @@ export class FarmWorld {
       s.root.setData('busy', jobsOf(b).some((j) => j.end > now));
       if (b.id !== held) this.place(b.id, b, b.x, b.y);
       if (s.crop && isSeed(b.crop)) {
-        // Росток растёт: от трети до полного размера.
+        // Росток растёт от трети до трёх четвертей и стоит неподвижно; созрел — полный размер и мягко «дышит».
         const k = Phaser.Math.Clamp((now - b.t0) / (SEEDS[b.crop].time * 1000), 0, 1);
-        s.crop.setScale(s.cropScale * (0.35 + 0.65 * k)).setAlpha(k < 1 ? 0.9 : 1);
+        if (k < 1) {
+          if (s.ripe) this.scene.tweens.killTweensOf(s.crop);
+          s.ripe = false;
+          s.crop.setScale(s.cropScale * (0.35 + 0.4 * k)).setAlpha(0.9);
+        } else if (!s.ripe) {
+          s.ripe = true;
+          s.crop.setScale(s.cropScale).setAlpha(1);
+          this.breathe(s.crop, s.cropScale, (b.x + b.y) * 110);
+        }
       }
     }
     this.syncBubbles(d, now);
@@ -468,6 +514,8 @@ export class FarmWorld {
     if (!s) return;
     const n = sizeOf(b);
     s.root.setPosition((x + n / 2) * CELL, (y + n) * CELL - lift);
+    // Пока дорожку несут, въезд остаётся не у дороги — прячем.
+    s.mouth?.setVisible(!lift);
     s.root.setDepth(def(typeOf(b)).kind === 'path' ? Z.path : (y + n) * CELL + (lift ? 8000 : 0));
     if (lift) this.sort();
   }
@@ -483,7 +531,10 @@ export class FarmWorld {
     const kind = def(t).kind;
     if (kind === 'path' || kind === 'fence') {
       root.add(s.add.image(0, 0, tileKey(s, t, mask)).setOrigin(0.5, 1));
-      return { root, sig, cropScale: 1 };
+      if (kind === 'fence' || b.y + 1 !== ROAD_Y) return { root, sig, cropScale: 1 };
+      const mouth = s.add.image(0, -MOUTH.top, mouthKey(s, t, mask)).setOrigin(0.5, 0);
+      root.add(mouth);
+      return { root, sig, mouth, cropScale: 1 };
     }
     if (kind === 'bed') return this.buildBed(b, root, sig);
     const look = itemLook(s, t);
@@ -506,6 +557,13 @@ export class FarmWorld {
     if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
     if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return { root, sig, cropScale: 1 };
+  }
+
+  /** Спелое растение мягко пульсирует: глаз цепляется, что пора собирать. Соседи — волной, а не разом. */
+  private breathe(crop: NonNullable<Sprite['crop']>, k: number, delay: number) {
+    if (!motionOn()) return;
+    this.scene.tweens.add({ targets: crop, scaleX: k * 1.07, scaleY: k * 1.13, duration: 760, delay: delay % 760, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    crop.once('destroy', () => this.scene.tweens?.killTweensOf(crop));
   }
 
   private buildBed(b: Building, root: Phaser.GameObjects.Container, sig: string): Sprite {
@@ -545,7 +603,10 @@ export class FarmWorld {
       return { good: b.type === 'bed' ? (isSeed(b.crop) ? b.crop : 'wheat') : doneJobs(b, now)[0].g };
     }
     const feed = canFeed(d, b) > 0 && penOf(b)!.feed.find((g) => have(d, g));
-    return feed ? { good: feed, feed: true } : null;
+    if (feed) return { good: feed, feed: true };
+    // Переработка стоит, а сырьё есть — что можно сделать.
+    const make = def(typeOf(b)).kind === 'craft' && !jobsOf(b).length && recipesOf(b.type).find((g) => !craftWhyNot(d, b, g));
+    return make ? { good: make, feed: true } : null;
   }
 
   private syncBubbles(d: SaveData, now: number) {
@@ -590,8 +651,22 @@ export class FarmWorld {
   /** Пузыри и таблички мешают строить. */
   setQuiet(on: boolean) {
     this.quiet = on;
+    this.upDot?.setVisible(!on);
     for (const c of this.bubbles.values()) c.setVisible(!on);
     this.cover();
+  }
+
+  /** Точка на постройке, которую можно улучшить. */
+  setUpgrade(b: Building | null) {
+    const at = b && { x: (b.x + sizeOf(b) - 0.16) * CELL, y: (b.y + 0.3) * CELL };
+    if (!at) {
+      this.upDot?.destroy();
+      this.upDot = null;
+      return;
+    }
+    const dot = (this.upDot ??= this.put(addDot(this.scene, 0, 0, 22), Z.top - 9));
+    dot.setPosition(at.x, at.y).setVisible(!this.quiet);
+    this.sort();
   }
 
   /** Стройка: значки «нет дороги» над производством без подъезда. */

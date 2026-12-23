@@ -3,7 +3,7 @@
 // и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
 
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, TITLES, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
 import { BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
@@ -316,17 +316,6 @@ export function claimCozy(d: SaveData): { coins: number; step: number } | null {
   if (!coins) return null;
   d.coins += coins;
   return { coins, step: COZY_STEPS[d.cozyClaimed - 1][0] };
-}
-
-/** Звание фермы по уюту; раз полученное не теряется, даже если декор убрать на склад. */
-export const titleOf = (d: SaveData) => Math.max(d.title, TITLES.filter((n) => cozy(d) >= n).length - 1);
-
-/** Новое звание — отпраздновать один раз; null — прежнее. */
-export function claimTitle(d: SaveData): number | null {
-  const n = titleOf(d);
-  if (n <= d.title) return null;
-  d.title = n;
-  return n;
 }
 
 /**

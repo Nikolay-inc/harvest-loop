@@ -113,8 +113,8 @@ export const isItem = (t: string): t is ItemType => Object.prototype.hasOwnPrope
 export const def = (t: ItemType): ItemDef => ITEMS[t];
 
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
-export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['pen', 'craft', 'work', 'civic'].includes(def(t).kind));
-export const SHOP_DECO = ['bed', 'path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
+export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['bed', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind));
+export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
 
 export const MAX_LEVEL = 3;
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */
@@ -140,9 +140,6 @@ export const COZY_STEPS: readonly (readonly [number, number])[] = [
   [170, 220], [200, 240], [235, 260], [270, 280], [310, 300], [350, 320], [390, 350], [430, 400],
   [480, 420], [530, 440], [580, 460], [630, 480], [680, 500], [730, 550], [780, 600], [840, 800],
 ];
-
-/** Звания фермы по уюту: Хутор, Деревня, Городок (подписи — title_0…2). Карта от звания не меняется. */
-export const TITLES: readonly number[] = [0, 235, 630];
 
 /** Этап игры по номеру уровня, 1–3: щедрость сундуков и места на доске заказов. */
 export const stageOf = (level: number): 1 | 2 | 3 => (level > 60 ? 3 : level > 30 ? 2 : 1);

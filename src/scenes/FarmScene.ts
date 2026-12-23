@@ -15,13 +15,15 @@ import { setMusic, sfx } from '../audio/sfx';
 import { openWindows, popBack, pushBack } from '../backNav';
 import { BOOSTER_ICON } from '../data/boosters';
 import { CHEST, chestStars, chestsReady, claimFarmer, openStarChest, type Reward } from '../data/chests';
-import { COZY_STEPS, currency, def, TITLES, type ItemType } from '../data/buildings';
+import { COZY_STEPS, currency, def, type ItemType } from '../data/buildings';
 import { GOODS, ORDERS, recipesOf, type Good } from '../data/goods';
 import { cropsNear } from '../data/levels';
 import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
 import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
 import { farmNow } from '../farm/clock';
 import * as Ch from '../farm/chain';
+import { STAGES } from '../core/market';
+import * as A from '../farm/alerts';
 import * as F from '../farm/farm';
 import * as O from '../farm/orders';
 import { plotCell, plotOf, plotOffer } from '../farm/map';
@@ -38,7 +40,7 @@ import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
-import { addBadge, addButton, addCounter, addIcon, addNote, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
+import { addBadge, addButton, addCounter, addIcon, addNote, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, setDot, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
 import { motionOn } from '../ui/motion';
 import { claimLogin, dailyOpen, loginReady } from '../data/daily';
 import { enterMarket, hasMarket, marketBed, marketEvent, marketOpen } from '../data/market';
@@ -126,8 +128,6 @@ export class FarmScene extends Phaser.Scene {
   private held = 0;
   /** Под шапкой: уровень фермера и звёзды. */
   private rank!: { level: Phaser.GameObjects.Text; bar: ProgressBar; stars: Phaser.GameObjects.Text; chest: Phaser.GameObjects.Container; pulse: Phaser.Tweens.Tween | null };
-  /** Плашка-звание фермы: Хутор, Деревня, Городок. */
-  private title!: { box: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text };
   private questBtn!: RoundButton;
   private badges: Phaser.GameObjects.Container[] = [];
   /** Награды показываются по одной. */
@@ -203,6 +203,7 @@ export class FarmScene extends Phaser.Scene {
     this.world.setLand(this.save);
     this.world.sync(this.save, farmNow());
     this.signs();
+    this.world.setUpgrade(A.nextUpgrade(this.save));
     if (lastCam) this.world.moveTo(lastCam.x, lastCam.y, lastCam.scale);
     // Стартовая ферма целиком между боковыми кнопками, под ней видны дорога и мост.
     else {
@@ -236,7 +237,6 @@ export class FarmScene extends Phaser.Scene {
     this.buildBtn = side(W - 40 - 68, 1, 'build', () => (this.mode === 'build' ? this.exitBuild() : this.enterBuild()));
 
     this.addRank(topY + 112);
-    this.addTitle(topY + 196);
     this.syncRank();
 
     // Низ: пёс машет, большая зелёная кнопка уровня, версия.
@@ -252,7 +252,7 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.settled && this.login(), this.settled && this.calm() && !this.coach && F.titleOf(this.save) > this.save.title && this.celebrateTitle()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.settled && this.login()) });
     this.settled = false;
     this.time.delayedCall(450, () => {
       this.progress();
@@ -295,41 +295,8 @@ export class FarmScene extends Phaser.Scene {
     this.rank = { level, bar, stars, chest, pulse: null };
   }
 
-  /** Плашка под шапкой: звание по уюту; тап — при каком уюте следующее. */
-  private addTitle(y: number) {
-    const [w, h] = [340, 72];
-    const label = this.add.text(18, -3, '', labelStyle(TYPE.body)).setOrigin(0.5);
-    const box = this.add.container(W / 2, y, [addPlaque(this, 0, 0, w, h), addIcon(this, -w / 2 + 44, -3, 'heart', 46), label]).setDepth(HUD).setName('title');
-    box.setSize(w, h + 10).setInteractive({ useHandCursor: true }).on('pointerup', () => {
-      const n = F.titleOf(this.save) + 1;
-      this.say(n < TITLES.length ? t('title_next', { title: this.titleName(n), n: TITLES[n] }) : t('cozy_done'));
-    });
-    this.title = { box, label };
-  }
-  private titleName(n: number) {
-    return t((['title_0', 'title_1', 'title_2'] as const)[n]);
-  }
-
-  /** Новое звание — маленький праздник: конфетти, плашка подпрыгивает. */
-  private celebrateTitle() {
-    let n: number | null = null;
-    SaveService.update((d) => void (n = F.claimTitle(d)));
-    if (n === null) return;
-    track('farm_title', { title: n });
-    sfx('win');
-    confetti(this, this.view.x + this.view.w / 2, this.view.y, this.view.w);
-    jump(this, this.title.box, 0.25);
-    sparkles(this, this.title.box.x, this.title.box.y, HUD + 6);
-    this.say(t('title_up', { title: this.titleName(n) }));
-  }
-
   private syncRank() {
     const d = this.save;
-    const name = this.titleName(F.titleOf(d));
-    if (this.title.label.text !== name) {
-      this.title.label.setScale(1).setText(name);
-      this.title.label.setScale(Math.min(1, 236 / this.title.label.width));
-    }
     const lv = F.farmerLevel(d.farmerXp);
     const [from, to] = [F.xpFor(lv), F.xpFor(lv + 1)];
     this.rank.level.setText(String(lv));
@@ -408,6 +375,7 @@ export class FarmScene extends Phaser.Scene {
       }
       b.setY(this.shopBtn.y + row++ * 160);
     }
+    this.syncDots();
   }
 
   private notes() {
@@ -591,6 +559,17 @@ export class FarmScene extends Phaser.Scene {
   }
 
   /** Подсказка внизу. Функция — подпись с таймером: идёт, пока видна. */
+  /** Подсказка над пальцем: почему здесь пока нельзя. */
+  private tip(x: number, y: number, text: string) {
+    this.toast?.destroy();
+    const c = addToast(this, x, y, text, 1500).setName('tip');
+    const [w, h, v] = [c.width / 2 + 20, c.height, this.view];
+    c.setPosition(Phaser.Math.Clamp(x, v.x + w, v.x + v.w - w), Math.max(v.y + 330, y - h));
+    sfx('pop');
+    this.toast = c;
+    c.once('destroy', () => this.toast === c && (this.toast = null));
+  }
+
   private say(text: string | (() => string)) {
     this.toast?.destroy();
     const live = typeof text === 'string' ? null : text;
@@ -620,8 +599,21 @@ export class FarmScene extends Phaser.Scene {
     this.world.setLand(d);
     this.world.sync(d, farmNow(), this.heldId());
     this.signs();
+    this.world.setUpgrade(A.nextUpgrade(d));
     this.world.setQuiet(this.mode === 'build');
     this.syncRoad();
+    this.syncDots();
+  }
+
+  /** Точки «доступно» на кнопках. У сундука и заданий — кружок с числом (syncRank). */
+  private syncDots() {
+    const d = this.save;
+    setDot(this, this.shopBtn, A.shopCalls(d));
+    setDot(this, this.garageBtn, A.canBuyTractors(d).length > 0);
+    // «Уровень дня» виден, только пока не пройден; у «Рынка» остались этапы.
+    const [daily, market] = [this.extra.get('daily'), this.extra.get('market')];
+    if (daily) setDot(this, daily, true);
+    if (market) setDot(this, market, d.market.event !== marketEvent(farmNow()).id || d.market.stage < STAGES);
   }
 
   /** Стройка: над производством без подъезда — значок, у «Готово» — сколько таких и чем поможет дорожка. */
@@ -646,7 +638,6 @@ export class FarmScene extends Phaser.Scene {
       { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
       ...round.map((b) => around(b)!),
       around(this.playBtn)!,
-      around(this.title.box)!,
       { x: this.dog.x - 130, y: this.dogY - 330, w: 260, h: 400 },
     ];
   }
@@ -657,7 +648,6 @@ export class FarmScene extends Phaser.Scene {
       d,
       (p) => {
         const o = plotOffer(d.plots, p);
-        if (d.level < o.level) return { icon: 'lock', text: t('from_level', { n: o.level }), dim: true };
         return { icon: 'coin', text: String(o.price), dim: d.coins < o.price };
       },
     );
@@ -871,8 +861,9 @@ export class FarmScene extends Phaser.Scene {
     const d = this.save;
     const p = plotOf(Math.floor(c.x), Math.floor(c.y));
     if (p < 0 || d.plots[p]) return;
-    const why = F.plotWhyNot(d, p);
-    if (why === 'neighbour') return this.say(t('plot_neighbour'));
+    const { level } = plotOffer(d.plots, p);
+    if (d.level < level) return this.tip(x, y, t('from_level', { n: level }));
+    if (F.plotWhyNot(d, p) === 'neighbour') return this.tip(x, y, t('plot_neighbour'));
     openPlotWindow(this, d, p, () => this.openPlot(p));
   }
 
@@ -1282,11 +1273,11 @@ export class FarmScene extends Phaser.Scene {
     this.placeBtn.setEnabled(this.showCells(g.type, x, y));
   }
 
-  /** Подсветить клетки под предметом; true — всё свободно. */
+  /** Подсветить клетки под предметом (в руке или призраком покупки); true — всё свободно. */
   private showCells(type: ItemType, x: number, y: number, except?: string): boolean {
     const n = def(type).size;
     const list = Array.from({ length: n * n }, (_, i) => ({ x: x + (i % n), y: y + Math.floor(i / n), ok: F.cellFree(this.save, x + (i % n), y + Math.floor(i / n), except) }));
-    this.world.showCells(list);
+    this.world.showCells(list, except ? this.world.spriteOf(except) : this.ghost?.img);
     return list.every((c) => c.ok);
   }
 
@@ -1606,7 +1597,8 @@ export class FarmScene extends Phaser.Scene {
     }
     if (d.level >= 3 && !tutDone('quests')) return { name: 'quests', steps: [tell('quests', () => around(this.questBtn))], finished: () => c().did('quests') };
     if (d.level >= 4 && !tutDone('garage')) return { name: 'garage', steps: [tell('garage', () => around(this.garageBtn)), tell('boosters', () => around(this.shopBtn))], finished: () => c().did('boosters') };
-    if (F.cozy(d) >= 30 && !tutDone('title')) return { name: 'title', steps: [tell('title', () => around(this.title.box))], finished: () => c().did('title') };
+    // Урок «title» — прежний, про звание фермы: кто его видел, про уют уже знает.
+    if (F.cozy(d) >= 30 && !tutDone('cozy') && !tutDone('title')) return { name: 'cozy', steps: [tell('cozy', () => around(this.counters.cozy))], finished: () => c().did('cozy') };
     const plot = d.level >= 2 && !tutDone('plot') ? d.plots.findIndex((_, p) => F.plotWhyNot(d, p) === null) : -1;
     if (plot >= 0) {
       const q = plotCell(plot);

@@ -128,16 +128,20 @@
 - Слои: каталог и числа — `src/data/buildings.ts` (`ITEMS`, `SEEDS`, `COZY_STEPS`); карта — `src/farm/map.ts` (одна поляна 6×6 участков по 3×3 клетки, поперёк неё дорога `ROAD_Y` и река `RIVER_Y` с мостом `BRIDGE_X`; уровень — у участка, `PLOT_LEVELS`, цена — по счёту, `PLOT_PRICES`); правила — `src/farm/farm.ts` (чистые функции над `SaveData`, вызывать внутри `SaveService.update`); стартовая ферма — `src/farm/start.ts`; время — `farmNow()` из `src/farm/clock.ts`, не `Date.now()`. Тест — `tests/farm.test.ts`.
 - Экран: `FarmScene` — жесты, режимы, интерфейс; `src/ui/farmWorld.ts` (`FarmWorld`) — всё, что двигается с картой, в одном контейнере (прокрутка — сдвиг, зум — масштаб, порядок — `root.sort('depth')`); `sync(save, now)` приводит картинки к сохранению. Координаты: `toCell` / `toScreen`. Окна — `src/ui/farmWindows.ts` (`openWindow` закрывается и «Назад»).
 - Рисунки предметов — `src/ui/itemArt.ts`: картинка `itemArtName(t)` (`buildings/<тип>_1`, `decor/<тип>`), иначе рисунок кодом (`DRAW`, класс `Pen` в долях стороны) один раз в текстуру `item:<тип>`. Новый предмет: строка в `ITEMS`, рисунок в `DRAW`, `item_<тип>` в i18n, имя в промпте ART-TODO (проверяет `tests/art.test.ts`).
+- Точки «доступно» — правила в `src/farm/alerts.ts` (тест `tests/alerts.test.ts`), вид — `addDot` / `setDot` в ките, на кнопках фермы — `FarmScene.syncDots`. Новое, что игрок может купить или забрать, — правило туда же. Декор точку не зажигает; на карте точка одна — самое дешёвое улучшение. Проверка — `npm run e2e-farm -- dots`.
+- Въезд с дорожки на главную дорогу — `mouthKey` в `itemArt.ts`: раструб поверх травы обочины, мост лежит поверх дорожек.
 - Подъезд — `roadNet` / `hasAccess` / `roadless` в `farm.ts` (дорожки, связанные с дорогой или мостом), рисунок стыков — `joinMask`. Грузовик и пёс на дороге — `FarmWorld.traffic`, `drive(доска, погрузка)`; путь и езда грузовика — `src/farm/route.ts` (только дорога, мост и связанные дорожки; тест `tests/route.test.ts`, проверка `npm run e2e-farm -- truck`). Пока нет листа `truck.png` (`TRUCK` в `art.ts`), он не сворачивает с главной дороги. Таблички под кнопками прячет `setCover`: новая кнопка фермы — строка в `FarmScene.covered`.
+- Клетки под предметом — `FarmWorld.showCells`: мешает хоть одна — все красные, предмет в руке краснеет, помеха подсвечена поверх.
 - Предмет в руке сохраняется, только когда встал (`F.move` в `drop`); покупка — призрак `Ghost` до «Поставить». Пока монеты летят (`flying > 0`), счётчик не обновляется из сохранения.
 - Награда за уровень — `levelReward` (`src/data/rewards.ts`), повтор — 20 %. Меняешь цены, доход или таймеры → `npm run sim-economy` (падает, если цели не сходятся; отчёт `docs/economy.md`).
 - `npm run e2e-farm` — ферма мышью, скриншоты `e2e-out/farm-*.png`; `-- --items` (`--code`) — лист всех предметов. Кадры идут по команде (`go`, `shot`).
 - Сохранение v2: у построек `crop` и `flip`, стартовые предметы с id `s*`, купленные — `b*`. Сохранение v8: одна ферма вместо трёх районов; старая геометрия и переносы — только в `src/farm/legacy.ts`, новую карту там не менять задним числом.
 - Дикая земля закрытых участков — `src/farm/wild.ts` (что и где, узоры по номеру участка) и `src/ui/wildArt.ts` (рисунки; лист `wild_land.png` ещё не пришёл). Таблички соседей с одинаковой подписью склеивает `groupPlots`.
-- Звание фермы — `TITLES`, `titleOf`, `claimTitle`; в сохранении `title` — последнее отпразднованное. Предмет магазина открывает только `level`; новый предмет ставить туда, где пауза между уровнями больше. Проверка — `npm run e2e-farm -- land`.
+- На карте таблички — только у участков, которые уже продаются (цена); закрытый по уровню — подсказка у пальца (`FarmScene.tip`). Предмет магазина открывает только `level`; новый предмет ставить туда, где пауза между уровнями больше. Проверка — `npm run e2e-farm -- land`.
 
 ## Грядки жестом (задание 3)
 
+- Спелое растение на грядке «дышит» (`FarmWorld.breathe`), растущее неподвижно и не больше трёх четвертей размера.
 - Пузырь с культурами и серп — `src/ui/bedTool.ts` (только вид), жест — `Gesture.tool` в `FarmScene` (`takeTool` → `work` → `useTool` → `endTool`), правила — `bedsAlong`, `nearestBed`, `seedOrder` в `farm.ts`. Пока инструмент в руке, окна наград ждут (`nextReward`).
 - Урок с жестом — шаг `Coach` с `path`: рука ведёт по точкам, бот обучения повторяет. Проверка — `npm run e2e-farm -- beds`.
 
@@ -193,7 +197,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)

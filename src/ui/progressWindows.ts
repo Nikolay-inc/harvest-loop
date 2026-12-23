@@ -12,7 +12,7 @@ import { SaveService, type SaveData } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
 import { button, fitText, itemName, openWindow, pair, text } from './farmWindows';
 import { pop, pulse, shake } from './juice';
-import { addIcon, addProgressBar, addStar, labelStyle, type Window } from './kit';
+import { addDot, addIcon, addProgressBar, addStar, labelStyle, type Window } from './kit';
 import { drawCrop } from './levelArt';
 import { addRewardRow, gainsOf } from './rewardRow';
 import { addScrollList } from './scrollList';
@@ -231,7 +231,10 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
       const y = ch / 2 - 40;
       if (used) pair(scene, card, 0, y, 'check', t('tractor_used'), TYPE.caption + 4, cw - 40);
       else if (own) card.add(fitText(text(scene, 0, y, t('tractor_pick'), TYPE.caption + 4), cw - 40));
-      else if (way.by === 'coins') pair(scene, card, 0, y, 'coin', String(way.n), TYPE.body, cw - 40);
+      else if (way.by === 'coins') {
+        pair(scene, card, 0, y, 'coin', String(way.n), TYPE.body, cw - 40);
+        if (d.coins >= way.n) card.add(addDot(scene, cw / 2 - 16, -ch / 2 + 16));
+      }
       else if (way.by === 'stars') pair(scene, card, 0, y, 'star', `${Math.min(totalStars(d), way.n)}/${way.n}`, TYPE.body, cw - 40);
       else if (way.by === 'event') pair(scene, card, 0, y, 'crate', t('market_title'), TYPE.caption + 4, cw - 40);
       else if (way.by === 'shop') pair(scene, card, 0, y, 'gift', t('prod_starter'), TYPE.caption + 4, cw - 40);
