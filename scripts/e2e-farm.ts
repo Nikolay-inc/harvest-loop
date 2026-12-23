@@ -281,6 +281,10 @@ try {
       await shot(rich, `town-${w}`);
       await rich.evaluate(() => (window as any).game.scene.getScene('Farm').openPlot(29));
       expect((await state(rich)).plots.filter(Boolean).length === plots + 1, `${w}: участок открыт`);
+      // Дым из труб — у обоих домов.
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(7, 3.6, 540, 900));
+      await go(rich, 2600);
+      await shot(rich, `smoke-${w}`);
       // Дорога: грузовик проезжает, постройка без дорожки получает значок в стройке.
       await rich.evaluate(() => {
         const s = (window as any).game.scene.getScene('Farm');

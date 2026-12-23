@@ -554,6 +554,12 @@ export class FarmWorld {
       root.add(g);
     }
     if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
+    if (t === 'cottage') {
+      const code = look.key.startsWith('item:');
+      const from = code ? { x: CELL * 0.45, y: -CELL * 1.74 } : { x: -img.displayWidth * 0.174, y: -img.displayHeight * 0.965 };
+      if (!code) this.curl(root, from);
+      this.smoke(root, from);
+    }
     const beast = HERDS[t];
     if (beast) this.herd(root, b, beast, t === 'coop' && b.lv > 1 ? 3 : b.lv > 1 || t === 'coop' ? 2 : 1);
     if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
@@ -842,6 +848,16 @@ export class FarmWorld {
   }
 
   // ── Жизнь ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Завиток дыма над трубой: у домика фермера он нарисован на картинке, остальным домам кладём тот же кусочек. */
+  private curl(root: Phaser.GameObjects.Container, at: { x: number; y: number }) {
+    const look = itemLook(this.scene, 'house');
+    if (look.key.startsWith('item:')) return;
+    // Завиток на картинке дома: где он и где выходит из трубы (доли сторон).
+    const [x0, x1, y1, mouth] = [0.275, 0.475, 0.158, 0.335];
+    const pic = this.scene.add.image(at.x, at.y, look.key).setOrigin(mouth, y1).setScale(look.scale);
+    root.add(pic.setCrop(x0 * pic.width, 0, (x1 - x0) * pic.width, y1 * pic.height));
+  }
 
   /** Дымок из трубы: облачка поднимаются и тают. */
   private smoke(root: Phaser.GameObjects.Container, from: { x: number; y: number }) {
