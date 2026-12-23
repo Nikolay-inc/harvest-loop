@@ -155,6 +155,7 @@
   "barn_empty": "Kol kas tuščia. Čia keliauja ūkio gėrybės",
   "barn_more": "Klėtis +{n}",
   "barn_full": "Klėtis pilna",
+  "in_barn": "Klėtyje: {n}",
   "to_barn": "Į klėtį:",
   "barn_over": "Klėtis perpildyta",
   "open_barn": "Atidaryti klėtį",

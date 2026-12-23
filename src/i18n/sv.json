@@ -155,6 +155,7 @@
   "barn_empty": "Tomt än. Här sparas allt gården ger",
   "barn_more": "Lada +{n}",
   "barn_full": "Ladan är full",
+  "in_barn": "I ladan: {n}",
   "to_barn": "Till ladan:",
   "barn_over": "Ladan är överfull",
   "open_barn": "Öppna ladan",

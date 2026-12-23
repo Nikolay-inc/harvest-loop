@@ -155,6 +155,7 @@
   "barn_empty": "Vielä tyhjä. Tänne tulee kaikki tilan antimet",
   "barn_more": "Lato +{n}",
   "barn_full": "Lato on täynnä",
+  "in_barn": "Ladossa: {n}",
   "to_barn": "Latoon:",
   "barn_over": "Lato on ylitäynnä",
   "open_barn": "Avaa lato",

@@ -154,6 +154,7 @@
   "barn_empty": "Empty for now. Farm goods are kept here",
   "barn_more": "Barn +{n}",
   "barn_full": "The barn is full",
+  "in_barn": "In barn: {n}",
   "to_barn": "To the barn:",
   "barn_over": "The barn is overfull",
   "open_barn": "Open the barn",

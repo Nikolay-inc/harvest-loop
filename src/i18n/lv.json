@@ -155,6 +155,7 @@
   "barn_empty": "Pagaidām tukšs. Te nonāk saimniecības labumi",
   "barn_more": "Klēts +{n}",
   "barn_full": "Klēts ir pilna",
+  "in_barn": "Klētī: {n}",
   "to_barn": "Uz klēti:",
   "barn_over": "Klēts ir pārpildīta",
   "open_barn": "Atvērt klēti",

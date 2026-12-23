@@ -155,6 +155,7 @@
   "barn_empty": "Noch leer. Hier liegt alles, was die Farm gibt",
   "barn_more": "Scheune +{n}",
   "barn_full": "Die Scheune ist voll",
+  "in_barn": "In Scheune: {n}",
   "to_barn": "Scheune:",
   "barn_over": "Scheune übervoll",
   "open_barn": "Scheune öffnen",

@@ -155,6 +155,7 @@
   "barn_empty": "Vacío por ahora. Aquí va lo que da la granja",
   "barn_more": "Granero +{n}",
   "barn_full": "El granero está lleno",
+  "in_barn": "En el granero: {n}",
   "to_barn": "Al granero:",
   "barn_over": "Granero desbordado",
   "open_barn": "Abrir granero",

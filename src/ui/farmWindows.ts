@@ -11,7 +11,7 @@ import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have,
 import { farmNow } from '../farm/clock';
 import { canFill, orderSlots } from '../farm/orders';
 import { plotOffer } from '../farm/map';
-import { t, tk } from '../i18n';
+import { fmt, t, tk } from '../i18n';
 import { pushBack } from '../backNav';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { type IconName } from './art';
@@ -245,6 +245,12 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   const now1 = effect(b);
   if (flow) c.add(addFlow(scene, 190, -240, flow.ins, flow.out, 84, 380));
   else if (now1) pair(scene, c, 190, -245, now1.icon, now1.text, TYPE.body, 380);
+  // Загон: сколько корма и товара уже в амбаре.
+  if (penOf(b) && flow) {
+    const goods = [...penOf(b)!.feed, flow.out[0]];
+    c.add(addItemImage(scene, -350, -74, 'barn', 60));
+    c.add(addRewardRow(scene, -300, -74, goods.map((good) => ({ good, text: fmt(have(d, good)) })), { size: 56, max: 280, lines: 1, left: true, font: 0.64 }).setName('in_barn'));
+  }
   // Чем занята: сколько ещё ждать, нет корма, готово.
   if (it.kind === 'pen' || it.kind === 'work') {
     const left = waitLeft(b, now);
@@ -404,8 +410,9 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
         c.add(card(scene, 0, y, 880, 186));
         r.need.forEach(([k, n], q) => need(scene, c, -375 + q * 116, y - 22, k, n, have(d, k), 88));
         c.add([addArrow(scene, -34, y - 18, 56), addGood(scene, 60, y - 26, g, 116)]);
-        c.add(fitText(text(scene, 60, y + 56, spanText(workTime(d, b, r.time)), TYPE.caption + 3), 190));
-        const go = button(scene, 290, y - 6, t('craft'), () => {
+        c.add(fitText(text(scene, 60, y + 56, spanText(workTime(d, b, r.time)), TYPE.caption + 3), 180));
+        c.add(fitText(text(scene, 296, y + 58, t('in_barn', { n: have(d, g) }), TYPE.caption + 3), 250).setName(`in_barn_${g}`));
+        const go = button(scene, 290, y - 28, t('craft'), () => {
           on.craft(g);
           update();
         }, 260, 'green', 108).setName(`craft_${g}`);

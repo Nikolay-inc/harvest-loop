@@ -155,6 +155,7 @@
   "barn_empty": "Zaenkrat prazno. Tu so pridelki kmetije",
   "barn_more": "Skedenj +{n}",
   "barn_full": "Skedenj je poln",
+  "in_barn": "V skednju: {n}",
   "to_barn": "V skedenj:",
   "barn_over": "Skedenj je prepoln",
   "open_barn": "Odpri skedenj",

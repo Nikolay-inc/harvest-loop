@@ -155,6 +155,7 @@
   "barn_empty": "Tomt endnu. Her gemmes alt fra gården",
   "barn_more": "Lade +{n}",
   "barn_full": "Laden er fuld",
+  "in_barn": "I laden: {n}",
   "to_barn": "I laden:",
   "barn_over": "Laden er overfyldt",
   "open_barn": "Åbn laden",

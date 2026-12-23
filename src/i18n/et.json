@@ -155,6 +155,7 @@
   "barn_empty": "Veel tühi. Siia tuleb kõik, mis talu annab",
   "barn_more": "Ait +{n}",
   "barn_full": "Ait on täis",
+  "in_barn": "Aidas: {n}",
   "to_barn": "Aita:",
   "barn_over": "Ait on ületäis",
   "open_barn": "Ava ait",

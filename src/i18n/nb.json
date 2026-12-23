@@ -155,6 +155,7 @@
   "barn_empty": "Tomt ennå. Her havner alt fra gården",
   "barn_more": "Låve +{n}",
   "barn_full": "Låven er full",
+  "in_barn": "I låven: {n}",
   "to_barn": "I låven:",
   "barn_over": "Låven er overfylt",
   "open_barn": "Åpne låven",

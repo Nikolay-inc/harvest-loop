@@ -155,6 +155,7 @@
   "barn_empty": "Zasad prazno. Ovdje ide sve s farme",
   "barn_more": "Ambar +{n}",
   "barn_full": "Ambar je pun",
+  "in_barn": "U ambaru: {n}",
   "to_barn": "U ambar:",
   "barn_over": "Ambar je prepun",
   "open_barn": "Otvori ambar",

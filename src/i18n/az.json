@@ -155,6 +155,7 @@
   "barn_empty": "Hələlik boşdur. Ferma məhsulları burada durur",
   "barn_more": "Samanlıq +{n}",
   "barn_full": "Samanlıq doludur",
+  "in_barn": "Anbarda: {n}",
   "to_barn": "Samanlığa:",
   "barn_over": "Samanlıq dolub daşır",
   "open_barn": "Samanlığı aç",

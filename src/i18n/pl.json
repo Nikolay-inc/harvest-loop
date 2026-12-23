@@ -155,6 +155,7 @@
   "barn_empty": "Na razie pusto. Tu trafiają dary farmy",
   "barn_more": "Stodoła +{n}",
   "barn_full": "Stodoła jest pełna",
+  "in_barn": "W stodole: {n}",
   "to_barn": "Do stodoły:",
   "barn_over": "Stodoła przepełniona",
   "open_barn": "Otwórz stodołę",

@@ -155,6 +155,7 @@
   "barn_empty": "Vide pour l’instant. Les produits de la ferme vont ici",
   "barn_more": "Grange +{n}",
   "barn_full": "La grange est pleine",
+  "in_barn": "En grange : {n}",
   "to_barn": "À la grange :",
   "barn_over": "La grange déborde",
   "open_barn": "Ouvrir la grange",

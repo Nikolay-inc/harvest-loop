@@ -155,6 +155,7 @@
   "barn_empty": "Még üres. Ide kerül minden terményed",
   "barn_more": "Pajta +{n}",
   "barn_full": "Tele a pajta",
+  "in_barn": "A pajtában: {n}",
   "to_barn": "Pajtába:",
   "barn_over": "A pajta túltelt",
   "open_barn": "Pajta megnyitása",

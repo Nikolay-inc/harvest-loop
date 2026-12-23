@@ -155,6 +155,7 @@
   "barn_empty": "Zatiaľ prázdno. Tu sa ukladá úroda farmy",
   "barn_more": "Stodola +{n}",
   "barn_full": "Stodola je plná",
+  "in_barn": "V stodole: {n}",
   "to_barn": "Do stodoly:",
   "barn_over": "Stodola je preplnená",
   "open_barn": "Otvoriť stodolu",

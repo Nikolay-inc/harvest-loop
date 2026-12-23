@@ -155,6 +155,7 @@
   "barn_empty": "Nog leeg. Hier komt alles van de boerderij",
   "barn_more": "Schuur +{n}",
   "barn_full": "De schuur is vol",
+  "in_barn": "In de schuur: {n}",
   "to_barn": "In de schuur:",
   "barn_over": "De schuur puilt uit",
   "open_barn": "Open de schuur",

@@ -155,6 +155,7 @@
   "barn_empty": "Gol deocamdată. Aici stau produsele fermei",
   "barn_more": "Hambar +{n}",
   "barn_full": "Hambarul e plin",
+  "in_barn": "În hambar: {n}",
   "to_barn": "În hambar:",
   "barn_over": "Hambarul dă pe afară",
   "open_barn": "Deschide hambarul",

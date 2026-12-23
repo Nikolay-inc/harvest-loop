@@ -155,6 +155,7 @@
   "barn_empty": "Vazio por enquanto. Os produtos ficam aqui",
   "barn_more": "Celeiro +{n}",
   "barn_full": "O celeiro está cheio",
+  "in_barn": "No celeiro: {n}",
   "to_barn": "Pro celeiro:",
   "barn_over": "Celeiro lotado demais",
   "open_barn": "Abrir celeiro",

@@ -155,6 +155,7 @@
   "barn_empty": "Hozircha boʻsh. Ferma mahsulotlari shu yerda",
   "barn_more": "Ombor +{n}",
   "barn_full": "Ombor toʻla",
+  "in_barn": "Omborda: {n}",
   "to_barn": "Omborga:",
   "barn_over": "Ombor toʻlib ketdi",
   "open_barn": "Omborni och",

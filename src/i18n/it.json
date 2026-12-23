@@ -155,6 +155,7 @@
   "barn_empty": "Ancora vuoto. Qui vanno i tuoi prodotti",
   "barn_more": "Fienile +{n}",
   "barn_full": "Il fienile è pieno",
+  "in_barn": "Nel granaio: {n}",
   "to_barn": "Nel fienile:",
   "barn_over": "Il fienile trabocca",
   "open_barn": "Apri fienile",

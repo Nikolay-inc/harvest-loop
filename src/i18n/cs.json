@@ -155,6 +155,7 @@
   "barn_empty": "Zatím prázdno. Sem míří vše, co dá farma",
   "barn_more": "Stodola +{n}",
   "barn_full": "Stodola je plná",
+  "in_barn": "Ve stodole: {n}",
   "to_barn": "Do stodoly:",
   "barn_over": "Stodola přetéká",
   "open_barn": "Otevřít stodolu",

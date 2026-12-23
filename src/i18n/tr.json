@@ -155,6 +155,7 @@
   "barn_empty": "Şimdilik boş. Çiftlik ürünleri burada durur",
   "barn_more": "Ambar +{n}",
   "barn_full": "Ambar dolu",
+  "in_barn": "Ambarda: {n}",
   "to_barn": "Ambara:",
   "barn_over": "Ambar taşıyor",
   "open_barn": "Ambarı aç",

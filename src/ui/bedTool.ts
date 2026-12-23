@@ -4,10 +4,12 @@
 import type Phaser from 'phaser';
 import { SEEDS, type Seed } from '../data/buildings';
 import { seedOrder } from '../farm/farm';
-import { t } from '../i18n';
+import { have } from '../farm/chain';
+import { fmt, t } from '../i18n';
 import type { SaveData } from '../state/save';
 import { fitText, text } from './farmWindows';
 import { addGood } from './goodArt';
+import { addItemImage } from './itemArt';
 import { OUTLINE } from './icons';
 import { bounce, pop } from './juice';
 import { addIcon } from './kit';
@@ -31,7 +33,8 @@ export interface ToolBubble extends Phaser.GameObjects.Container {
 }
 
 const CELL_W = 156;
-const H = 236;
+/** Пузырь с культурами: внизу — сколько такой культуры уже в амбаре. */
+const SEED_H = 310;
 
 function bubble(scene: Phaser.Scene, w: number, h: number, depth: number): { c: ToolBubble; body: Phaser.GameObjects.Container } {
   const c = scene.add.container(0, 0).setDepth(depth) as ToolBubble;
@@ -65,7 +68,7 @@ function bubble(scene: Phaser.Scene, w: number, h: number, depth: number): { c: 
 /** Культуры над пустой грядкой: нажали — `take`, закрытая — `locked`. */
 export function addSeedBubble(scene: Phaser.Scene, d: SaveData, depth: number, take: (p: Phaser.Input.Pointer, crop: Seed) => void, locked: (level: number) => void): ToolBubble {
   const list = seedOrder(d.level, d.settings.lastCrop);
-  const { c, body } = bubble(scene, list.length * CELL_W + 24, H, depth);
+  const { c, body } = bubble(scene, list.length * CELL_W + 24, SEED_H, depth);
   let first = { x: 0, y: 0 };
   list.forEach((s, i) => {
     const x = (i - (list.length - 1) / 2) * CELL_W;
@@ -73,17 +76,20 @@ export function addSeedBubble(scene: Phaser.Scene, d: SaveData, depth: number, t
     const cell = scene.add.container(x, 0).setName(`seed_${s}`);
     if (open) {
       const g = scene.add.graphics();
-      g.fillStyle(i ? 0xf3e2bf : 0xdcf2bd, 1).fillRoundedRect(-CELL_W / 2 + 6, -H / 2 + 14, CELL_W - 12, H - 28, 26);
-      cell.add([g, addGood(scene, 0, -30, s, 118), fitText(text(scene, 0, 70, spanText(SEEDS[s].time * 1000), TYPE.caption + 2), CELL_W - 20)]);
-      if (!i) first = { x, y: -30 };
+      g.fillStyle(i ? 0xf3e2bf : 0xdcf2bd, 1).fillRoundedRect(-CELL_W / 2 + 6, -SEED_H / 2 + 14, CELL_W - 12, SEED_H - 28, 26);
+      g.fillStyle(0xfffdf6, 1).fillRoundedRect(-CELL_W / 2 + 14, 74, CELL_W - 28, 58, 20);
+      cell.add([g, addGood(scene, 0, -66, s, 118), fitText(text(scene, 0, 34, spanText(SEEDS[s].time * 1000), TYPE.caption + 2), CELL_W - 20)]);
+      // Домик амбара и число: чего не хватает, то и сажать.
+      cell.add([addItemImage(scene, -34, 102, 'barn', 54), fitText(text(scene, 26, 101, fmt(have(d, s)), TYPE.caption + 4), 62).setName('in_barn')]);
+      if (!i) first = { x, y: -66 };
     } else {
-      const pic = addGood(scene, 0, -40, s, 100).setAlpha(0.4);
+      const pic = addGood(scene, 0, -66, s, 100).setAlpha(0.4);
       if ('setTint' in pic) (pic as Phaser.GameObjects.Image).setTint(0x8c8c8c);
-      const note = text(scene, 0, 62, t('from_level', { n: SEEDS[s].level }), TYPE.caption - 3).setWordWrapWidth(CELL_W - 8).setAlpha(0.75);
+      const note = text(scene, 0, 50, t('from_level', { n: SEEDS[s].level }), TYPE.caption - 3).setWordWrapWidth(CELL_W - 8).setAlpha(0.75);
       if (note.height > 80) note.setScale(80 / note.height);
-      cell.add([pic, addIcon(scene, 34, -8, 'lock', 58), note]);
+      cell.add([pic, addIcon(scene, 34, -34, 'lock', 58), note]);
     }
-    cell.setSize(CELL_W, H).setInteractive({ useHandCursor: open });
+    cell.setSize(CELL_W, SEED_H).setInteractive({ useHandCursor: open });
     cell.on('pointerdown', (p: Phaser.Input.Pointer) => (open ? take(p, s) : (bounce(scene, cell, 0.06), locked(SEEDS[s].level))));
     body.add(cell);
   });
