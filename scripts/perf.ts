@@ -16,9 +16,9 @@ setTimeout(() => process.exit(1), 80_000).unref();
 const LIMIT = 60;
 let bad = 0;
 try {
-  for (const [name, key, query] of [['ферма', 'Farm', ''], ['уровень 1', 'Level', '&level=1'], ['уровень 90', 'Level', '&level=90']]) {
+  for (const [name, key, query] of [['ферма', 'Farm', ''], ['уровень 1', 'Level', '&level=1'], ['уровень 90', 'Level', '&level=90'], ['уровень 140', 'Level', '&level=140']]) {
     const ctx = await b.newContext({ viewport: { width: 375, height: 667 } });
-    await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify({ ...emptySave(), level: 90 }));
+    await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify({ ...emptySave(), level: 140 }));
     const page = await ctx.newPage();
     await page.goto(`http://localhost:${PORT}/?lang=ru&coach=off${query}`);
     await page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, key, { timeout: 40_000 });

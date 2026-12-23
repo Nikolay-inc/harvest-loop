@@ -39,7 +39,7 @@ function checkLevel(f: string): Result {
   const crops = new Set(lv.g.flat().filter((c) => c !== null && c >= 0)).size;
   const tgt = (x: number, max: number) => (C.target ? `${x}-${max}` : '');
   const row = [lv.L, mechanicsOf(lv).join('+'), `${lv.N}x${lv.N}`, crops, lv.trains.length, lv.SL, lv.RC, lv.best ?? bm, Number.isFinite(lv.moves) ? lv.moves : 'inf',
-    rf.toFixed(2), gf.toFixed(2), sm.toFixed(2), tgt(C.target, Math.max(C.rmax, C.target)), tgt(C.gt, C.gmax), C.smart || '', out.win, out.shed, out.moves, out.stuck + out.time, `"${problems.length ? 'FAIL: ' + problems.join('; ') : 'ok'}"`].join(',');
+    rf.toFixed(2), gf.toFixed(2), sm.toFixed(2), tgt(C.target, Math.max(C.rmax, C.target)), tgt(C.gt, C.gmax), C.smart ? (C.smax < 1 ? `${C.smart}-${C.smax}` : C.smart) : '', out.win, out.shed, out.moves, out.stuck + out.time, `"${problems.length ? 'FAIL: ' + problems.join('; ') : 'ok'}"`].join(',');
   return { name: `L${lv.L}`, row, problems };
 }
 

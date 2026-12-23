@@ -1,5 +1,5 @@
 // Генератор уровней «от решения» (перенос из прототипа: lvCfg, picCell, genLayout, genLevel). Этап 3 соберёт им
-// готовые JSON для 90 уровней и добавит `verify`; пока игра генерирует уровень при запуске (детерминированно по номеру).
+// готовые JSON для набора уровней и добавит `verify`; пока игра генерирует уровень при запуске (детерминированно по номеру).
 //
 // 1. Поле складывается узором (кольца, половины, четверти), чтобы снаружи было открыто 1–2 цвета; урожай каждого цвета —
 //    ровно на целые прицепы.
@@ -32,6 +32,10 @@ export interface LevelCfg {
   rmax: number;
   /** Наименьшая доля побед «умного» игрока (smartWin); 0 — не проверяется. */
   smart: number;
+  /** Наибольшая доля его побед: на мастерских уровнях и вдумчивый игрок ошибается. */
+  smax: number;
+  /** Поездов не меньше. */
+  minTrains: number;
   /** Запас ходов сверх лучшего решения (99 — без лимита). */
   slack: number;
   /** Ручная картинка поля (levels/pics/*.txt): номер цвета 0…k−1 или null — вместо узора и шума. */
@@ -53,16 +57,39 @@ export interface LevelCfg {
   gate: boolean;
 }
 
+/** Мастерские уровни (с 91-го): новых механик нет, старые — смесями. С 1000-го — номера уровней дня, их правила прежние. */
+export const isMaster = (l: number) => l > 90 && l < 1000;
 /** Первый уровень с новой механикой — лёгкий: её только показывают. */
-export const isIntro = (l: number) => l > 10 && l % 10 === 1;
+export const isIntro = (l: number) => l > 10 && l % 10 === 1 && !isMaster(l);
+
+type Mix = Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpkins' | 'hay' | 'turns' | 'combines' | 'multi' | 'gate'>;
+/** Смеси мастерских уровней по последней цифре номера; каждые 20 уровней сорняков, стогов и брезента — на один больше. */
+const MIXES: Partial<Mix>[] = [
+  { gate: true, pumpkins: 2, hay: 4 },
+  { combines: 3, weeds: 5 },
+  { turns: 3, hay: 4 },
+  { gate: true, multi: 0.4 },
+  { pumpkins: 3, tarps: 3 },
+  { combines: 2, gate: true, weeds: 3 },
+  { hay: 7, multi: 0.5 },
+  { turns: 3, pumpkins: 2, weeds: 3 },
+  { gate: true, tarps: 3, hay: 4 },
+  { combines: 3, turns: 3, multi: 0.3 },
+];
 
 /**
- * Механики по номеру уровня (план, «Структура 90 уровней»): каждые 10 уровней новая, её становится больше к концу
+ * Механики по номеру уровня (план, «Структура 150 уровней»): каждые 10 уровней новая, её становится больше к концу
  * десятка; со второй половины десятка подмешивается прошлая; 81–90 — комбайн и смесь.
  */
 export function mechanics(l: number): Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpkins' | 'hay' | 'turns' | 'combines' | 'multi' | 'gate'> {
   const m = { weeds: 0, tarps: 0, pumpkins: 0, hay: 0, turns: 0, combines: 0, multi: 0, gate: false };
   if (l <= 10) return m;
+  if (isMaster(l)) {
+    const mix = MIXES[l % 10];
+    const more = Math.min(3, Math.floor((l - 91) / 20));
+    for (const k of ['weeds', 'hay', 'tarps'] as const) if (mix[k]) m[k] = more;
+    return { ...m, ...mix, weeds: m.weeds + (mix.weeds ?? 0), hay: m.hay + (mix.hay ?? 0), tarps: m.tarps + (mix.tarps ?? 0) };
+  }
   const decade = Math.floor((l - 1) / 10);
   const p = (l - 1) % 10; // 0…9 — место в десятке
   const late = p >= 5;
@@ -81,8 +108,8 @@ export function mechanics(l: number): Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpki
   return m;
 }
 
-/** Передышка «пилы»: после 4 уровней нарастания — уровень полегче (7, 12, 17, 22, 27, …). */
-export const isBreather = (l: number) => l > 2 && l % 5 === 2;
+/** Передышка «пилы»: после 4 уровней нарастания — уровень полегче (7, 12, 17, 22, 27, …), у мастерских — раз в десять. */
+export const isBreather = (l: number) => l > 2 && l % (isMaster(l) ? 10 : 5) === 2;
 /** Каждый 10-й уровень — большое поле с увеличенной наградой. */
 export const isBig = (l: number) => l % 10 === 0;
 
@@ -93,6 +120,7 @@ export const isBig = (l: number) => l % 10 === 0;
  * 10-й — 9×9, двор 7×7, поезда до 4 прицепов. Узоры по кругу: кольца, половины, четверти. Цели ботов — по плану,
  * у первого уровня с новой механикой мягче (isIntro) и запас +3. Запас ходов: +5 / +3 / +2 на 3–4 / 5–7 / 8–30, дальше +1,
  * а сразу после вводного (22, 32, …) — +2: новое ещё не привычно.
+ * Мастерские (91+): 5 культур, большое поле 9×9 со 121-го — каждый пятый уровень, цели ботов жёстче, запас +1 (передышка — +2).
  */
 export function lvCfg(l: number): LevelCfg {
   const tut = l <= 2;
@@ -100,12 +128,13 @@ export function lvCfg(l: number): LevelCfg {
   const hutor = l <= 30;
   const town = l > 60;
   const intro = isIntro(l);
+  const master = isMaster(l);
   // Цели по плану: доля проигрышей случайного (target, не больше rmax) и жадного (gt…gmax) ботов.
-  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : intro ? 0.5 : 0.8;
-  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : intro ? 0.25 : 0.5;
+  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : intro ? 0.5 : master && !easy ? 0.9 : 0.8;
+  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : intro ? 0.25 : master && !easy ? 0.65 : 0.5;
   return {
-    N: hutor ? (isBig(l) || (l > 20 && !easy) ? 7 : 6) : town && isBig(l) ? 9 : 8,
-    k: hutor ? (tut ? 2 : 3) : easy || intro ? 4 : l % 10 >= 6 || isBig(l) ? 5 : 4,
+    N: hutor ? (isBig(l) || (l > 20 && !easy) ? 7 : 6) : town && (isBig(l) || (master && l > 120 && l % 5 === 0)) ? 9 : 8,
+    k: hutor ? (tut ? 2 : 3) : easy || intro ? 4 : master || l % 10 >= 6 || isBig(l) ? 5 : 4,
     maxT: tut ? 2 : hutor ? (l <= 7 ? 2 : 3) : town ? 4 : 3,
     minT: l <= 9 ? 1 : 2,
     SL: tut ? 10 : hutor ? 6 : town ? 8 : 7,
@@ -119,7 +148,9 @@ export function lvCfg(l: number): LevelCfg {
     gt,
     gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : intro ? 0.75 : 1,
     rmax: tut ? 0 : l <= 4 ? 0.84 : intro ? 0.88 : 1,
-    smart: tut ? 0 : l <= 10 || intro ? 0.8 : 0.6,
+    smart: tut ? 0 : l <= 10 || intro ? 0.8 : master && !easy ? 0.45 : 0.6,
+    smax: master && !easy ? 0.85 : 1,
+    minTrains: master ? 8 : 0,
     slack: tut ? 99 : l <= 4 ? 5 : l <= 7 || intro ? 3 : hutor || l % 10 === 2 ? 2 : 1,
     yc: hutor ? YC : town ? 7 : l % 2 ? 7 : YC,
     maxRows: town ? 7 : 6,
@@ -200,10 +231,10 @@ export function genLayout(L: number, seed: number, cfg: Partial<LevelCfg> = {}):
   addWeeds(g, C.weeds, r);
   if (!C.pic) fitToTrailers(g, C.k, r);
   // Картинку не перекрашиваем: на обычном уровне берём только расстановку сорняков, после которой урожай кратен прицепу.
-  else if (L <= 90 && cols.some((_, c) => g.flat().filter((q) => q === c).length % TR)) return null;
+  else if (L < 1000 && cols.some((_, c) => g.flat().filter((q) => q === c).length % TR)) return null;
   const hay = pickHay(g, C.hay, r);
   const need = peel(g, big, hay, cols.indexOf(PUMPKIN_CROP), C, r);
-  if (!need) return null;
+  if (!need || need.length < C.minTrains) return null;
   const totalLen = need.reduce((s, v) => s + v.tr + 1, 0);
   const free = C.turns + (C.gate ? 3 : 0);
   const rows = Math.min(C.maxRows, Math.max(3, Math.ceil((totalLen + free) / (C.yc * C.dens))));
@@ -542,7 +573,7 @@ export function offTarget(rep: { rf: number; gf: number; sm: number }, C: LevelC
   if (!C.target) return 0;
   const over = (x: number) => Math.max(0, x);
   const rmax = Math.max(C.rmax, C.target);
-  return over(C.target - rep.rf) + over(rep.rf - rmax) + 2 * (over(C.gt - rep.gf) + over(rep.gf - C.gmax) + over(C.smart - rep.sm));
+  return over(C.target - rep.rf) + over(rep.rf - rmax) + 2 * (over(C.gt - rep.gf) + over(rep.gf - C.gmax) + over(C.smart - rep.sm) + over(rep.sm - C.smax));
 }
 
 /** Выполнены ли цели плана по ботам (обучение — без целей). */
@@ -564,7 +595,7 @@ export function judge(lay: LevelData, C: LevelCfg, runs = BOT_RUNS, strict = fal
   const f = botFails(data, runs);
   if (f.rf < C.target - 0.05 || f.gf < C.gt - 0.05 || f.gf > C.gmax + 0.05) return rep(f, 0);
   const sm = smartWin(data);
-  if (!strict || sm < C.smart) return rep(f, sm);
+  if (!strict || sm < C.smart || sm > C.smax) return rep(f, sm);
   return rep(botFails(data, CHECK_RUNS), sm);
 }
 

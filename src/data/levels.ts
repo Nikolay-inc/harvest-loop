@@ -41,7 +41,7 @@ export function cropsNear(L: number): string[] {
   return [...out];
 }
 
-/** Уровень по номеру: из набора, иначе генератор (и запасной — уровень Хутора по кругу). */
+/** Уровень по номеру: из набора, иначе генератор (и запасной — мастерский уровень из набора по кругу). */
 export function levelData(L: number): LevelData {
   const j = LEVELS[L];
   if (j) {
@@ -50,5 +50,6 @@ export function levelData(L: number): LevelData {
     if (movesExtra[L]) lv.moves = Math.max(lv.best ?? 1, lv.moves + movesExtra[L]);
     return lv;
   }
-  return genLevel(L, { runs: 8 }) ?? fromJson(LEVELS[((L - 1) % 30) + 1]) ?? genLevel(((L - 1) % 30) + 1, { runs: 8 })!;
+  const spare = LEVELS[LEVEL_COUNT - ((L - 1) % 60)];
+  return genLevel(L, { runs: 8 }) ?? (spare ? fromJson(spare) : genLevel(((L - 1) % 30) + 1, { runs: 8 })!);
 }

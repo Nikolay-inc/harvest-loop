@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestMoves, isBig, lvCfg, mechanics, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN } from '../src/core/gen';
+import { bestMoves, lvCfg, mechanics, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN } from '../src/core/gen';
 import { LevelGame, mechanicsOf, WEED, PUMPKIN } from '../src/core/level';
 import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
 
@@ -7,8 +7,8 @@ import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
 describe('уровни в JSON', () => {
   const nums = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
 
-  it('есть все 90 уровней подряд', () => {
-    expect(nums).toEqual(Array.from({ length: 90 }, (_, i) => i + 1));
+  it('есть все 150 уровней подряд', () => {
+    expect(nums).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
   });
 
   it('числа плана: поле, культуры, прицепы, навес, дорога, лимит ходов', () => {
@@ -36,7 +36,7 @@ describe('уровни в JSON', () => {
       // Разноцветные прицепы — случайные: на уровне-смеси их может не выпасть.
       expect(has, `L${L}`).toEqual(expect.arrayContaining(want.filter((x) => x !== 'multi' || (L > 40 && L <= 50))));
       if (L <= 30) continue;
-      expect(lv.N, `L${L}`).toBe(L > 60 && isBig(L) ? 9 : 8);
+      expect(lv.N, `L${L}`).toBe((L > 60 && L % 10 === 0) || (L > 120 && L % 5 === 0) ? 9 : 8);
       expect(lv.yc, `L${L}`).toBe(L > 60 ? 7 : L % 2 ? 7 : 6);
       expect(lv.rows, `L${L}`).toBeLessThanOrEqual(L > 60 ? 7 : 6);
       expect(Math.max(...lv.trains.map((t) => t.len - 1)), `L${L}`).toBeLessThanOrEqual(L > 60 ? 4 : 3);
@@ -67,7 +67,7 @@ describe('уровни в JSON', () => {
 
   it('запас ходов: +5 на 3–4, +3 на 5–7 и вводных, +2 до 30-го и сразу после вводного, дальше +1', () => {
     for (const L of nums.filter((n) => n > 2)) {
-      const intro = L > 10 && L % 10 === 1;
+      const intro = L > 10 && L <= 90 && L % 10 === 1;
       const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || L % 10 === 2 ? 2 : 1;
       expect(LEVELS[L].moves! - LEVELS[L].best!, `L${L}`).toBe(want);
     }
@@ -80,11 +80,24 @@ describe('уровни в JSON', () => {
     }
   });
 
+  it('мастерские уровни (91–150): не меньше шести поездов, смеси механик, вдумчивый игрок выигрывает не всегда', () => {
+    for (const L of nums.filter((n) => n > 90)) {
+      const lv = fromJson(LEVELS[L]);
+      expect(lv.trains.length, `L${L}`).toBeGreaterThanOrEqual(6);
+      expect(mechanicsOf(lv).length, `L${L}`).toBeGreaterThanOrEqual(2);
+      if (L % 10 !== 2) expect(LEVELS[L].sm!, `L${L}`).toBeLessThanOrEqual(0.85);
+    }
+    // Номера уровней дня (1000 + день) — по прежним правилам.
+    expect(mechanics(1005)).toEqual(mechanics(5));
+  });
+
   it('цели замечают скучный, непроходимый и нечестный уровень', () => {
     expect(meetsTarget(3, { rf: 0.5, gf: 0, sm: 1 })).toBe(false); // жадный не проигрывает никогда
     expect(meetsTarget(45, { rf: 0.95, gf: 0.8, sm: 0.3 })).toBe(false); // думающий игрок проигрывает
     expect(meetsTarget(31, { rf: 0.6, gf: 0.5, sm: 0.7 })).toBe(false); // на вводном «умному» нужно 80 %
     expect(meetsTarget(45, { rf: 0.95, gf: 0.8, sm: 0.7 })).toBe(true);
+    expect(meetsTarget(105, { rf: 0.95, gf: 0.8, sm: 1 })).toBe(false); // мастерский уровень не должен проходиться всегда
+    expect(meetsTarget(105, { rf: 0.95, gf: 0.8, sm: 0.6 })).toBe(true);
   });
 });
 

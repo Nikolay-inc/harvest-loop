@@ -94,7 +94,7 @@ describe('тыква', () => {
 
 describe('мест столько же, сколько урожая', () => {
   it('любая раскладка генератора — равенство по каждому цвету, на картинках лишних меньше прицепа', () => {
-    for (let L = 1; L <= 90; L += 4) {
+    for (let L = 1; L <= 150; L += 4) {
       for (let s = 0; s < 6; s++) {
         const lay = genLayout(L, 300 + s);
         if (lay) for (const q of capacity(lay)) expect(q.seats, `L${L}, цвет ${q.color}`).toBe(q.crop);

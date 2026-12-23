@@ -127,7 +127,7 @@ describe('когда', () => {
   it('трудные уровни — по проверке набора', () => {
     const [head, ...rows] = readFileSync(new URL('../docs/levels.csv', import.meta.url), 'utf8').trim().split('\n').map((l) => l.split(','));
     const at = head.indexOf('smart_win');
-    const hard = rows.filter((r) => Number(r[at]) <= 0.7).map((r) => Number(r[0]));
+    const hard = rows.filter((r) => Number(r[at]) <= (Number(r[0]) > 90 ? 0.5 : 0.7)).map((r) => Number(r[0]));
     expect(at).toBeGreaterThan(0);
     expect([...HARD_LEVELS]).toEqual(hard.sort((a, b) => a - b));
     expect(hard.some((l) => isBreather(l) && isIntro(l))).toBe(false);
