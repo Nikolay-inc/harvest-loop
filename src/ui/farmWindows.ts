@@ -18,18 +18,12 @@ import { addArrow, addGood, goodName } from './goodArt';
 import { addItemImage } from './itemArt';
 import { addButton, addCloseButton, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, type Button, type ButtonKind, type Window } from './kit';
 import { addFlow, addRewardRow } from './rewardRow';
+import { spanText } from '../farm/time';
+import { addTimer } from './timer';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
 
 export const itemName = (type: ItemType) => tk(`item_${type}`);
-
-/** Время словами: «12 мин», «1 ч 20 мин», меньше минуты — «меньше минуты». */
-export function timeText(ms: number): string {
-  const min = Math.ceil(ms / 60_000);
-  if (ms < 60_000) return t('time_soon');
-  if (min < 60) return t('time_min', { m: min });
-  return min % 60 ? t('time_hm', { h: Math.floor(min / 60), m: min % 60 }) : t('time_h', { h: min / 60 });
-}
 
 type Text = Phaser.GameObjects.Text;
 /** Ужать подпись, если не помещается. */
@@ -74,7 +68,7 @@ function flowOf(b: Pick<Building, 'type' | 'lv'>): { ins: [Good, number][]; out:
 /** Что даёт предмет: бустер по времени, уют. */
 function effect(b: Pick<Building, 'type' | 'lv'>): { icon: IconName; text: string } | null {
   const it = def(typeOf(b));
-  if (it.kind === 'work') return { icon: BOOSTER_ICON[it.booster!], text: t('per_time', { n: 1, time: timeText(period(b)) }) };
+  if (it.kind === 'work') return { icon: BOOSTER_ICON[it.booster!], text: t('per_time', { n: 1, time: spanText(period(b)) }) };
   if (it.cozy) return { icon: 'heart', text: `+${it.cozy * b.lv}` };
   return null;
 }
@@ -170,7 +164,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       const timed = flow?.time ?? it.period;
       if (flow) card.add(addFlow(scene, 100, -54, flow.ins, flow.out, 66, 200));
       else if (e) pair(scene, card, 105, -54, e.icon, timed ? '+1' : e.text, TYPE.body, 210);
-      if (timed) card.add(fitText(text(scene, 105, 6, timeText(timed * 1000), TYPE.caption + 3), 210));
+      if (timed) card.add(fitText(text(scene, 105, 6, spanText(timed * 1000), TYPE.caption + 3), 210));
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(text(scene, 105, 50, `${owned(d, type)}/${max}`, TYPE.caption + 3));
       const y = cardH / 2 - 62;
@@ -247,7 +241,8 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
     const left = waitLeft(b, now);
     const pen = penOf(b);
     const idle = pen && !jobsOf(b).length;
-    c.add(fitText(text(scene, 190, -160, idle ? t('no_feed') : left ? timeText(left) : t('stored_full')), 380));
+    if (left) c.add(addTimer(scene, 190, -160, () => waitLeft(b, farmNow()), { size: TYPE.body, max: 380, done: t('stored_full') }));
+    else c.add(fitText(text(scene, 190, -160, t(idle ? 'no_feed' : 'stored_full')), 380));
     if (idle) c.add(fitText(text(scene, 190, -105, pen.feed.map(goodName).join(' / '), TYPE.caption + 3), 380));
     else if (type === 'apiary' && flowersNear(d, b) < FLOWERS.count) c.add(fitText(text(scene, 190, -105, t('bees_hint', { n: FLOWERS.count }), TYPE.caption + 3), 380));
   }
@@ -382,7 +377,7 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
     win,
     () => {
       const [d, b, now] = [SaveService.load(), find(), farmNow()];
-      return b ? JSON.stringify([d.barn, b.lv, d.harvest >= (upgradePrice(b) ?? 0), jobsOf(b).map((j) => [j.g, j.end, j.end <= now ? 0 : timeText(j.end - now)])]) : '';
+      return b ? JSON.stringify([d.barn, b.lv, d.harvest >= (upgradePrice(b) ?? 0), jobsOf(b).map((j) => [j.g, j.end, j.end <= now])]) : '';
     },
     (c) => {
       const [d, b, now] = [SaveService.load(), find(), farmNow()];
@@ -395,7 +390,7 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
         c.add(card(scene, x, y, 226, 190, i >= slots(b), j && j.end <= now ? 0x6fbf3a : undefined));
         if (j) {
           const done = j.end <= now;
-          c.add([addGood(scene, x, y - 24, j.g, 108), fitText(text(scene, x, y + 60, done ? t('collect') : timeText(j.end - now), TYPE.caption + 3), 200)]);
+          c.add([addGood(scene, x, y - 24, j.g, 108), done ? fitText(text(scene, x, y + 60, t('collect'), TYPE.caption + 3), 200) : addTimer(scene, x, y + 60, () => j.end - farmNow(), { size: TYPE.caption + 3, max: 200 })]);
           if (done) c.add(scene.add.zone(x, y, 226, 190).setInteractive({ useHandCursor: true }).on('pointerup', () => (win.close(), on.collect())));
         } else if (i >= slots(b)) c.add([addIcon(scene, x, y - 18, 'lock', 84), addStar(scene, x - 24, y + 58, 48, true), text(scene, x + 24, y + 56, String(i + 1), TYPE.body)]);
         else c.add(fitText(text(scene, x, y, t('slot_free'), TYPE.caption + 4), 200));
@@ -407,7 +402,7 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
         c.add(card(scene, 0, y, 880, 186));
         r.need.forEach(([k, n], q) => need(scene, c, -375 + q * 116, y - 22, k, n, have(d, k), 88));
         c.add([addArrow(scene, -34, y - 18, 56), addGood(scene, 60, y - 26, g, 116)]);
-        c.add(fitText(text(scene, 60, y + 56, timeText(workTime(d, b, r.time)), TYPE.caption + 3), 190));
+        c.add(fitText(text(scene, 60, y + 56, spanText(workTime(d, b, r.time)), TYPE.caption + 3), 190));
         const go = button(scene, 290, y - 6, t('craft'), () => {
           on.craft(g);
           update();
@@ -438,16 +433,16 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
     scene,
     win,
     () => {
-      const [d, now] = [SaveService.load(), farmNow()];
-      return JSON.stringify([d.barn, d.orders.list.map((o) => [o.want, o.coins, o.want.length ? '' : timeText(Math.max(0, o.at - now))])]);
+      const d = SaveService.load();
+      return JSON.stringify([d.barn, d.orders.list.map((o) => [o.want, o.coins])]);
     },
     (c) => {
-      const [d, now] = [SaveService.load(), farmNow()];
+      const d = SaveService.load();
       for (let i = 0; i < n; i++) {
         const y = top + 230 + i * row;
         const o = d.orders.list[i];
         if (!o?.want.length) {
-          c.add([card(scene, 0, y, 930, row - 18, true), fitText(text(scene, 0, y - 4, t('order_soon', { time: timeText(Math.max(0, (o?.at ?? 0) - now)) })), 820)]);
+          c.add([card(scene, 0, y, 930, row - 18, true), addTimer(scene, 0, y - 4, () => (o?.at ?? 0) - farmNow(), { size: TYPE.body, max: 820, wrap: (time) => t('order_soon', { time }) })]);
           continue;
         }
         const ok = canFill(d, o);

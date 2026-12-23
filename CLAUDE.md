@@ -143,6 +143,10 @@
 - Картинка с числом для игрока (награда, цена товара «вход → выход») — только `addRewardRow` / `addFlow` из `src/ui/rewardRow.ts`: число справа от картинки, пары не наезжают. Раскладка без Phaser — `rowLayout.ts`, тест `tests/rewardRow.test.ts`. Проверка всех окон — `npm run e2e-farm -- rewards`.
 - Амбар новичка — `scripts/sim/newbie.ts` (цель в `sim-economy`): меняешь `BARN`, `BED_YIELD` или `LEVEL_GOODS` — перезапусти.
 
+## Таймеры (задание 3)
+
+- Любое время для игрока: осталось — `timeText`, длится — `spanText` (`src/farm/time.ts`, без Phaser). Отсчёт на экране — `addTimer` (`src/ui/timer.ts`): обновляет себя сам, место фиксированное. В подпись `live()` оставшееся время не класть — окно перерисовывалось бы каждую секунду.
+
 ## Цепочки производства (задание 2)
 
 - Числа — `src/data/goods.ts` (`PRICE` — товары и цены лавки, `PENS`, `RECIPES`, `BARN`, `ORDERS`, `LEVEL_GOODS`). Правила — чистые функции `src/farm/chain.ts` (амбар, корм, рецепты, сбор, продажа) и `src/farm/orders.ts` (доска). Тест — `tests/chain.test.ts`. Менял числа → `npm run sim-economy`.

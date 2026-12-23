@@ -20,6 +20,7 @@ import { motionOn } from './motion';
 import { sparkles } from './particles';
 import { addRewardRow, gainsOf } from './rewardRow';
 import { addSkin } from './tractorSkins';
+import { addTimer } from './timer';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
 
@@ -180,8 +181,8 @@ const unlockAt = (type: ItemType) => def(type).farmer ?? 0;
 
 const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
 
-/** left — сколько осталось до новых заданий, словами. */
-export function openQuests(scene: Phaser.Scene, left: string, onReward: (r: Reward, chest: boolean) => void): Window {
+/** left — сколько осталось до новых заданий, мс. */
+export function openQuests(scene: Phaser.Scene, left: () => number, onReward: (r: Reward, chest: boolean) => void): Window {
   const win = openWindow(scene, { w: 980, h: 1330, title: t('quests_title') });
   const c = win.content;
   const top = -665 + 80;
@@ -199,7 +200,7 @@ export function openQuests(scene: Phaser.Scene, left: string, onReward: (r: Rewa
   const draw = () => {
     body.removeAll(true);
     const d = SaveService.load();
-    body.add(fitText(text(scene, 0, top + 45, t('quests_left', { time: left }), TYPE.caption + 4), 820));
+    body.add(addTimer(scene, 0, top + 45, left, { size: TYPE.caption + 4, max: 820, wrap: (time) => t('quests_left', { time }) }));
     d.quests.list.forEach((q, i) => {
       const y = top + 215 + i * 270;
       const done = questDone(q);

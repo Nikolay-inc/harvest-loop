@@ -6,10 +6,11 @@ import { LOGIN, loginDay } from '../data/daily';
 import { BEDS_PER_HELP, HELP_MAX } from '../data/market';
 import { t } from '../i18n';
 import type { SaveData } from '../state/save';
-import { button, fitText, openWindow, pair, text, timeText } from './farmWindows';
+import { button, fitText, openWindow, pair, text } from './farmWindows';
 import { pulse } from './juice';
 import { addIcon, addProgressBar, type Window } from './kit';
 import { addRewardRow, gainsOf } from './rewardRow';
+import { addTimer } from './timer';
 import { TYPE } from './typo';
 
 /** Семь дней: прошлые — с галочкой, сегодняшний — яркий; «Забрать» выдаёт. */
@@ -52,7 +53,7 @@ export function openDaily(scene: Phaser.Scene, onPlay: () => void): Window {
 }
 
 /** «Рынок»: этап, помощь с грядок и сколько осталось. */
-export function openMarket(scene: Phaser.Scene, d: SaveData, left: number, onPlay: () => void): Window {
+export function openMarket(scene: Phaser.Scene, d: SaveData, left: () => number, onPlay: () => void): Window {
   const done = d.market.stage >= STAGES;
   const win = openWindow(scene, { w: 900, h: 1040, title: t('market_title') });
   const c = win.content;
@@ -60,7 +61,7 @@ export function openMarket(scene: Phaser.Scene, d: SaveData, left: number, onPla
   c.add(text(scene, 0, -150, t(done ? 'market_all' : 'market_note')).setWordWrapWidth(760));
   c.add([addProgressBar(scene, 0, -5, 640, 64, d.market.stage / STAGES), text(scene, 0, -9, `${d.market.stage}/${STAGES}`, TYPE.body, true)]);
   pair(scene, c, 0, 85, 'crate', t('market_help_note', { have: d.market.help, beds: d.market.help >= HELP_MAX ? BEDS_PER_HELP : d.market.beds, all: BEDS_PER_HELP }), TYPE.caption + 6, 780);
-  c.add(fitText(text(scene, 0, 155, t('starter_left', { time: timeText(left) }), TYPE.caption + 4), 760));
+  c.add(addTimer(scene, 0, 155, left, { size: TYPE.caption + 4, max: 760, wrap: (time) => t('starter_left', { time }) }));
   c.add(button(scene, 0, 330, t(done ? 'close' : 'play'), () => (win.close(), done || onPlay()), 460, 'green', 128).setName('market_play'));
   return win;
 }

@@ -399,7 +399,7 @@ try {
       expect(d.barn.carrot === 10 && d.barn.cabbage === 10 && d.buildings.every((b) => !b.crop), `${w}: десять грядок собраны одним жестом`);
       // Осталось место на две грядки: третью серп не берёт.
       await go(page, 1500);
-      await ripen({ wheat: 46 });
+      await ripen({ wheat: BARN.base - 4 });
       await go(page, 1100);
       await click(page, await cell(page, 4.5, 8.5));
       await swipe(named('sickle'), await Promise.all(row(8)));
@@ -449,7 +449,7 @@ try {
       };
       await look('chest', `m.openReward(s, 'Сундук', { coins: 1240, boosters: ['tow', 'tow', 'shed', 'turn'], item: 'fountain' }, { chest: true })`);
       await look('coins', `m.openReward(s, 'Награда', { coins: 60, boosters: [] })`);
-      await look('quests', `m.openQuests(s, '5 ч', () => {})`, 2);
+      await look('quests', `m.openQuests(s, () => 5 * 3600_000, () => {})`, 2);
       await look('farmer', `m.openFarmer(s, s.save)`);
       await look('orders', `s.orders(s.save.buildings.find((b) => b.type === 'orders'))`, 4);
       await look('login', `dw.openLogin(s, s.save, '2026-12-31', () => {})`, 7);
@@ -529,6 +529,22 @@ try {
       await go(page, 100);
       await click(page, await cell(page, 5.5, 11.5));
       await shot(page, `orders-${w}`);
+      // Таймер идёт каждую секунду, стоит на месте и не перерисовывает окно.
+      const timer = () =>
+        page.evaluate(() => {
+          const s = (window as any).game.scene.getScene('Farm');
+          let hit: any;
+          const walk = (o: any) => (/\d+м \d\dс/.test(o.text ?? '') && (hit ??= o), (o.list || []).forEach(walk));
+          s.children.list.forEach(walk);
+          const old = (window as any).hlTimer;
+          (window as any).hlTimer = hit;
+          return { text: hit?.text as string, x: hit?.x as number, same: old === hit };
+        });
+      const t1 = await timer();
+      await page.waitForTimeout(1100);
+      await go(page, 300);
+      const t2 = await timer();
+      expect(!!t1.text && t1.text !== t2.text && t1.x === t2.x && t2.same, `${w}: таймер заказа идёт: «${t1.text}» → «${t2.text}»`);
       const coins = d.coins;
       await click(page, await ui(page, "s.named('order_send')"), 1500);
       for (let k = 0; k < 12 && !(await page.evaluate(() => (window as any).game.scene.getScene('Farm').children.list.some((o: any) => o.texture?.key === 'art:goods/crate'))); k++) await go(page, 300);

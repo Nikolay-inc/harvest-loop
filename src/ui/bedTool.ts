@@ -6,12 +6,13 @@ import { SEEDS, type Seed } from '../data/buildings';
 import { seedOrder } from '../farm/farm';
 import { t } from '../i18n';
 import type { SaveData } from '../state/save';
-import { fitText, text, timeText } from './farmWindows';
+import { fitText, text } from './farmWindows';
 import { addGood } from './goodArt';
 import { OUTLINE } from './icons';
 import { bounce, pop } from './juice';
 import { addIcon } from './kit';
 import { motionOn } from './motion';
+import { spanText } from '../farm/time';
 import { TYPE } from './typo';
 
 export type Tool = { kind: 'seed'; crop: Seed } | { kind: 'sickle' };
@@ -73,7 +74,7 @@ export function addSeedBubble(scene: Phaser.Scene, d: SaveData, depth: number, t
     if (open) {
       const g = scene.add.graphics();
       g.fillStyle(i ? 0xf3e2bf : 0xdcf2bd, 1).fillRoundedRect(-CELL_W / 2 + 6, -H / 2 + 14, CELL_W - 12, H - 28, 26);
-      cell.add([g, addGood(scene, 0, -30, s, 118), fitText(text(scene, 0, 70, timeText(SEEDS[s].time * 1000), TYPE.caption + 2), CELL_W - 20)]);
+      cell.add([g, addGood(scene, 0, -30, s, 118), fitText(text(scene, 0, 70, spanText(SEEDS[s].time * 1000), TYPE.caption + 2), CELL_W - 20)]);
       if (!i) first = { x, y: -30 };
     } else {
       const pic = addGood(scene, 0, -40, s, 100).setAlpha(0.4);

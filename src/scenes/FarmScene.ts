@@ -30,7 +30,7 @@ import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
-import { itemName, openBarn, openCraft, openDistrictWindow, openItem, openOrders, openPlotWindow, openShop, timeText, type ItemHooks, type ShopTab } from '../ui/farmWindows';
+import { itemName, openBarn, openCraft, openDistrictWindow, openItem, openOrders, openPlotWindow, openShop, type ItemHooks, type ShopTab } from '../ui/farmWindows';
 import { addGood, type GoodPic } from '../ui/goodArt';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
@@ -48,6 +48,8 @@ import { Store } from '../monetization/iap';
 import { noAdsOfferDue, onSale, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
 import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
+import { timeText } from '../farm/time';
+import { addTimer } from '../ui/timer';
 import { openFarmer, openGarage, openQuests, openReward, openStars, tractorName } from '../ui/progressWindows';
 import { C, FONT, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
@@ -336,7 +338,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private starter() {
-    if (this.starterOn()) openStarter(this, farmNow(), this.storeHooks);
+    if (this.starterOn()) openStarter(this, this.storeHooks);
   }
 
   /** Временные кнопки слева под магазином и гаражом: набор с таймером, уровень дня, «Рынок». */
@@ -345,12 +347,12 @@ export class FarmScene extends Phaser.Scene {
     const now = farmNow();
     const day = dayKey(now);
     const market = marketOpen(this.save, now);
-    const want: [string, IconName, boolean, () => void, string][] = [
-      ['daily', 'calendar', dailyOpen(this.save, day), () => openDaily(this, () => this.scene.start('Level', { daily: day })), ''],
-      ['market', 'crate', market, () => this.market(), market ? timeText(marketEvent(now).end - now) : ''],
+    const want: [string, IconName, boolean, () => void, (() => number)?][] = [
+      ['daily', 'calendar', dailyOpen(this.save, day), () => openDaily(this, () => this.scene.start('Level', { daily: day }))],
+      ['market', 'crate', market, () => this.market(), () => marketEvent(now).end - farmNow()],
     ];
     let row = this.gift ? 3 : 2;
-    for (const [name, icon, on, run, time] of want) {
+    for (const [name, icon, on, run, left] of want) {
       let b = this.extra.get(name);
       if (!on) {
         b?.destroy();
@@ -359,14 +361,11 @@ export class FarmScene extends Phaser.Scene {
       }
       if (!b) {
         b = addRoundButton(this, 40 + 68, 0, icon, run, 68).setDepth(HUD).setName(name) as RoundButton;
-        const label = this.add.text(0, 78, '', labelStyle(TYPE.caption)).setOrigin(0.5);
-        b.add(label);
-        b.setData('time', label);
+        if (left) b.add(addTimer(this, 0, 78, left, { size: TYPE.caption, light: true }));
         if (this.mode === 'build') b.setVisible(false);
         this.extra.set(name, b);
       }
       b.setY(this.shopBtn.y + row++ * 160);
-      (b.getData('time') as Phaser.GameObjects.Text).setText(time);
     }
   }
 
@@ -379,7 +378,7 @@ export class FarmScene extends Phaser.Scene {
   private market() {
     const now = farmNow();
     SaveService.update((d) => enterMarket(d, now));
-    openMarket(this, this.save, marketEvent(now).end - now, () => this.scene.start('Market', {}));
+    openMarket(this, this.save, () => marketEvent(now).end - farmNow(), () => this.scene.start('Market', {}));
   }
 
   /** Награда за вход — один раз в день, когда игрок уже освоился. */
@@ -415,12 +414,9 @@ export class FarmScene extends Phaser.Scene {
       this.gift = null;
       return;
     }
-    const left = timeText(this.save.shop.starterUntil - farmNow());
-    if (this.gift) return void (this.gift.getData('time') as Phaser.GameObjects.Text).setText(left);
+    if (this.gift) return;
     const b = addRoundButton(this, 40 + 68, this.shopBtn.y + 320, 'gift', () => this.starter(), 68).setDepth(HUD).setName('gift');
-    const time = this.add.text(0, 78, left, labelStyle(TYPE.caption)).setOrigin(0.5);
-    b.add(time);
-    b.setData('time', time);
+    b.add(addTimer(this, 0, 78, () => this.save.shop.starterUntil - farmNow(), { size: TYPE.caption, light: true }));
     this.gift = b as RoundButton;
     this.playUi.push(b as unknown as Faded);
   }
@@ -505,8 +501,8 @@ export class FarmScene extends Phaser.Scene {
 
   private quests() {
     const now = new Date(farmNow());
-    const left = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
-    openQuests(this, timeText(left), (r, chest) => {
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    openQuests(this, () => end - farmNow(), (r, chest) => {
       track(chest ? 'chest_open' : 'quest_done', { via: 'quests', coins: r.coins });
       if (chest) this.reward(t('chest_title'), r, { chest: true });
     });
@@ -533,9 +529,16 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
-  private say(text: string) {
+  /** Подсказка внизу. Функция — подпись с таймером: идёт, пока видна. */
+  private say(text: string | (() => string)) {
     this.toast?.destroy();
-    const toast = addToast(this, W / 2, this.toastY, text, 1700);
+    const live = typeof text === 'string' ? null : text;
+    const toast = addToast(this, W / 2, this.toastY, live?.() ?? (text as string), 1700);
+    if (live) {
+      const label = toast.getAll().find((o) => o.type === 'Text') as Phaser.GameObjects.Text;
+      const ev = this.time.addEvent({ delay: 200, loop: true, callback: () => void label.setText(live()) });
+      toast.once('destroy', () => ev.remove());
+    }
     this.toast = toast;
     toast.once('destroy', () => this.toast === toast && (this.toast = null));
     // Длинная подпись не шире экрана (масштаб самой подписи занят появлением).
@@ -827,7 +830,7 @@ export class FarmScene extends Phaser.Scene {
     if (type === 'bed') {
       if (b.crop) {
         if (root) jump(this, root, 0.08);
-        return this.say(t('grows_in', { time: timeText(F.waitLeft(b, now)) }));
+        return this.say(() => t('grows_in', { time: timeText(F.waitLeft(b, farmNow())) }));
       }
       return this.openBubble(b);
     }

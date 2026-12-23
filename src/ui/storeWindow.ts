@@ -9,9 +9,11 @@ import { PRODUCT_KEYS, Store, type ProductKey } from '../monetization/iap';
 import { onSale, PRODUCTS, STARTER_TRACTOR } from '../monetization/rules';
 import { SaveService } from '../state/save';
 import { CROPS, type IconName } from './art';
-import { button, fitText, openWindow, pair, text, timeText } from './farmWindows';
+import { button, fitText, openWindow, pair, text } from './farmWindows';
 import { addIcon, type Window } from './kit';
 import { addSkin } from './tractorSkins';
+import { addTimer } from './timer';
+import { farmNow } from '../farm/clock';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
 
@@ -76,8 +78,8 @@ export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks): Win
 }
 
 /** Стартовый набор: крупно модель, что внутри и сколько осталось. */
-export function openStarter(scene: Phaser.Scene, now: number, on: StoreHooks): Window {
-  const left = SaveService.load().shop.starterUntil - now;
+export function openStarter(scene: Phaser.Scene, on: StoreHooks): Window {
+  const until = SaveService.load().shop.starterUntil;
   const win = openWindow(scene, { w: 900, h: 1120, title: t('prod_starter') });
   const c = win.content;
   const g = scene.add.graphics();
@@ -86,7 +88,7 @@ export function openStarter(scene: Phaser.Scene, now: number, on: StoreHooks): W
   CROPS.slice(0, 3).forEach((crop, i) => c.add([addSkin(scene, STARTER_TRACTOR, crop, 'trailer', 190).setPosition((i - 1) * 215, -115), addSkin(scene, STARTER_TRACTOR, crop, 'tractor', 205).setPosition((i - 1) * 215, -315)]));
   contents(scene, c, 0, 85, 'starter', 195);
   c.add(fitText(text(scene, 0, 175, t('starter_note')), 780));
-  c.add(fitText(text(scene, 0, 240, t('starter_left', { time: timeText(Math.max(0, left)) }), TYPE.caption + 4), 780));
+  c.add(addTimer(scene, 0, 240, () => until - farmNow(), { size: TYPE.caption + 4, max: 780, wrap: (time) => t('starter_left', { time }) }));
   c.add(button(scene, 0, 375, Store.price('starter'), () => void buy('starter', win, on), 560, 'green', 134).setName('iap_starter'));
   return win;
 }
