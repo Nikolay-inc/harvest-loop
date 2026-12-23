@@ -130,6 +130,8 @@ function greyOut(c: Phaser.GameObjects.Container, off: boolean) {
     if (ch instanceof Phaser.GameObjects.Image || ch instanceof Phaser.GameObjects.NineSlice) {
       if (off) ch.setTint(0x9a9a9a);
       else ch.clearTint();
+      // Без WebGL оттенков нет — неактивное просто прозрачнее.
+      if (c.scene.game.renderer.type === Phaser.CANVAS) ch.setAlpha(off ? 0.5 : 1);
     } else if (ch instanceof Phaser.GameObjects.Container) greyOut(ch, off);
     else (ch as unknown as Phaser.GameObjects.Components.Alpha).setAlpha?.(off ? 0.6 : 1);
   }

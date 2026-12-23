@@ -14,7 +14,7 @@ const buffer: TrackedEvent[] = [];
 
 export const EVENTS = [
   // Запуск и дни
-  'session_start', 'session_day', 'art_fallback', 'signup', 'login', 'logout', 'language',
+  'session_start', 'session_day', 'art_fallback', 'webgl_lost', 'signup', 'login', 'logout', 'language',
   // Уровень
   'level_start', 'level_win', 'level_fail', 'booster_use', 'booster_buy', 'continue_used', 'tutorial_step',
   // Ферма и прокачка

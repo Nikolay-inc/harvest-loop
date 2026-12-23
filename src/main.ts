@@ -30,6 +30,7 @@ import { loadFontsFor } from './ui/fonts';
 import { C, H, W } from './ui/theme';
 import { refreshScaleOnRotate } from './ui/viewport';
 import { fixNineSlice } from './ui/sliceFix';
+import { initContextLoss } from './ui/contextLoss';
 import { sessionStart } from './analytics';
 import { initFirebase } from './analytics/firebase';
 import { initRemote } from './analytics/remoteConfig';
@@ -87,6 +88,7 @@ async function boot() {
     scene: [PreloadScene, FarmScene, LevelScene, MarketScene, ArtPreviewScene],
   });
   refreshScaleOnRotate(game);
+  game.events.once('ready', () => initContextLoss(game));
   // Свернули — сохранение на диск и в облако, цикл спит; «Назад» на Android.
   initLifecycle(game);
   initAudio();

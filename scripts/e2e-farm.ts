@@ -28,10 +28,10 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors: string[] = [];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date): Promise<Page> {
+async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date, chrome = browser): Promise<Page> {
   // Подарок за вход уже взят: окно не мешает остальным проверкам.
   if (!date) save = { ...save, daily: { ...save.daily, day: dayKey(Date.now()), streak: 1 } };
-  const ctx = await browser.newContext({ viewport: size, locale: 'ru-RU' });
+  const ctx = await chrome.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
   const page = await ctx.newPage();
   if (date) await page.clock.setFixedTime(date);
@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -1114,6 +1114,107 @@ try {
       await page.context().close();
     });
     await Promise.all(store);
+    // Браузер без WebGL: плашки, кнопки и окна на месте; отнятый контекст WebGL — картинка возвращается прежней.
+    if (!part || part === 'canvas') {
+      const plain = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });
+      await Promise.all(SIZES.map(async (size) => {
+        const w = size.width;
+        const page = await open(size, { ...emptySave(), level: 5, coins: 500 }, 'ru', '&coach=off', undefined, plain);
+        expect((await page.evaluate(() => (window as any).game.renderer.type)) === 1, `${w}: без WebGL игра рисует через Canvas`);
+        /** 9-slice экрана: сколько их и у каких на холсте почти ничего не нарисовано. */
+        const lost = (scene: string) =>
+          page.evaluate((scene) => {
+            const g = (window as any).game;
+            const s = g.scene.getScene(scene);
+            const all: any[] = [];
+            const walk = (o: any) => {
+              if (o.visible === false || o.alpha === 0) return;
+              if (o.type === 'NineSlice') all.push(o);
+              (o.list || []).forEach(walk);
+            };
+            s.children.list.forEach(walk);
+            const snap = () => {
+              g.step(((window as any).hlNow += 1), 1);
+              return g.canvas.getContext('2d').getImageData(0, 0, g.canvas.width, g.canvas.height).data;
+            };
+            const on = snap();
+            all.forEach((o) => (o.visible = false));
+            const off = snap();
+            all.forEach((o) => (o.visible = true));
+            snap();
+            const cam = s.cameras.main;
+            const W = g.canvas.width;
+            const bad = all.filter((o) => {
+              const b = o.getBounds();
+              let [n, hit] = [0, 0];
+              for (let i = 0; i < 400; i++) {
+                const x = Math.round((b.x + b.width * (0.06 + 0.88 * ((i % 20) / 19)) - cam.worldView.x) * cam.zoom);
+                const y = Math.round((b.y + b.height * (0.1 + 0.8 * (Math.floor(i / 20) / 19)) - cam.worldView.y) * cam.zoom);
+                if (x < 0 || y < 0 || x >= W || y >= g.canvas.height) continue;
+                n++;
+                const k = (y * W + x) * 4;
+                if (Math.abs(on[k] - off[k]) + Math.abs(on[k + 1] - off[k + 1]) + Math.abs(on[k + 2] - off[k + 2]) > 12) hit++;
+              }
+              // Плашку закрывают карточки и подписи, поэтому порог низкий: у непорисованной совпало бы всё.
+              return n > 40 && hit < n * 0.05;
+            });
+            return { all: all.length, bad: bad.map((o) => o.texture.key) };
+          }, scene);
+        const check = async (scene: string, what: string, name: string) => {
+          const r = await lost(scene);
+          await page.screenshot({ path: `${OUT}/farm-canvas-${name}-${w}.png` });
+          expect(r.all > 2 && !r.bad.length, `${w}: без WebGL — ${what}: рамок ${r.all}, пропало ${r.bad.length} ${r.bad.join(', ')}`);
+        };
+        await check('Farm', 'ферма', 'farm');
+        await page.evaluate(() => (window as any).game.scene.getScene('Farm').shop('build'));
+        await go(page, 700);
+        await check('Farm', 'магазин', 'shop');
+        await page.evaluate(() => {
+          const g = (window as any).game;
+          g.scene.getScene('Farm').scene.start('Level', { level: 5 });
+          g.scene.processQueue();
+        });
+        await check('Level', 'уровень', 'level');
+        await page.context().close();
+      }));
+      await plain.close();
+
+      const page = await open(SIZES[0], { ...emptySave(), level: 5, coins: 500 });
+      const pic = async () => {
+        await draw(page);
+        return page.evaluate(() => {
+          const g = (window as any).game;
+          const c = document.createElement('canvas');
+          [c.width, c.height] = [g.canvas.width, g.canvas.height];
+          const ctx = c.getContext('2d')!;
+          // Кадр читаем сразу после отрисовки, пока буфер не очищен.
+          g.step((window as any).hlNow, 0);
+          ctx.drawImage(g.canvas, 0, 0);
+          return Array.from(ctx.getImageData(0, 0, c.width, 420).data.filter((_, i) => i % 40 < 3));
+        });
+      };
+      const was = await pic();
+      await page.evaluate(() => {
+        const w = window as any;
+        w.hlLose = w.game.renderer.gl.getExtension('WEBGL_lose_context');
+        w.hlLose.loseContext();
+      });
+      await page.waitForTimeout(300);
+      const mid = await page.evaluate(() => (window as any).game.renderer.contextLost);
+      await page.evaluate(() => (window as any).hlLose.restoreContext());
+      await page.waitForTimeout(500);
+      await page.evaluate(() => (window as any).game.loop.sleep());
+      const now = await pic();
+      await shot(page, 'webgl-back');
+      const same = was.filter((v, i) => Math.abs(v - now[i]) < 24).length / was.length;
+      expect(mid && was.some((v) => v > 0) && same > 0.97, `контекст WebGL отняли и вернули: шапка совпала на ${Math.round(same * 100)}%`);
+      // Не вернули — через 4 с страница открывается заново.
+      await page.evaluate(() => ((window as any).hlOld = 1));
+      await page.evaluate(() => (window as any).game.renderer.gl.getExtension('WEBGL_lose_context').loseContext());
+      const again = await page.waitForFunction(() => !(window as any).hlOld && (window as any).game?.scene?.isActive?.('Farm'), null, { timeout: 30_000 }).then(() => true, () => false);
+      expect(again, 'контекст не вернулся — игра открылась заново');
+      await page.context().close();
+    }
     // Проигрыш и продолжение: доиграть после «+N ходов» — одна звезда и никакого бонуса за ходы.
     const fail = only('fail').map(async (size) => {
       const w = size.width;

@@ -78,8 +78,17 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
     fade.clear();
     const up = Math.min(1, Math.max(0, s.pos) / 40);
     const down = Math.min(1, Math.max(0, s.end - s.pos) / 40);
-    if (up) fade.fillGradientStyle(FADE, FADE, FADE, FADE, up, up, 0, 0).fillRect(-w / 2, 0, w, FADE_H);
-    if (down) fade.fillGradientStyle(FADE, FADE, FADE, FADE, 0, 0, down, down).fillRect(-w / 2, h - FADE_H, w, FADE_H);
+    if (scene.game.renderer.type === Phaser.CANVAS) {
+      // Градиентов в Canvas у Phaser нет — затухание ступеньками.
+      const step = FADE_H / 6;
+      for (let i = 0; i < 6; i++) {
+        if (up) fade.fillStyle(FADE, up * (1 - (i + 0.5) / 6)).fillRect(-w / 2, i * step, w, step);
+        if (down) fade.fillStyle(FADE, down * (1 - (i + 0.5) / 6)).fillRect(-w / 2, h - (i + 1) * step, w, step);
+      }
+    } else {
+      if (up) fade.fillGradientStyle(FADE, FADE, FADE, FADE, up, up, 0, 0).fillRect(-w / 2, 0, w, FADE_H);
+      if (down) fade.fillGradientStyle(FADE, FADE, FADE, FADE, 0, 0, down, down).fillRect(-w / 2, h - FADE_H, w, FADE_H);
+    }
     bar.clear();
     if (s.end > 0) {
       const len = Math.max(70, (h * h) / (h + s.end));
