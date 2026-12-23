@@ -168,6 +168,7 @@
   "plot_opened": "Le terrain est à toi !",
   "cozy_next": "Charme {n} : récompense de {coins} pièces",
   "cozy_done": "La ferme la plus douillette !",
+  "dog_invite": "On joue ?",
   "cozy_reward": "Charme {n} : +{coins} pièces",
   "no_room": "Pas de place ici",
   "no_space": "Plus de place. Ouvre un terrain\nou range quelque chose.",

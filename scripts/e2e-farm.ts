@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -997,6 +997,52 @@ try {
     });
     await Promise.all(dots);
     if (part === 'dots') throw 0;
+    // ── Экраны 16:9 и узкие: стартовая ферма между колонками кнопок, таймер под набором, пёс-приглашение ──
+    const screens = only('screens').length ? [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 1080, height: 1920 }].map(async (size) => {
+      const w = size.width;
+      const f = `window.game.scene.getScene('Farm')`;
+      const page = await open(size, { ...emptySave(), level: 16, coins: 300, farmerSeen: 9 }, 'ru', '&coach=off&store=fake');
+      await go(page, 1200);
+      await page.keyboard.press('Escape');
+      await go(page, 500);
+      await shot(page, `screens-${w}`);
+      const hit = await page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Farm');
+        const zones = s.covered();
+        return s.save.buildings.filter((b: any) => b.id.startsWith('s')).filter((b: any) => {
+          const n = b.type === 'house' || b.type === 'barn' ? 2 : 1;
+          const [p, q] = [s.world.toScreen(b.x * 132, b.y * 132), s.world.toScreen((b.x + n) * 132, (b.y + n) * 132)];
+          return zones.some((z: any) => p.x < z.x + z.w && q.x > z.x && p.y < z.y + z.h && q.y > z.y);
+        }).map((b: any) => b.type);
+      });
+      expect(hit.length === 0, `${w}×${size.height}: кнопки не закрывают стартовую ферму${hit.length ? `: ${hit}` : ''}`);
+      const clash = await page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Farm');
+        const clock = s.gift.list.find((o: any) => o.list?.some((q: any) => q.type === 'Text') || o.type === 'Text').getBounds();
+        const dot = s.extra.get('daily').getByName('dot').getBounds();
+        return { clock: clock.bottom, dot: dot.top - 12 };
+      });
+      expect(clash.clock <= clash.dot, `${w}: таймер набора выше точки «Уровня дня»: ${Math.round(clash.clock)} и ${Math.round(clash.dot)}`);
+      const all = await page.evaluate(() => { const out: string[] = []; const walk = (o: any) => (o.text && out.push(o.text), (o.list || []).forEach(walk)); (window as any).game.scene.getScene('Farm').children.list.forEach(walk); return out.join('|'); });
+      expect(!/сборка/.test(all), `${w}: номера сборки на ферме нет`);
+      // Пёс: сначала его нет, через минуту выглядывает, сам уходит, по тапу — уровень.
+      expect((await page.evaluate(`!${f}.dog.visible && !${f}.dogOut`)) as boolean, `${w}: пёс спрятан`);
+      await go(page, 62_000);
+      await shot(page, `invite-${w}`);
+      expect((await page.evaluate(`${f}.dogOut && Math.abs(${f}.dog.y - ${f}.dogY) < 2`)) as boolean, `${w}: через минуту пёс зовёт играть`);
+      await go(page, 10_000);
+      expect((await page.evaluate(`!${f}.dogOut && !${f}.dog.visible`)) as boolean, `${w}: не ответили — ушёл`);
+      await page.evaluate(`void (${f}.dogWait = 1)`);
+      await go(page, 1800);
+      const say = await ui(page, "s.dog.getByName('dog_say')");
+      await draw(page);
+      await page.mouse.click(say.x, say.y);
+      await page.evaluate(() => { for (let k = 0; k < 5; k++) (window as any).game.step(((window as any).hlNow += 16), 16); });
+      expect(await page.evaluate(() => (window as any).game.scene.isActive('Level')), `${w}: тап по облачку — уровень`);
+      await page.context().close();
+    }) : [];
+    await Promise.all(screens);
+    if (part === 'screens') throw 0;
     // ── Сундук: одна непрерывная сцена, тап ускоряет, награды улетают в счётчики ──
     const chest = only('chest').map(async (size) => {
       const w = size.width;

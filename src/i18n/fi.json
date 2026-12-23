@@ -168,6 +168,7 @@
   "plot_opened": "Uusi tontti on sinun!",
   "cozy_next": "Viihtyisyys {n}: palkinto {coins} kolikkoa",
   "cozy_done": "Viihtyisin tila koskaan!",
+  "dog_invite": "Pelataanko?",
   "cozy_reward": "Viihtyisyys {n}: +{coins} kolikkoa",
   "no_room": "Ei mahdu tähän",
   "no_space": "Ei vapaata tilaa. Avaa uusi tontti\ntai siirrä jotain varastoon.",

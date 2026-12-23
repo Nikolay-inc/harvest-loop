@@ -16,6 +16,7 @@ import { OUTLINE } from './icons';
 import { addScrollList } from './scrollList';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
+import { versionLabel } from '../version';
 
 const ALL = ['sound', 'music', 'vibration', 'reduceMotion', 'notify'] as const;
 const LABEL = { sound: 'set_sound', music: 'set_music', vibration: 'set_vibration', reduceMotion: 'set_motion', notify: 'set_notify' } as const;
@@ -61,6 +62,7 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
     // Документы — на сайте студии.
     button(scene, 0, 365 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
     button(scene, 0, 490 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
+    text(scene, 0, 576 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
   ]);
   return win;
 }

@@ -39,6 +39,7 @@ import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../u
 import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
 import { FarmWorld } from '../ui/farmWorld';
 import { CELL, itemLook } from '../ui/itemArt';
+import { OUTLINE } from '../ui/icons';
 import { bounce as jump, flyTo, pulse } from '../ui/juice';
 import { addBadge, addButton, addCounter, addIcon, addNote, addPlaque, addProgressBar, addRoundButton, addToast, labelStyle, setDot, type Button, type Counter, type ProgressBar, type RoundButton } from '../ui/kit';
 import { motionOn } from '../ui/motion';
@@ -54,17 +55,18 @@ import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeW
 import { timeText } from '../farm/time';
 import { addTimer } from '../ui/timer';
 import { openFarmer, openGarage, openQuests, openReward, openStars, tractorName } from '../ui/progressWindows';
-import { C, FONT, W } from '../ui/theme';
+import { FONT, W } from '../ui/theme';
 import { addGainPic } from '../ui/rewardRow';
 import type { ScrollList } from '../ui/scrollList';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
-import { versionLabel } from '../version';
 
 type Faded = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.AlphaSingle;
 
 /** Слой интерфейса над картой. */
 const HUD = 10000;
+/** Приглашение пса на уровень, секунды: когда выглянет, сколько ждёт, когда придёт снова. */
+const INVITE = { after: 60, stay: 9, again: 180 };
 /** Палец сдвинулся дальше — это прокрутка, а не тап. */
 const SLOP = 14;
 const LONG_PRESS = 380;
@@ -157,9 +159,11 @@ export class FarmScene extends Phaser.Scene {
   private tools!: { turn: RoundButton; store: RoundButton; undo: RoundButton };
   private buildBtn!: RoundButton;
   private dog!: Phaser.GameObjects.Container;
-  private dogPose: Phaser.GameObjects.Image | null = null;
-  private idle: Phaser.Time.TimerEvent | null = null;
   private dogY = 0;
+  /** Пёс выглянул; через сколько секунд уйдёт или придёт. */
+  private dogOut = false;
+  private dogWait = 0;
+  private call: Phaser.Tweens.Tween | null = null;
   private offBack: (() => void) | null = null;
   private toast: Phaser.GameObjects.Container | null = null;
   private toastY = 0;
@@ -205,10 +209,10 @@ export class FarmScene extends Phaser.Scene {
     this.signs();
     this.world.setUpgrade(A.nextUpgrade(this.save));
     if (lastCam) this.world.moveTo(lastCam.x, lastCam.y, lastCam.scale);
-    // Стартовая ферма целиком между боковыми кнопками, под ней видны дорога и мост.
+    // Стартовые участки (клетки 6–12) ровно между колонками кнопок, под ними видны дорога и мост.
     else {
       this.world.scale = 0.86;
-      this.world.centerOn(9.8, 9.3, W / 2, (topY + 50 + rowY - 120) / 2);
+      this.world.centerOn(9, 9.6, W / 2, (topY + 150 + rowY - 20) / 2);
     }
     this.listen();
 
@@ -239,12 +243,11 @@ export class FarmScene extends Phaser.Scene {
     this.addRank(topY + 112);
     this.syncRank();
 
-    // Низ: пёс машет, большая зелёная кнопка уровня, версия.
-    this.dogY = rowY + 110;
-    this.dog = this.addHelper(180, this.dogY, 330);
-    this.playBtn = addButton(this, 660, rowY - 30, t('level_title', { n: this.save.level }), () => this.startLevel(), { kind: 'green', w: 600, h: 170, size: TYPE.title + 8 }).setDepth(HUD) as Button;
-    const version = this.add.text(660, rowY + 95, versionLabel(), { fontFamily: FONT, fontSize: `${TYPE.caption}px`, color: C.text }).setOrigin(0.5).setAlpha(0.75).setDepth(HUD);
-    this.playUi = [this.playBtn, version];
+    // Низ: зелёная кнопка уровня по центру; пёс спрятан за краем экрана (invite).
+    this.playBtn = addButton(this, W / 2, rowY + 45, t('level_title', { n: this.save.level }), () => this.startLevel(), { kind: 'green', w: 460, h: 132, size: TYPE.title - 4 }).setDepth(HUD) as Button;
+    this.playUi = [this.playBtn];
+    this.dogY = this.view.y + this.view.h + 4;
+    this.addHelper(170, 340);
     this.makeBuildUi();
     this.world.setCover(() => this.covered());
 
@@ -252,7 +255,7 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.settled && this.login()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.invite(), this.settled && this.login()) });
     this.settled = false;
     this.time.delayedCall(450, () => {
       this.progress();
@@ -360,7 +363,9 @@ export class FarmScene extends Phaser.Scene {
       ['daily', 'calendar', dailyOpen(this.save, day), () => openDaily(this, () => this.scene.start('Level', { daily: day }))],
       ['market', 'crate', market, () => this.market(), () => marketEvent(now).end - farmNow()],
     ];
-    let row = this.gift ? 3 : 2;
+    // Под кнопкой с таймером — место для него, чтобы точка следующей кнопки не легла на цифры.
+    const [step, clock] = [160, 38];
+    let y = this.shopBtn.y + 2 * step + (this.gift ? step + clock : 0);
     for (const [name, icon, on, run, left] of want) {
       let b = this.extra.get(name);
       if (!on) {
@@ -374,7 +379,8 @@ export class FarmScene extends Phaser.Scene {
         if (this.mode === 'build') b.setVisible(false);
         this.extra.set(name, b);
       }
-      b.setY(this.shopBtn.y + row++ * 160);
+      b.setY(y);
+      y += step + (left ? clock : 0);
     }
     this.syncDots();
   }
@@ -639,7 +645,7 @@ export class FarmScene extends Phaser.Scene {
       { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
       ...round.map((b) => around(b)!),
       around(this.playBtn)!,
-      { x: this.dog.x - 130, y: this.dogY - 330, w: 260, h: 400 },
+      ...(this.dogOut ? [{ x: this.dog.x - 150, y: this.dogY - 340, w: 300, h: 340 }] : []),
     ];
   }
 
@@ -1353,8 +1359,8 @@ export class FarmScene extends Phaser.Scene {
     this.buildBtn.setScale(1.12);
     this.world.showGrid(true);
     this.world.setQuiet(true);
-    this.tweens.killTweensOf([this.dog, ...this.playUi]);
-    this.tweens.add({ targets: this.dog, y: this.dogY + 420, alpha: 0, duration: 260, ease: 'Back.In', onComplete: () => this.dog.setVisible(false) });
+    this.dogAway();
+    this.tweens.killTweensOf(this.playUi);
     for (const o of this.playUi) this.tweens.add({ targets: o, alpha: 0, duration: 160 });
     this.playBtn.disableInteractive();
     this.buildUi.setVisible(true);
@@ -1377,10 +1383,8 @@ export class FarmScene extends Phaser.Scene {
     this.syncRoad();
     this.buildUi.setVisible(false);
     this.placeUi.setVisible(false);
-    this.tweens.killTweensOf([this.dog, ...this.playUi]);
-    this.dog.setVisible(true);
-    this.tweens.add({ targets: this.dog, y: this.dogY, alpha: 1, duration: 320, ease: 'Back.Out' });
-    this.playUi.forEach((o, i) => this.tweens.add({ targets: o, alpha: i === 0 ? 1 : 0.75, duration: 200 }));
+    this.tweens.killTweensOf(this.playUi);
+    for (const o of this.playUi) this.tweens.add({ targets: o, alpha: 1, duration: 200 });
     this.playBtn.setInteractive({ useHandCursor: true });
     SaveService.flush();
   }
@@ -1617,43 +1621,59 @@ export class FarmScene extends Phaser.Scene {
 
   // ── Пёс ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Пёс: картинки dog/<эмоция> (машет, радуется, спит…) или рисунок кодом с машущей лапой. Тап — радуется и
-   * подпрыгивает; долго ничего не происходит — засыпает; любое касание будит.
-   */
-  private addHelper(x: number, y: number, h: number) {
-    this.dogPose = null;
-    const dog = addDog(this, x, y, h).setDepth(HUD);
-    if (!hasArt(this, ART.dog('wave'))) {
-      if (motionOn()) this.tweens.add({ targets: dog.paw, rotation: -0.25, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-      return dog;
+  /** Пёс ждёт за нижним краем экрана: стоит он на самом краю, поэтому видно только то, что выглянуло. */
+  private addHelper(x: number, h: number) {
+    const dog = addDog(this, x, this.dogY + h + 60, h).setDepth(HUD + 1).setVisible(false);
+    this.dogOut = false;
+    this.dogWait = INVITE.after;
+    const come = () => this.dogOut && this.startLevel();
+    if (hasArt(this, ART.dog('point'))) {
+      dog.removeAll(true);
+      const img = this.add.image(0, 0, artKey(ART.dog('point'))).setOrigin(0.5, 1);
+      dog.add(img.setScale(h / img.height));
+      img.setInteractive({ useHandCursor: true }).on('pointerup', come);
+    } else if (motionOn()) this.tweens.add({ targets: dog.paw, rotation: -0.25, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    // Облачко: хвостик — к псу.
+    const say = addNote(this, 0, 0, t('dog_invite')).setName('dog_say');
+    const tail = this.add.graphics();
+    const [l, b] = [-say.width / 2 + 26, say.height / 2 - 14];
+    tail.fillStyle(OUTLINE, 1).fillTriangle(l + 4, b - 26, l + 56, b + 8, l - 30, b + 34).fillStyle(0xfff1d6, 1).fillTriangle(l + 8, b - 28, l + 50, b + 2, l - 20, b + 26);
+    say.add(tail);
+    say.setPosition(h * 0.46 + say.width / 2, -h - 6);
+    say.setInteractive({ useHandCursor: true }).on('pointerup', come);
+    dog.add(say);
+    this.dog = dog;
+  }
+
+  /** Раз в секунду: игрок давно на ферме и ничем не занят — пёс выглядывает и зовёт на уровень, потом уходит. */
+  private invite() {
+    const free = this.settled && this.calm() && !this.coach;
+    if (this.dogOut) {
+      if (!free || --this.dogWait <= 0) this.dogAway();
+      return;
     }
-    dog.removeAll(true);
-    const img = this.add.image(0, 0, artKey(ART.dog('wave'))).setOrigin(0.5, 1);
-    dog.add(img.setScale(h / img.height));
-    this.dogPose = img;
-    img.setInteractive({ useHandCursor: true }).on('pointerup', () => {
-      this.pose('happy');
-      jump(this, img, 0.12);
-      this.time.delayedCall(1400, () => this.pose('wave'));
-    });
-    this.input.on('pointerdown', () => this.wake());
-    this.wake();
-    return dog;
+    if (!free || --this.dogWait > 0) return;
+    this.dogOut = true;
+    this.dogWait = INVITE.stay;
+    const y = this.dogY;
+    this.tweens.killTweensOf(this.dog);
+    this.dog.setVisible(true);
+    if (motionOn()) {
+      this.tweens.add({ targets: this.dog, y, duration: 420, ease: 'Back.Out' });
+      this.call = pulse(this, this.playBtn, 0.05);
+    } else this.dog.setY(y);
   }
 
-  private pose(p: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') {
-    const img = this.dogPose;
-    if (!img || !hasArt(this, ART.dog(p))) return;
-    const h = img.displayHeight;
-    img.setTexture(artKey(ART.dog(p)));
-    img.setScale(h / img.height);
-  }
-
-  /** Касание — пёс просыпается; через 30 с без касаний — засыпает. */
-  private wake() {
-    if (this.dogPose?.texture.key === artKey(ART.dog('sleep'))) this.pose('wave');
-    this.idle?.remove();
-    this.idle = this.time.delayedCall(30000, () => this.pose('sleep'));
+  private dogAway() {
+    if (!this.dogOut) return;
+    this.dogOut = false;
+    this.dogWait = INVITE.again;
+    this.call?.stop();
+    this.call = null;
+    this.playBtn.setScale(1);
+    const hidden = this.dogY + 400;
+    this.tweens.killTweensOf(this.dog);
+    if (motionOn()) this.tweens.add({ targets: this.dog, y: hidden, duration: 260, ease: 'Back.In', onComplete: () => this.dog.setVisible(false) });
+    else this.dog.setY(hidden).setVisible(false);
   }
 }
