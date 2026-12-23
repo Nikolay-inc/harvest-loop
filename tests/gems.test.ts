@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { recentEvents } from '../src/analytics';
 import { buyBoosterGems } from '../src/data/boosters';
 import { currency } from '../src/data/buildings';
-import { farmerReward, grant, rollChest, rollGoldChest } from '../src/data/chests';
+import { TRACTOR_IDS } from '../src/data/tractors';
+import { farmerReward, goldOdds, grant, rollChest, rollGoldChest } from '../src/data/chests';
 import { addGems, GEMS, rushPrice, spendGems } from '../src/data/gems';
 import { syncPass } from '../src/data/pass';
 import { buy, findSpot, rush, waitLeft, whyNot } from '../src/farm/farm';
@@ -64,6 +65,19 @@ describe('клевер', () => {
     const gold = rollGoldChest(d, seq(0.01, 0.4, 0.7));
     expect(gold.gems).toBeUndefined();
     expect(gold.boosters.length).toBeGreaterThanOrEqual(3);
+  });
+  it('показанные шансы золотого сундука — настоящие', () => {
+    const d = emptySave();
+    d.level = 40;
+    let seed = 5;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const list = Array.from({ length: 8000 }, () => rollGoldChest(d, rand));
+    const odds = goldOdds(d);
+    expect(list.every((r) => r.coins > 0 && r.boosters.length === 3)).toBe(true);
+    expect(list.filter((r) => r.item).length / 8000).toBeCloseTo(odds.decor, 1);
+    expect(Math.abs(list.filter((r) => r.tractor).length / 8000 - odds.tractor)).toBeLessThan(0.02);
+    d.tractorsOwned = [...TRACTOR_IDS];
+    expect(goldOdds(d).tractor).toBe(0);
   });
   it('фермер: каждый пятый уровень', () => {
     expect([4, 5, 6, 10].map((n) => farmerReward(n).gems ?? 0)).toEqual([0, GEMS.farmer, 0, GEMS.farmer]);

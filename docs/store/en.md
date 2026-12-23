@@ -26,6 +26,7 @@ A FARM OF YOUR OWN
 SOMETHING NEW EVERY DAY
 • A picture level of the day with a double harvest
 • Three small tasks and a chest
+• The Fair: a 28-day season with 30 tiers of gifts and weekly tasks
 • The Market: a conveyor belt mini-game that opens for three days every two weeks
 
 TRACTORS TO COLLECT
@@ -36,7 +37,7 @@ PLAY YOUR WAY
 • Play offline, save to the cloud if you wish
 • 33 languages
 
-Free to play. Reward videos play only when you choose; the store has coin and booster packs and No Ads.
+Free to play. Reward videos play only when you choose; the store has clover (it speeds things up and buys rare decor) and No Ads. Every level and building is available without paying.
 
 ## App Store
 

@@ -53,7 +53,7 @@
 - iOS-проект — Capacitor через SPM, CocoaPods не нужен. У CLI 7.6.10 ошибка: `cap add ios --packagemanager SPM` всё равно просит CocoaPods (флаг переводится в нижний регистр и не распознаётся), поэтому `ios/` развёрнут из `node_modules/@capacitor/cli/assets/ios-spm-template.tar.gz` и `npx cap sync ios`.
 - Языки — 33 (этап 11, ниже), основные — en и ru: `src/i18n/` перенесён из Tinker Stack (`t(key, params)`, `tk(dynamicKey)`, шаблоны `{name}` и `{n, plural, one {...} other {...}}`, числа `fmt`, псевдо-язык `qps`). Язык — `?lang=`, иначе язык системы (`systemLang`: ru для ru/be/kk, иначе en). Значки валют в строках — `{coin}`, `{harvest}`, `{star}`.
 - Экранная основа из Tinker Stack: `src/ui/viewport.ts` (безопасная зона: `computeView`, `fitView`/`keepFitted`, `stretchLayout`, `edgeRows`, `refreshScaleOnRotate`), `src/ui/typo.ts` (размеры текста и отступов), `src/ui/domIsolation.ts` (HTML-окна не пропускают нажатия в игру). Тема — `src/ui/theme.ts` (цвета прототипа).
-- Обращения к сервисам — только через `src/monetization/ads.ts` (`Ads`: ролик за награду, межуровневая; `?ads=fake` в разработке — ролик сразу награждает), `src/monetization/iap.ts` (`Store`, ID продуктов `com.severgames.harvestloop.{starter,noads,boosts_s,boosts_l,coins_s,coins_l}`, entitlement `no_ads`), `src/analytics/index.ts` (`track(name, params)`; в приложениях уходит в Firebase, при разработке — в консоль).
+- Обращения к сервисам — только через `src/monetization/ads.ts` (`Ads`: ролик за награду, межуровневая; `?ads=fake` в разработке — ролик сразу награждает), `src/monetization/iap.ts` (`Store`, ID продуктов `com.severgames.harvestloop.{starter,noads,gems_s,gems_m,gems_l}`, entitlement `no_ads`), `src/analytics/index.ts` (`track(name, params)`; в приложениях уходит в Firebase, при разработке — в консоль).
 
 ## Сцены и сохранение (этап 1.2)
 
@@ -206,7 +206,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v9: `pending` — покупка ждёт подтверждения). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `qps`.
 - Ключи и блоки — `src/monetization/config.ts` (только публичные). Боевая реклама — лишь в релизной сборке: `debugBuild()` смотрит `Capacitor.DEBUG`, в отладочной всегда тестовые блоки Google. В вебе рекламы и покупок нет.
 - AdMob — `admob.ts`: `startAds` (согласие Google → ATT на iOS → запуск → загрузка), зовёт его `FarmScene.shopTick` с 4-го уровня на спокойной ферме. Ответ на согласие включает и статистику Firebase в Европе (`consent.ts`, `syncStatsConsent`). «Выбор рекламы» в настройках — `openAdPrivacy`.
 - RevenueCat — `revenuecat.ts`: нет ключа — покупок просто нет. «Без рекламы» — `adsRemoved` по праву `no_ads`, сохранение — только зеркало без сети. Вход в аккаунт связывает покупки с id Supabase (`followAccount`).
@@ -214,6 +214,16 @@
 - Пояснение ATT — ключ `att_description`, на iOS попадает через `npm run ios:strings` (`InfoPlist.xcstrings`).
 - Готовое, но выключенное — `src/features.ts` (`FEATURES.passwordReset` ждёт своего SMTP). Почта — только логин, писем не шлём.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
+
+## Клевер и «Ярмарка» (задание 6)
+
+- Клевер — `src/data/gems.ts` (`GEM` — имя и значок, `GEMS` — все числа). Менять `d.gems` только через `addGems` / `spendGems`: они пишут `gems_earn` / `gems_spend`. Ускорение — `F.rush`, окно — `openRush`; не хватает — `FarmScene.moreGems`.
+- Правила пропуска — `src/data/pass.ts` (`PASS`, `LANES` — подарки, `WEEKLY` — задания недели), тест `tests/pass.test.ts`; экран — `src/ui/passWindow.ts`. Время сезона — только `syncPass` / `passNow` (назад не идёт), зовёт их `FarmScene.season`. Задания недели двигает тот же `questEvent`, что и задания дня.
+- Меняешь очки, ступени, подарки или источники клевера → `npm run sim-economy`: обычный игрок закрывает сезон на 22–25-й день, неторопливый — до 20–24-й ступени, клевера без покупок — не больше 50.
+- Меняешь золотой сундук — `goldOdds` должен остаться верным: шансы показаны игроку (правило App Store и Google Play).
+- Лента вбок — `addScrollList(..., { across: true })`: у `item` вместо y и высоты — x и ширина.
+- Покупка клевера записывается в `shop.gems` по номеру операции: слияние сохранений её не теряет и не удваивает.
+- Проверка — `npm run e2e-farm -- pass`.
 
 ## Ежедневное и события (этап 10)
 

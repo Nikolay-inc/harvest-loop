@@ -56,6 +56,9 @@ export function rollChest(d: SaveData, rand: () => number = Math.random): Reward
   return r;
 }
 
+/** Украшение в золотом сундуке, если обычный бросок его не дал. */
+const GOLD_DECOR = 0.5;
+
 /** Золотой сундук «Ярмарки»: вдвое больше монет, три бустера, украшение и модель — чаще. */
 export function rollGoldChest(d: SaveData, rand: () => number = Math.random): Reward {
   const r = rollChest(d, rand);
@@ -65,9 +68,20 @@ export function rollGoldChest(d: SaveData, rand: () => number = Math.random): Re
   delete r.gems;
   r.coins *= 2;
   while (r.boosters.length < 3) r.boosters.push(can[r.boosters.length % can.length]);
-  if (!r.item && deco.length && rand() < 0.5) r.item = deco[Math.floor(rand() * deco.length)];
+  if (!r.item && deco.length && rand() < GOLD_DECOR) r.item = deco[Math.floor(rand() * deco.length)];
   if (!r.tractor && models.length && rand() < CHEST.tractor * 2) r.tractor = models[Math.floor(rand() * models.length)];
   return r;
+}
+
+/**
+ * Шансы золотого сундука, доли от 0 до 1. Он открывается за клевер, а клевер продаётся: App Store и Google Play требуют
+ * показать шансы до покупки. Монеты и три бустера — всегда.
+ */
+export function goldOdds(d: SaveData): { decor: number; tractor: number } {
+  return {
+    decor: CHEST.decor + (1 - CHEST.decor) * GOLD_DECOR,
+    tractor: chestTractors(d).length ? CHEST.tractor + (1 - CHEST.tractor) * CHEST.tractor * 2 : 0,
+  };
 }
 
 /** Все предметы и модели награды. */

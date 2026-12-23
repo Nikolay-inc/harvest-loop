@@ -5,7 +5,8 @@
 import type Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { BOOSTER_ICON } from '../data/boosters';
-import type { Reward } from '../data/chests';
+import { goldOdds, type Reward } from '../data/chests';
+import { chestTractors } from '../data/tractors';
 import { GEM } from '../data/gems';
 import { buyPremium, canClaim, claimable, claimAll, claimTier, giftOf, PASS, passLeft, passNow, SEASON_DECO, tierOf, WEEKLY, weekEnd, type Lane, type TierGift } from '../data/pass';
 import { farmNow } from '../farm/clock';
@@ -220,18 +221,24 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
 /** Что даёт золотая дорожка и сколько стоит. */
 export function openGold(scene: Phaser.Scene, on: { more(): void; bought(): void }): Window {
   const d = SaveService.load();
-  const win = openWindow(scene, { w: 920, h: 1210, title: t('pass_open') }).setName('gold') as Window;
+  const win = openWindow(scene, { w: 920, h: 1330, title: t('pass_open') }).setName('gold') as Window;
   const c = win.content;
   const g = scene.add.graphics();
-  g.fillStyle(0xe0a11c, 1).fillRoundedRect(-410, -495, 820, 420, 30).fillStyle(0xffeeb8, 1).fillRoundedRect(-402, -487, 804, 402, 24);
+  g.fillStyle(0xe0a11c, 1).fillRoundedRect(-410, -555, 820, 420, 30).fillStyle(0xffeeb8, 1).fillRoundedRect(-402, -547, 804, 402, 24);
   c.add(g);
-  SEASON_DECO.forEach((type, i) => c.add(addItemImage(scene, (i - 1) * 255, -345, type, 236)));
-  c.add(addRewardRow(scene, 0, -155, [{ icon: GEM.icon }, { icon: 'chest_gold' }, { icon: 'tow' }, { icon: 'coin' }], { size: 118, max: 780, lines: 1 }));
-  const note = text(scene, 0, 88, t('pass_open_note'), TYPE.body - 2).setWordWrapWidth(810);
-  c.add(note.setScale(Math.min(1, 290 / note.height)));
-  gemLine(scene, c, 0, 292, d.gems, PASS.price);
+  SEASON_DECO.forEach((type, i) => c.add(addItemImage(scene, (i - 1) * 255, -405, type, 236)));
+  c.add(addRewardRow(scene, 0, -215, [{ icon: GEM.icon }, { icon: 'chest_gold' }, { icon: 'tow' }, { icon: 'coin' }], { size: 118, max: 780, lines: 1 }));
+  // Что выпадает из золотого сундука и как часто — правило магазинов приложений.
+  const odds = goldOdds(d);
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const model = chestTractors(d)[0];
+  c.add(addIcon(scene, -345, -65, 'chest_gold', 104));
+  c.add(addRewardRow(scene, 62, -65, [{ icon: 'coin', text: '100%' }, { icon: 'tow', text: '100%' }, { icon: 'cozy', text: pct(odds.decor) }, ...(model ? [{ tractor: model, text: pct(odds.tractor) }] : [])], { size: 74, max: 700, lines: 1 }).setName('gold_odds'));
+  const note = text(scene, 0, 148, t('pass_open_note'), TYPE.body - 2).setWordWrapWidth(810);
+  c.add(note.setScale(Math.min(1, 270 / note.height)));
+  gemLine(scene, c, 0, 342, d.gems, PASS.price);
   const poor = d.gems < PASS.price;
-  const b = button(scene, 0, 425, '', () => {
+  const b = button(scene, 0, 480, '', () => {
     win.close();
     if (poor) return on.more();
     let ok = false;

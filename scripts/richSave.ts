@@ -6,7 +6,7 @@ import { emptySave, type SaveData } from '../src/state/save';
 
 export function richSave(): SaveData {
   const d = emptySave();
-  Object.assign(d, { level: 66, harvest: 4000, coins: 9000, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
+  Object.assign(d, { level: 66, harvest: 4000, coins: 9000, gems: 85, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
   for (let i = 1; i <= 65; i++) d.stars[i] = 3;
   d.plots = PLOT_LEVELS.map((l, p) => l <= 65 && p !== 29);
   const add = (type: string, x: number, y: number, lv = 1, jobs?: [Good, number, number][]) =>

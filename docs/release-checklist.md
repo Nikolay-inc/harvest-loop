@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | Supabase | подключён: проект создан, `001_init.sql` и `002_server_time.sql` выполнены, адрес сайта задан, подтверждение почты («Confirm email») отключено | значения — в `.env.example`; у себя скопировать в `.env.local` и `.env.app`, для сайта — Variables репозитория на GitHub (уже заданы) |
 | AdMob | подключён: приложения Android и iOS, блоки Rewarded и Interstitial, сообщения GDPR и IDFA опубликованы | `src/monetization/config.ts`; ID приложений — ещё в `AndroidManifest.xml` и `Info.plist` |
-| RevenueCat | подключён: Android и iOS, право `no_ads`, 6 продуктов | публичные ключи — `src/monetization/config.ts` |
+| RevenueCat | подключён: Android и iOS, право `no_ads`, 5 продуктов | публичные ключи — `src/monetization/config.ts` |
 | Firebase (`harvest-loop-2936d`) | подключён: Analytics и Remote Config | `android/app/google-services.json` и `ios/App/App/GoogleService-Info.plist`; в git их нет, репозиторий открытый |
 
 Файлы Firebase на новом компьютере: консоль Firebase → Project settings → General → Your apps → приложение `com.severgames.harvestloop` → скачать и положить по путям из таблицы.
@@ -18,8 +18,9 @@
 
 **Осталось сделать:**
 
-- [ ] **Покупки в App Store Connect.** Шесть черновиков созданы. До первой отправки заполнить у каждого цену и локализацию и отправить вместе с версией приложения.
-- [ ] **Продукты в Google Play.** Завести после первой загрузки сборки (раньше раздел закрыт), затем положить JSON сервисного аккаунта в RevenueCat: без него оплата на Android не подтвердится.
+- [ ] **Покупки в App Store Connect.** `starter`, `noads`, `gems_s`, `gems_m`, `gems_l` созданы (прежние `boosts_*` и `coins_*` удалены). До первой отправки заполнить у каждого цену и локализацию и отправить вместе с версией приложения.
+- [ ] **Продукты в Google Play.** Завести те же пять после первой загрузки сборки (раньше раздел закрыт), затем положить JSON сервисного аккаунта в RevenueCat: без него оплата на Android не подтвердится.
+- [ ] **Время сервера для гостей** (по желанию): выполнить `supabase/003_guest_time.sql` в SQL Editor и включить `FEATURES.guestClock` (`src/features.ts`). Без этого сезон «Ярмарки» по часам сервера идёт только у вошедших в аккаунт, у остальных — по часам телефона.
 - [ ] **Свой SMTP** — когда понадобится восстановление пароля или рассылки; тогда же вернуть `FEATURES.passwordReset` (`src/features.ts`). Для релиза не нужен: подтверждение почты в Supabase отключено, писем игроку не шлём.
 - [ ] **Страницы `privacy`, `terms`, `delete`** в репозитории `nikolay-inc.github.io`, адрес `/legal/harvest-loop/` (раздел 2). Ссылки на них есть в игре и нужны обоим магазинам.
 - [ ] **Закрытый тест в Google Play**: 12 тестеров, 14 дней подряд (раздел 3).
@@ -31,10 +32,11 @@
 | --- | --- | --- |
 | `com.severgames.harvestloop.starter` | навсегда | $3.99 |
 | `com.severgames.harvestloop.noads` | навсегда | $4.99 |
-| `com.severgames.harvestloop.boosts_s` | расходуемый | $1.99 |
-| `com.severgames.harvestloop.boosts_l` | расходуемый | $4.99 |
-| `com.severgames.harvestloop.coins_s` (2 500 монет) | расходуемый | $1.99 |
-| `com.severgames.harvestloop.coins_l` (8 000 монет) | расходуемый | $4.99 |
+| `com.severgames.harvestloop.gems_s` (60 клевера) | расходуемый | $0.99 |
+| `com.severgames.harvestloop.gems_m` (200 клевера) | расходуемый | $2.99 |
+| `com.severgames.harvestloop.gems_l` (500 клевера) | расходуемый | $6.99 |
+
+Цену покажет магазин, а количество клевера берётся из игры (`src/data/gems.ts`): меняете одно — проверьте другое.
 
 Настройки Remote Config — имена и границы в `src/analytics/remoteConfig.ts`. Без них игра работает на числах из кода.
 
@@ -67,7 +69,7 @@ npm run legal:sync
 
 2. **Сборка**: `npm run android:bundle` → `artifacts/android/*.aab`. Номер сборки — число коммитов, поэтому сначала коммит. На GitHub — Actions → «Android release (AAB)»; секреты: `ANDROID_KEYSTORE_BASE64` (`base64 -i android/keystore/harvestloop-upload.jks`), `ANDROID_KEYSTORE_PROPERTIES` (текст файла), `APP_ENV` (текст `.env.example`), `GOOGLE_SERVICES_JSON` (текст `android/app/google-services.json`).
 3. **Play Console**: создать приложение (игра, бесплатная), Play App Signing включён, тексты — `docs/store/`, скриншоты — `artifacts/store/`.
-4. **Содержание приложения**: политика; реклама — да; доступ без ограничений; возраст 13+; IARC — головоломка, покупки есть; удаление аккаунта — `delete.html`. Data safety: почта, прогресс, рекламный ID, события игры, покупки; шифрование — да; удаление — да.
+4. **Содержание приложения**: политика; реклама — да; доступ без ограничений; возраст 13+; IARC — головоломка, покупки есть, случайные предметы за покупку — да (золотые сундуки «Ярмарки», шансы показаны в игре); удаление аккаунта — `delete.html`. Data safety: почта, прогресс, рекламный ID, события игры, покупки; шифрование — да; удаление — да.
 5. **Закрытый тест**: личному аккаунту разработчика, созданному после ноября 2023 года, нужно 12 тестеров 14 дней подряд, потом — заявка на рабочую версию.
 
 ## 4. iOS
@@ -76,7 +78,7 @@ npm run legal:sync
 2. `npm run cap:ios` — версия, сборка и Xcode. В Signing & Capabilities выбрать команду, затем Product → Archive → Distribute.
 3. App Privacy: почта, прогресс, рекламный ID (отслеживание — по запросу ATT), события, покупки.
 4. TestFlight: вход, покупка в песочнице, «Восстановить покупки», напоминания, вырез и полоска «домой».
-5. Покупки: шесть черновиков уже созданы; заполнить цены и локализацию и отправить на проверку вместе с первой версией.
+5. Покупки: пять черновиков уже созданы; заполнить цены и локализацию и отправить на проверку вместе с первой версией.
 
 ## 5. Картинки для сторов
 

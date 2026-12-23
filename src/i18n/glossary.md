@@ -38,6 +38,8 @@ Source: `en.json` (main) and `ru.json` (second reference — use both to underst
 | feed | what animals eat; "feed" them with one tap |
 | garage | (1) window with tractor models, (2) building |
 | Market | event with a conveyor belt; dock = loading bay; truck = tractor that takes crates of its color; crate = box of crops |
+| clover (gem_*) | premium currency, a four-leaf clover; speeds up work and buys rare decor |
+| Fair (pass_*) | 28-day season with tiers of gifts, like a country fair; differs from Market. Free row and golden row |
 | Fair (tractor_fair) | adjective: "from the fair", not "honest" |
 | item_* | names of farm buildings and decor |
 | tractor_* | model names |
