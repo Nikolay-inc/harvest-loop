@@ -20,7 +20,9 @@ const SHIFT = 6;
 const OLD_COLS = 9;
 const OLD_ROAD = 12;
 const oldPlot = (x: number, y: number) => (y % 14 > 11 ? -1 : Math.floor(y / 14) * 12 + Math.floor((y % 14) / 3) * 3 + Math.floor(x / 3));
-const side = (t: string) => (isItem(t) ? def(t).size : 1);
+/** До 13-й версии большие постройки занимали 3×3. */
+const WIDE: readonly string[] = ['dairy', 'market', 'cheese', 'townhall', 'restaurant', 'school', 'ferris'];
+const side = (t: string) => (WIDE.includes(t) ? 3 : isItem(t) ? def(t).size : 1);
 const covers = (b: Item, x: number, y: number) => x >= b.x && x < b.x + side(b.type) && y >= b.y && y < b.y + side(b.type);
 const isList = (v: unknown): v is Item[] => Array.isArray(v) && v.every((b) => typeof b === 'object' && b !== null && Number.isInteger((b as Item).x) && Number.isInteger((b as Item).y));
 
@@ -110,4 +112,22 @@ export function toOneFarm(d: Raw): Raw {
     else inventory.push({ type: b.type, lv: b.lv });
   }
   return { ...d, buildings, plots, inventory };
+}
+
+/**
+ * v12 → v13: все постройки — 2×2. Бывшие 3×3 остаются у переднего края своего места (там стоит и картинка); левее или
+ * правее — туда, где рядом больше дорожек, чтобы подъезд не пропал.
+ */
+export function toTwoByTwo(d: Raw): Raw {
+  if (!isList(d.buildings)) return d;
+  const paths = new Set(d.buildings.filter((b) => b.type === 'path' || b.type === 'stonepath').map((b) => `${b.x},${b.y}`));
+  const touch = (x: number, y: number) => [0, 1].flatMap((i) => [[x + i, y - 1], [x + i, y + 2], [x - 1, y + i], [x + 2, y + i]]).filter(([i, j]) => paths.has(`${i},${j}`)).length;
+  const buildings = d.buildings.map((b) => {
+    if (!WIDE.includes(b.type)) return b;
+    const front = [{ x: b.x, y: b.y + 1 }, { x: b.x + 1, y: b.y + 1 }].sort((p, q) => touch(q.x, q.y) - touch(p.x, p.y))[0];
+    const back = [{ x: b.x, y: b.y }, { x: b.x + 1, y: b.y }].find((p) => touch(p.x, p.y));
+    // Дорога и мост клетками дорожек не считаются: сзади подъезд ищем, только если спереди и сбоку дорожек нет, а сзади есть.
+    return { ...b, ...(!touch(front.x, front.y) && back ? back : front) };
+  });
+  return { ...d, buildings };
 }

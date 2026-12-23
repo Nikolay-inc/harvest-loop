@@ -595,7 +595,9 @@ const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], fl
   lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
   lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], scarecrow_gold: [1, 0.96], fair_arch: [1.08, 0.94], carousel: [0.9, 0.94], giftstall: [0.98, 0.93], balloon: [1, 0.96],
   ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary',
-    'snackbar', 'duckpond', 'oilmill', 'goatshed', 'jamhouse', 'rabbitry', 'juicebar', 'icecream', 'fishpond', 'tailor', 'restaurant', 'school', 'florist', 'observatory', 'ferris'] as const).map((t) => [t, [1.16, 0.93]])) };
+    'snackbar', 'duckpond', 'oilmill', 'goatshed', 'jamhouse', 'rabbitry', 'juicebar', 'icecream', 'fishpond', 'tailor', 'restaurant', 'school', 'florist', 'observatory', 'ferris'] as const).map((t) => [t, [1.16, 0.93]])),
+  // Главные постройки чуть крупнее соседей, хотя клеток столько же.
+  ...Object.fromEntries((['market', 'townhall', 'restaurant', 'school', 'ferris'] as const).map((t) => [t, [1.24, 0.93]])) };
 
 export interface ItemLook {
   key: string;

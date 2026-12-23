@@ -292,13 +292,11 @@ export function nearestBed(d: SaveData, from: { x: number; y: number }, fit: (b:
   return d.buildings.filter((b) => b.type === 'bed' && fit(b)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
 }
 
-/** Культуры для пузыря: последняя выбранная — первой, в конце — только ближайшие закрытые: что откроется скоро. */
+/** Культуры для пузыря: всегда по порядку открытия, в конце — ближайшие закрытые: что откроется скоро. */
 export const SEEDS_AHEAD = 2;
-export function seedOrder(level: number, last: string): Seed[] {
-  const locked = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level > level).sort((a, b) => SEEDS[a].level - SEEDS[b].level);
-  const all = (Object.keys(SEEDS) as Seed[]).filter((s) => !locked.includes(s) || locked.indexOf(s) < SEEDS_AHEAD);
-  const rank = (s: Seed) => (SEEDS[s].level > level ? 2 : s === last ? 0 : 1);
-  return all.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((o) => o.s);
+export function seedOrder(level: number): Seed[] {
+  const all = (Object.keys(SEEDS) as Seed[]).sort((a, b) => SEEDS[a].level - SEEDS[b].level);
+  return all.slice(0, all.filter((s) => SEEDS[s].level <= level).length + SEEDS_AHEAD);
 }
 
 export const emptyBeds = (d: SaveData) => d.buildings.filter((b) => b.type === 'bed' && !b.crop);

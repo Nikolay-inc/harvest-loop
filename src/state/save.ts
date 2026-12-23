@@ -7,12 +7,12 @@ import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
 import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
-import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
+import { oldStart, toOneFarm, toRoad, toTwoByTwo, withTrade } from '../farm/legacy';
 import type { Reward } from '../data/chests';
 import { isItem } from '../data/buildings';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -440,6 +440,8 @@ export type Migration = (data: Raw) => Raw;
  * v10 — клевер и пропуск «Ярмарка» (задание 6): `gems`, `shop.gems`, `pass`; у старых сохранений клевера 0.
  * v11 — персональные предложения (задание 7): `offer`. Траты до него — по отметкам покупок; у кого пройдено 30 уровней,
  *   первые дни в игре уже позади.
+ * v12 — стройка по времени: `build` у построек.
+ * v13 — все постройки 2×2: бывшие 3×3 встают у переднего края своего места.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -471,6 +473,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     return { ...d, offer: { ...emptyOffer(), spent, firstDay: count(d.level) > 30 ? '2026-01-01' : '' } };
   },
   11: (d) => d,
+  12: toTwoByTwo,
 };
 
 /**

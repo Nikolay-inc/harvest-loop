@@ -73,7 +73,9 @@ function bubble(scene: Phaser.Scene, w: number, h: number, depth: number): { c: 
 /** Культуры над пустой грядкой: нажали — `take`, закрытая — `locked`. Больше ROW культур — несколько рядов пониже. */
 const ROW = 6;
 export function addSeedBubble(scene: Phaser.Scene, d: SaveData, depth: number, take: (p: Phaser.Input.Pointer, crop: Seed) => void, locked: (level: number) => void): ToolBubble {
-  const list = seedOrder(d.level, d.settings.lastCrop);
+  const list = seedOrder(d.level);
+  /** Прошлый выбор — на своём месте, но подсвечен: палец обучения берёт его. */
+  const last = Math.max(0, list.findIndex((s) => s === d.settings.lastCrop && SEEDS[s].level <= d.level));
   const rows = Math.ceil(list.length / ROW);
   const cols = Math.ceil(list.length / rows);
   /** Клетка: высота, где картинка, время и запас, размер картинки. */
@@ -89,12 +91,12 @@ export function addSeedBubble(scene: Phaser.Scene, d: SaveData, depth: number, t
     const cell = scene.add.container(x, y).setName(`seed_${s}`);
     if (open) {
       const g = scene.add.graphics();
-      g.fillStyle(i ? 0xf3e2bf : 0xdcf2bd, 1).fillRoundedRect(-CELL_W / 2 + 6, -L.h / 2 + pad, CELL_W - 12, L.h - pad * 2, 26);
+      g.fillStyle(i === last ? 0xdcf2bd : 0xf3e2bf, 1).fillRoundedRect(-CELL_W / 2 + 6, -L.h / 2 + pad, CELL_W - 12, L.h - pad * 2, 26);
       g.fillStyle(0xfffdf6, 1).fillRoundedRect(-CELL_W / 2 + 14, L.stock - L.box / 2 + 1, CELL_W - 28, L.box, 20);
       cell.add([g, addGood(scene, 0, L.pic, s, L.size), fitText(text(scene, 0, L.time, spanText(SEEDS[s].time * 1000), TYPE.caption + 2), CELL_W - 20)]);
       // Домик амбара и число: чего не хватает, то и сажать.
       cell.add([addItemImage(scene, -34, L.stock, 'barn', L.box - 4), fitText(text(scene, 26, L.stock - 1, fmt(have(d, s)), TYPE.caption + 4), 62).setName('in_barn')]);
-      if (!i) first = { x, y: y + L.pic };
+      if (i === last) first = { x, y: y + L.pic };
     } else {
       const pic = addGood(scene, 0, L.pic, s, L.size * 0.85).setAlpha(0.4);
       if ('setTint' in pic) (pic as Phaser.GameObjects.Image).setTint(0x8c8c8c);
