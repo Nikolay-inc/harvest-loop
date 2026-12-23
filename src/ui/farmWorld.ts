@@ -17,11 +17,10 @@ import type { Building, SaveData } from '../state/save';
 import { ART, artKey, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
 import { BED_LOOK, BED_PLANTS, bedKey, PLANT } from './bedArt';
 import { drawForestTree, houseChimney } from './farmArt';
-import { addGood, type GoodPic } from './goodArt';
+import { addGood, drawPlant, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
 import { CELL, itemLook, MOUTH, mouthKey, siteLook, tileKey } from './itemArt';
 import { addBadge, addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
-import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
 import { driveable, Ride, RIDE, ROAD_ENDS, route, stopAt, type Dir } from '../farm/route';
@@ -609,7 +608,7 @@ export class FarmWorld {
       this.smoke(root, from);
     }
     const beast = HERDS[t];
-    if (beast) this.herd(root, b, beast, t === 'coop' && b.lv > 1 ? 3 : b.lv > 1 || t === 'coop' ? 2 : 1);
+    if (beast) this.herd(root, b, beast, (penOf(b)?.animals ?? 1) > 2 ? (b.lv > 1 ? 3 : 2) : b.lv > 1 ? 2 : 1);
     if (t === 'fountain' || t === 'bigfountain') this.drops(root, img.displayHeight);
     if ((t === 'tree' || t === 'birch') && motionOn()) s.tweens.add({ targets: img, angle: { from: -1.4, to: 1.4 }, duration: 1800 + ((b.x * 7 + b.y * 13) % 9) * 100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return { root, sig, cropScale: 1 };
@@ -631,8 +630,9 @@ export class FarmWorld {
     let k = 1;
     const plants = BED_PLANTS.map(([x, y]) => {
       if (!hasArt(s, ART.crop(crop))) {
+        // Рисунок опирается на корень: растёт от него вверх.
         const g = s.add.graphics({ x: x * CELL, y: y * CELL });
-        drawCrop(g, crop, 0, -CELL * PLANT * 0.45, CELL * PLANT);
+        drawPlant(g, crop, -CELL * PLANT * 0.45, CELL * PLANT);
         return g;
       }
       const img = s.add.image(x * CELL, y * CELL, artKey(ART.crop(crop))).setOrigin(0.5, 0.93);
@@ -928,24 +928,26 @@ export class FarmWorld {
   private herd(root: Phaser.GameObjects.Container, b: Building, animal: Animal, count: number) {
     const { scene: s } = this;
     const art = hasArt(s, ART.animal(animal, false));
-    if (!art && animal !== 'hen') return;
-    const stand = art ? artKey(ART.animal(animal, false)) : henKey(s);
+    if (!art && !BEAST[animal]) return;
+    const stand = art ? artKey(ART.animal(animal, false)) : beastKey(s, animal);
     const eat = art && hasArt(s, ART.animal(animal, true)) ? artKey(ART.animal(animal, true)) : stand;
+    /** Мелкие ходят быстрее и клюют чаще. */
+    const small = ['hen', 'duck', 'rabbit'].includes(animal);
     const half = (sizeOf(b) * CELL) / 2;
     const rand = rng(b.x * 31 + b.y * 17 + 3);
     for (let i = 0; i < count; i++) {
       const beast = s.add.image((rand() * 2 - 1) * half * 0.8, 4 + rand() * 22, stand).setOrigin(0.5, art ? 0.93 : 1);
-      const scale = art ? (CELL * HERD[animal]) / beast.width : 0.62;
+      const scale = (CELL * HERD[animal]) / beast.width;
       beast.setScale(scale).setFlipX(rand() < 0.5);
       root.add(beast);
       if (!motionOn()) continue;
       const walk = () => {
         const x = (rand() * 2 - 1) * half * 0.85;
         const y = 4 + rand() * 24;
-        const ms = 300 + Math.abs(x - beast.x) * (animal === 'hen' ? 9 : 22);
+        const ms = 300 + Math.abs(x - beast.x) * (small ? 9 : 22);
         beast.setTexture(stand).setFlipX(x < beast.x).setAngle(0);
         // Нос вниз: картинка смотрит вправо, отражённая — влево.
-        const nod = (animal === 'hen' ? 20 : 5) * (beast.flipX ? -1 : 1);
+        const nod = (small ? 20 : 5) * (beast.flipX ? -1 : 1);
         const step = Math.max(1, Math.round(ms / 260));
         s.tweens.add({ targets: beast, scaleY: scale * 0.96, duration: ms / step / 2, yoyo: true, repeat: step - 1 });
         s.tweens.chain({
@@ -954,7 +956,7 @@ export class FarmWorld {
             { x, y, duration: ms },
             ...(root.getData('busy') ? [
             // Ест: голова и тело кивают к земле — у свиньи и курицы поза на картинке почти не отличается.
-            { angle: nod, scaleX: scale * 1.03, duration: animal === 'hen' ? 130 : 380, ease: 'Sine.InOut', yoyo: true, repeat: 2 + Math.floor(rand() * 3), delay: 300 + rand() * 900, onStart: () => beast.setTexture(eat) },
+            { angle: nod, scaleX: scale * 1.03, duration: small ? 130 : 380, ease: 'Sine.InOut', yoyo: true, repeat: 2 + Math.floor(rand() * 3), delay: 300 + rand() * 900, onStart: () => beast.setTexture(eat) },
             ] : []),
           ],
           onComplete: () => beast.active && s.time.delayedCall(root.getData('busy') ? 200 + rand() * 1200 : 1500 + rand() * 2500, () => beast.active && walk()),
@@ -1015,22 +1017,50 @@ export class FarmWorld {
 }
 
 /** Кто живёт в загоне. */
-const HERDS: Partial<Record<ItemType, Animal>> = { coop: 'hen', cowshed: 'cow', sheepfold: 'sheep', pigsty: 'pig' };
+const HERDS: Partial<Record<ItemType, Animal>> = { coop: 'hen', cowshed: 'cow', sheepfold: 'sheep', pigsty: 'pig', duckpond: 'duck', goatshed: 'goat', rabbitry: 'rabbit' };
 /** Ширина животного в клетках. */
-const HERD: Record<Animal, number> = { hen: 0.36, cow: 0.86, sheep: 0.66, pig: 0.66 };
+const HERD: Record<Animal, number> = { hen: 0.36, cow: 0.86, sheep: 0.66, pig: 0.66, duck: 0.4, goat: 0.62, rabbit: 0.36 };
 
-/** Курица кодом — пока нет картинки. */
-function henKey(s: Phaser.Scene): string {
-  if (!s.textures.exists('fx:hen')) {
-    const g = s.make.graphics({}, false);
+/** Животные кодом — пока нет картинки: 76×66, носом вправо. Остальных без картинки просто не видно. */
+const BEAST: Partial<Record<Animal, (g: Phaser.GameObjects.Graphics) => void>> = {
+  hen: (g) => {
     g.fillStyle(OUTLINE, 1).fillEllipse(34, 36, 48, 38).fillCircle(54, 20, 14).fillTriangle(4, 14, 22, 26, 12, 40);
     g.fillStyle(0xfffaf0, 1).fillEllipse(34, 36, 41, 31).fillCircle(54, 20, 10.5).fillTriangle(9, 20, 22, 28, 14, 36);
     g.fillStyle(0xe8d8c0, 1).fillEllipse(30, 38, 22, 15);
     g.fillStyle(0xe0392e, 1).fillCircle(50, 8, 4.5).fillCircle(56, 7, 4.5);
     g.fillStyle(0xf59a1f, 1).fillTriangle(63, 17, 74, 22, 63, 26);
     g.fillStyle(OUTLINE, 1).fillCircle(57, 18, 2.6).fillRect(28, 52, 4, 12).fillRect(38, 52, 4, 12);
-    g.generateTexture('fx:hen', 76, 66);
+  },
+  duck: (g) => {
+    g.fillStyle(0xf59a1f, 1).fillRect(28, 50, 5, 13).fillRect(40, 50, 5, 13).fillEllipse(33, 63, 13, 5).fillEllipse(45, 63, 13, 5);
+    g.fillStyle(OUTLINE, 1).fillEllipse(33, 40, 52, 32).fillRect(43, 20, 17, 24).fillCircle(52, 17, 13).fillTriangle(2, 22, 20, 30, 12, 44);
+    g.fillStyle(0xffffff, 1).fillEllipse(33, 40, 45, 25).fillRect(46, 20, 11, 22).fillCircle(52, 17, 9.8).fillTriangle(7, 27, 20, 33, 14, 41);
+    g.fillStyle(0xd9e6ee, 1).fillEllipse(29, 41, 24, 12);
+    g.fillStyle(OUTLINE, 1).fillEllipse(67, 21, 18, 10).fillCircle(54, 14, 2.6);
+    g.fillStyle(0xf59a1f, 1).fillEllipse(67, 21, 13, 5.5);
+  },
+  goat: (g) => {
+    g.fillStyle(OUTLINE, 1).fillRect(14, 42, 9, 23).fillRect(26, 42, 9, 23).fillRect(38, 42, 9, 23).fillEllipse(31, 36, 50, 30).fillEllipse(60, 22, 26, 21).fillTriangle(46, 14, 56, 14, 44, 0).fillTriangle(56, 12, 63, 12, 56, 0).fillTriangle(60, 30, 68, 30, 63, 43).fillTriangle(2, 20, 12, 28, 10, 36);
+    g.fillStyle(0xf3dfbc, 1).fillRect(17, 42, 4, 20).fillRect(29, 42, 4, 20).fillRect(41, 42, 4, 20).fillEllipse(31, 36, 43, 23).fillEllipse(60, 22, 19.5, 14.5).fillTriangle(62, 31, 66, 31, 63.5, 38);
+    g.fillStyle(0xfff6e4, 1).fillEllipse(30, 40, 26, 11);
+    g.fillStyle(0xc9b390, 1).fillTriangle(48, 13, 53, 13, 46, 4);
+    g.fillStyle(OUTLINE, 1).fillCircle(62, 19, 2.6).fillEllipse(70, 23, 4, 3);
+  },
+  rabbit: (g) => {
+    g.fillStyle(OUTLINE, 1).fillEllipse(32, 46, 46, 34).fillCircle(54, 34, 15).fillEllipse(47, 14, 12, 30).fillEllipse(57, 13, 12, 30).fillCircle(10, 46, 9).fillEllipse(48, 60, 22, 10).fillEllipse(24, 61, 24, 9);
+    g.fillStyle(0xd9b48a, 1).fillEllipse(32, 46, 39, 27).fillCircle(54, 34, 11.5).fillEllipse(47, 14, 6, 24).fillEllipse(57, 13, 6, 24).fillEllipse(48, 60, 16, 5).fillEllipse(24, 61, 18, 4);
+    g.fillStyle(0xffffff, 1).fillCircle(10, 46, 5.8);
+    g.fillStyle(0xf5b6b8, 1).fillEllipse(57, 14, 2.6, 16).fillCircle(66, 36, 2.6);
+    g.fillStyle(OUTLINE, 1).fillCircle(58, 31, 2.8);
+  },
+};
+function beastKey(s: Phaser.Scene, animal: Animal): string {
+  const key = `fx:${animal}`;
+  if (!s.textures.exists(key)) {
+    const g = s.make.graphics({}, false);
+    BEAST[animal]!(g);
+    g.generateTexture(key, 76, 68);
     g.destroy();
   }
-  return 'fx:hen';
+  return key;
 }

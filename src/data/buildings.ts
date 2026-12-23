@@ -58,6 +58,22 @@ export const ITEMS = {
   cheese: { kind: 'craft', size: 3, price: 380, level: 64, build: 6 * HOUR, max: 2 },
   workshop: { kind: 'work', size: 2, price: 380, level: 71, build: 6 * HOUR, booster: 'turn', period: 24 * HOUR, max: 1 },
   townhall: { kind: 'civic', size: 3, price: 560, level: 78, build: 8 * HOUR, cozy: 40, max: 1 },
+  // Обновление 23.12.2026: новинка — постройка или растение — каждые несколько уровней до самого конца
+  snackbar: { kind: 'craft', size: 2, price: 200, level: 25, build: 1.5 * HOUR, max: 2 },
+  duckpond: { kind: 'pen', size: 2, price: 190, level: 31, build: 2 * HOUR, max: 2 },
+  oilmill: { kind: 'craft', size: 2, price: 210, level: 36, build: 2.5 * HOUR, max: 2 },
+  goatshed: { kind: 'pen', size: 2, price: 220, level: 41, build: 3.5 * HOUR, max: 2 },
+  jamhouse: { kind: 'craft', size: 2, price: 230, level: 47, build: 4 * HOUR, max: 2 },
+  rabbitry: { kind: 'pen', size: 2, price: 250, level: 54, build: 5 * HOUR, max: 2 },
+  juicebar: { kind: 'craft', size: 2, price: 260, level: 61, build: 5 * HOUR, max: 2 },
+  icecream: { kind: 'craft', size: 2, price: 290, level: 68, build: 6 * HOUR, max: 2 },
+  fishpond: { kind: 'pen', size: 2, price: 310, level: 75, build: 6 * HOUR, max: 2 },
+  tailor: { kind: 'craft', size: 2, price: 340, level: 84, build: 8 * HOUR, max: 2 },
+  restaurant: { kind: 'craft', size: 3, price: 420, level: 92, build: 8 * HOUR, max: 2 },
+  school: { kind: 'civic', size: 3, price: 460, level: 102, build: 8 * HOUR, cozy: 40, max: 1 },
+  florist: { kind: 'craft', size: 2, price: 480, level: 112, build: 10 * HOUR, max: 2 },
+  observatory: { kind: 'civic', size: 2, price: 560, level: 124, build: 10 * HOUR, cozy: 50, max: 1 },
+  ferris: { kind: 'civic', size: 3, price: 640, level: 136, build: 12 * HOUR, cozy: 60, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, price: 5, level: 1 },
@@ -143,6 +159,16 @@ export const SEEDS = {
   tomato: { time: 40 * MIN, xp: 2, level: 6 },
   eggplant: { time: 50 * MIN, xp: 2, level: 10 },
   blueberry: { time: 60 * MIN, xp: 2, level: 15 },
+  // Только на ферме: у поездов по-прежнему шесть культур (CROPS). Новые — в конец списка.
+  corn: { time: 45 * MIN, xp: 2, level: 20 },
+  sunflower: { time: HOUR, xp: 3, level: 30 },
+  potato: { time: 1.25 * HOUR, xp: 3, level: 39 },
+  strawberry: { time: HOUR, xp: 3, level: 46 },
+  pumpkin: { time: 2 * HOUR, xp: 4, level: 58 },
+  grape: { time: 2.5 * HOUR, xp: 4, level: 72 },
+  pepper: { time: 1.5 * HOUR, xp: 4, level: 88 },
+  rose: { time: 3 * HOUR, xp: 5, level: 98 },
+  lavender: { time: 4 * HOUR, xp: 6, level: 118 },
 };
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);
@@ -152,6 +178,7 @@ export const COZY_STEPS: readonly (readonly [number, number])[] = [
   [18, 25], [26, 35], [38, 50], [50, 60], [70, 80], [90, 95], [115, 120], [140, 155],
   [170, 130], [200, 145], [235, 155], [270, 170], [310, 180], [350, 190], [390, 210], [430, 240],
   [480, 250], [530, 265], [580, 275], [630, 290], [680, 300], [730, 330], [780, 360], [840, 480],
+  [920, 500], [1010, 520], [1110, 540], [1220, 560], [1340, 600], [1470, 650],
 ];
 
 /** Этап игры по номеру уровня, 1–3: щедрость сундуков и места на доске заказов. */

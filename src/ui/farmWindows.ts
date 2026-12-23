@@ -193,7 +193,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
         if (e) pair(scene, card, 105, mid - 8, e.icon, e.text, TYPE.body, 210);
       } else if (flow) card.add(addFlow(scene, 0, 72, flow.ins, flow.out, 92, 400));
       else if (e) pair(scene, card, 0, 72, e.icon, timed ? '+1' : e.text, TYPE.number, 400);
-      else if (type === 'bed') seedOrder(d.level, '').filter((s) => SEEDS[s].level <= d.level).slice(0, 4).forEach((s, i, all) => card.add(addGood(scene, (i - (all.length - 1) / 2) * 98, 72, s, 88))); // что на ней растёт
+      else if (type === 'bed') seedOrder(d.level, '').filter((s) => SEEDS[s].level <= d.level).slice(-4).forEach((s, i, all) => card.add(addGood(scene, (i - (all.length - 1) / 2) * 98, 72, s, 88))); // что на ней растёт
       if (timed) card.add(fitText(text(scene, 105, mid - 46, spanText(timed * 1000), TYPE.body), 210));
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(fitText(text(scene, 105, mid + (timed ? 6 : e && memory.tab !== 'build' ? 58 : 14), t('owned_of', { n: owned(d, type), max }), TYPE.body), 184));

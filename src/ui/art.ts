@@ -9,7 +9,7 @@
 import type Phaser from 'phaser';
 import files from 'virtual:art-manifest';
 import { track } from '../analytics';
-import { def, type ItemType } from '../data/buildings';
+import { def, type ItemType, type Seed } from '../data/buildings';
 
 export interface ArtFile {
   /** Путь от public/art/ с расширением. */
@@ -32,10 +32,14 @@ export const artKey = (name: string) => `art:${name}`;
 /** Культуры: шесть цветов поездов (docs/ART.md, бриф стиля). */
 export const CROPS = ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry'] as const;
 export type Crop = (typeof CROPS)[number];
+/** Культура поездов — рисует drawCrop; остальные растут только на ферме и рисуются в goodArt.ts. */
+export const isTrainCrop = (g: string): g is Crop => (CROPS as readonly string[]).includes(g);
 
 /** Животные с листа animals.png: у каждого поза «стоит» и «ест». */
 export const ANIMALS = ['hen', 'cow', 'sheep', 'pig'] as const;
-export type Animal = (typeof ANIMALS)[number];
+/** Лист animals_new.png ещё не пришёл (docs/ART-TODO.md). */
+export const ANIMALS_TODO = ['duck', 'goat', 'rabbit'] as const;
+export type Animal = (typeof ANIMALS)[number] | (typeof ANIMALS_TODO)[number];
 
 /** Элементы интерфейса с листа ui.png. */
 export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off', 'hand'] as const;
@@ -60,7 +64,7 @@ export const ART = {
   pass: (p: 'pass_banner' | 'pass_bg') => `pass/${p}`,
   offer: (p: 'offer_bg' | 'offer_header' | 'offer_badge') => `offer/${p}`,
   tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
-  crop: (c: Crop | 'weed' | 'pumpkin' | 'haystack') => `crops/${c}`,
+  crop: (c: Crop | Seed | 'weed' | 'haystack') => `crops/${c}`,
   bed: (dark: boolean, alt: boolean) => `tiles/bed_${dark ? 'dark_' : ''}${alt ? 'b' : 'a'}`,
   tractor: (c: Crop) => `trains/tractor_${c}`,
   trailer: (c: Crop) => `trains/trailer_${c}`,

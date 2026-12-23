@@ -122,7 +122,7 @@ export function farmerLevel(xp: number): number {
 }
 
 /** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
-export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(16, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
+export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(20, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
 
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
 export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? def(t).price);
@@ -292,9 +292,11 @@ export function nearestBed(d: SaveData, from: { x: number; y: number }, fit: (b:
   return d.buildings.filter((b) => b.type === 'bed' && fit(b)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
 }
 
-/** Культуры для пузыря: последняя выбранная — первой, закрытые — в конце. */
+/** Культуры для пузыря: последняя выбранная — первой, в конце — только ближайшие закрытые: что откроется скоро. */
+export const SEEDS_AHEAD = 2;
 export function seedOrder(level: number, last: string): Seed[] {
-  const all = Object.keys(SEEDS) as Seed[];
+  const locked = (Object.keys(SEEDS) as Seed[]).filter((s) => SEEDS[s].level > level).sort((a, b) => SEEDS[a].level - SEEDS[b].level);
+  const all = (Object.keys(SEEDS) as Seed[]).filter((s) => !locked.includes(s) || locked.indexOf(s) < SEEDS_AHEAD);
   const rank = (s: Seed) => (SEEDS[s].level > level ? 2 : s === last ? 0 : 1);
   return all.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((o) => o.s);
 }

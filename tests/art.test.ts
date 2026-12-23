@@ -1,9 +1,10 @@
 // Картинки (этап 1Б.1): art-src/manifest.json совпадает с таблицей docs/ART.md, правила режима art.ts.
 
 import { readFileSync } from 'node:fs';
+import { GOODS, isCrop } from '../src/data/goods';
 import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES } from '../src/data/buildings';
-import { ANIMALS, ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, TRUCK, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ANIMALS, ANIMALS_TODO, SITE_ART, ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, TRUCK, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
 
 const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
@@ -96,6 +97,10 @@ describe('art-src/manifest.json = docs/ART.md', () => {
     for (const n of Object.values(TRUCK)) {
       expect(todo).toContain(`\`${n.split('/')[1]}\``);
       expect(EXPECTED_ART).not.toContain(n);
+    }
+    // Растения, товары, животные и стройка: картинка есть на листах или имя — в промпте ART-TODO.
+    for (const n of [...GOODS.map((g) => (isCrop(g) ? ART.crop(g) : ART.good(g))), ...ANIMALS_TODO.flatMap((a) => [ART.animal(a, false), ART.animal(a, true)]), ...SITE_ART]) {
+      if (!EXPECTED_ART.includes(n)) expect(todo, n).toContain(`\`${n.split('/')[1]}\``);
     }
     // Предметы фермы: картинка есть на листах или имя — в промпте ART-TODO (дорожки и заборы — всегда кодом).
     for (const t of ITEM_TYPES.filter((t) => !['path', 'fence'].includes(def(t).kind))) {

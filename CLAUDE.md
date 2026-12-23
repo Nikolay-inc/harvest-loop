@@ -208,6 +208,13 @@
 - Достраивает только `finishBuilds` (`FarmScene.built`, раз в секунду). Окно — `openSite` / `buildRow`, вид на карте — `siteLook` и `FarmWorld.syncSites`. Срок с сервера — `build_time_mult`, ролик — `build_ad_minutes`.
 - Прогоны `e2e-farm` идут с `?rc=build_time_mult:0`; сама стройка — `npm run e2e-farm -- build`.
 
+## Новинки фермы (23.12.2026)
+
+- На грядках 15 растений (`SEEDS`), у поездов — по-прежнему шесть (`CROPS`, `isTrainCrop`). Новое растение — в конец `SEEDS`: порядок первых шести читают уровни.
+- Пузырь посадки: открытые и две ближайшие закрытые с уровнем (`SEEDS_AHEAD`), больше шести — в несколько рядов; не помещается — ужимается (`put` в `bedTool.ts`).
+- Новая постройка: `ITEMS` + `PENS` или `RECIPES` + рисунок в `itemArt.ts`; животное — `HERDS`, `HERD` и `BEAST` в `farmWorld.ts`. Сырьё должно открываться не позже постройки, пауза между новинками — до 12 уровней: `tests/content.test.ts`.
+- Проверка — `npm run e2e-farm -- new`, лист всех товаров — `npm run e2e-farm -- --items`.
+
 ## Звук и настройки (этап 8.5)
 
 - `src/audio/sfx.ts` — `sfx(имя)`: 22 звука (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
@@ -218,7 +225,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v9: `pending` — покупка ждёт подтверждения). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `offer`, `pass`, `daily`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `load`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `offer`, `pass`, `daily`, `build`, `levels`, `new`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `load`, `qps`.
 - Персональные предложения — `src/monetization/offers.ts` (кому, когда, состав, выгода; тест `tests/offers.test.ts`), окно — `src/ui/offerWindow.ts`, показ — `FarmScene.offerShow` / `offerTick`. Повод — `Moment.set`, проигрыш — `Moment.lost()`. Состав запоминается в `save.offer.reward` и в `shop.pending`: покупка выдаёт ровно показанное. Число «×N» — только из `offerDeal`. Перегенерировал уровни — сверь `HARD_LEVELS` (тест). Сохранение v11: `offer`. Проверка — `npm run e2e-farm -- offer`.
 - Ключи и блоки — `src/monetization/config.ts` (только публичные). Боевая реклама — лишь в релизной сборке: `debugBuild()` смотрит `Capacitor.DEBUG`, в отладочной всегда тестовые блоки Google. В вебе рекламы и покупок нет.
 - AdMob — `admob.ts`: `startAds` (согласие Google → ATT на iOS → запуск → загрузка), зовёт его `FarmScene.shopTick` с 4-го уровня на спокойной ферме. Ответ на согласие включает и статистику Firebase в Европе (`consent.ts`, `syncStatsConsent`). «Выбор рекламы» в настройках — `openAdPrivacy`.
