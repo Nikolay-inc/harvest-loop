@@ -1,49 +1,83 @@
 import UIKit
 import Capacitor
 
+// Запуск приложения (перенесено из Tinker Stack).
+//
+// UIScene: приложения, собранные с SDK iOS 27 (Xcode 27), без сценового жизненного цикла iOS 27 не запускает
+// («UIScene life cycle is required for apps built with this SDK» — приложение закрывается сразу после запуска).
+// Окно с CAPBridgeViewController (Main.storyboard) создаёт SceneDelegate по UIApplicationSceneManifest в Info.plist;
+// ссылки и Universal Links сцена передаёт в Capacitor, как раньше делал AppDelegate.
+
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
+    // При сценовом жизненном цикле окно принадлежит сцене; SceneDelegate кладёт его и сюда — для плагинов,
+    // которые ищут окно через UIApplication.shared.delegate?.window.
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
         return true
     }
 
-    func applicationWillResignActive(_ application: UIApplication) {
-        // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
-        // Use this method to pause ongoing tasks, disable timers, and invalidate graphics rendering callbacks. Games should use this method to pause the game.
+    // MARK: UIScene
+
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        config.storyboard = UIStoryboard(name: "Main", bundle: nil)
+        return config
     }
 
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
-    }
-
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
-    }
-
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
-    }
-
-    func applicationWillTerminate(_ application: UIApplication) {
-        // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
-    }
-
+    // Без сцен (на случай старого пути запуска) — ссылки приходят сюда.
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        // Called when the app was launched with a url. Feel free to add additional processing here,
-        // but if you want the App API to support tracking app url opens, make sure to keep this call
         return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
     }
 
     func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        // Called when the app was launched with an activity, including Universal Links.
-        // Feel free to add additional processing here, but if you want the App API to support
-        // tracking app url opens, make sure to keep this call
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
+}
 
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        // Окно из Main.storyboard UIKit создаёт сам (UISceneStoryboardFile); если нет — создаём вручную.
+        if window == nil {
+            let w = UIWindow(windowScene: windowScene)
+            w.rootViewController = UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController()
+            window = w
+        }
+        window?.makeKeyAndVisible()
+        (UIApplication.shared.delegate as? AppDelegate)?.window = window
+
+        // Приложение открыли ссылкой или Universal Link — передаём в Capacitor (App.getLaunchUrl, appUrlOpen).
+        // На следующем витке главного цикла: окно уже показано, мост и плагины созданы (как в Capacitor 9).
+        let urls = connectionOptions.urlContexts
+        let activities = connectionOptions.userActivities.filter { $0.activityType == NSUserActivityTypeBrowsingWeb }
+        if !urls.isEmpty || !activities.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                urls.forEach { self?.open($0) }
+                activities.forEach { _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: $0) { _ in } }
+            }
+        }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        URLContexts.forEach(open)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity) { _ in }
+    }
+
+    private func open(_ context: UIOpenURLContext) {
+        var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+        options[.sourceApplication] = context.options.sourceApplication
+        options[.annotation] = context.options.annotation
+        options[.openInPlace] = context.options.openInPlace
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: options)
+    }
 }

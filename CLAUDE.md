@@ -230,7 +230,7 @@
 - Номер сборки везде — число коммитов: веб (`vite.config.ts`), Android (`build.gradle`), iOS (`npm run ios:version`, входит в `cap:ios`). `npm run android:bundle` — подписанный AAB; на GitHub — ручной запуск `android.yml`.
 - Юридические страницы — `site/*.html`, копия на сайт студии — `npm run legal:sync` (коммит и пуш там — руками). Меняются данные, реклама или покупки — поправить `site/` и `PrivacyInfo.xcprivacy`.
 - `npm run store-shots [-- iphone67]` и `npm run promo` — скриншоты и ролик из настоящей игры в `artifacts/store/` (не в git); общая сцена — `scripts/stage.ts`, сохранение — `scripts/richSave.ts`.
-- iOS — от 15.0 (ниже Xcode 27 не собирает).
+- iOS — от 15.0 (ниже Xcode 27 не собирает). Запуск — через сцены (`UIApplicationSceneManifest` в `Info.plist`, `SceneDelegate` в `AppDelegate.swift`): без них сборка Xcode 27 на iOS 27 закрывается при старте. Менял запуск — проверь на симуляторах iOS 26 и 27.
 - Отступы под системные панели на Android отдаёт `MainActivity.java` (`window.AndroidInsets`, событие `androidinsets`): `env(safe-area-inset-*)` в веб-вью до версии 140 иногда остаётся нулём. Читать их только через `readSafeInsets` (`viewport.ts`), в HTML — `var(--safe-top)`.
 - Android: compileSdk/targetSdk 36 (требование Google Play), minSdk 24 — `android/variables.gradle`, та же связка AGP и Gradle, что в Tinker Stack.
 - Прогоны в браузере сами берут следующий свободный порт, если свой занят (на машине бывают серверы соседних игр).
