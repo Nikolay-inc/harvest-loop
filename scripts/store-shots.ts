@@ -49,7 +49,7 @@ const SHOTS: { text: string; make: (size: Size) => Promise<Page> }[] = [
       await page.evaluate(() => {
         const { world, view } = (window as any).game.scene.getScene('Farm');
         world.zoomAt(view.x + view.w / 2, view.y + view.h / 2, world.scale * 0.8);
-        world.centerOn(4.5, 8.4, view.x + view.w / 2, view.y + view.h * 0.5);
+        world.centerOn(10.5, 8.4, view.x + view.w / 2, view.y + view.h * 0.5);
       });
       await run(page, 300);
       return page;

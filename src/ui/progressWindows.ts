@@ -3,8 +3,7 @@
 
 import type Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { def, type ItemType } from '../data/buildings';
-import { CHEST, chestStars, chestsReady, farmerReward, farmerUnlocks, type Reward } from '../data/chests';
+import { CHEST, chestStars, chestsReady, farmerReward, type Reward } from '../data/chests';
 import { claimQuest, claimQuestChest, questChestReady, questDone, questReward, QUESTS } from '../data/quests';
 import { COLLECTION, TRACTOR_IDS, wayOf, type TractorId } from '../data/tractors';
 import { FARMER_MAX, farmerLevel, totalStars, xpFor } from '../farm/farm';
@@ -12,7 +11,6 @@ import { t, tk } from '../i18n';
 import { SaveService, type SaveData } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
 import { button, fitText, itemName, openWindow, pair, text } from './farmWindows';
-import { addItemImage } from './itemArt';
 import { pop, pulse, shake } from './juice';
 import { addIcon, addProgressBar, addRoundButton, addStar, labelStyle, type Window } from './kit';
 import { drawCrop } from './levelArt';
@@ -153,29 +151,22 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
 
 export function openFarmer(scene: Phaser.Scene, d: SaveData): Window {
   const lv = farmerLevel(d.farmerXp);
-  const win = openWindow(scene, { w: 900, h: 1000, title: t('farmer_title', { n: lv }) });
+  const win = openWindow(scene, { w: 900, h: 700, title: t('farmer_title', { n: lv }) });
   const c = win.content;
-  c.add(fitText(text(scene, 0, -360, t('farmer_note')).setWordWrapWidth(760), 760));
+  c.add(fitText(text(scene, 0, -210, t('farmer_note')).setWordWrapWidth(760), 760));
   if (lv >= FARMER_MAX) {
-    c.add(text(scene, 0, -60, t('max_level'), TYPE.title));
+    c.add(text(scene, 0, 40, t('max_level'), TYPE.title));
     return win;
   }
   const [from, to] = [xpFor(lv), xpFor(lv + 1)];
-  c.add([addProgressBar(scene, 0, -235, 700, 72, (d.farmerXp - from) / (to - from)), text(scene, 0, -240, `${d.farmerXp - from}/${to - from}`, TYPE.body, true)]);
-  // Награда следующего уровня и ближайшее, что откроется в магазине.
+  c.add([addProgressBar(scene, 0, -85, 700, 72, (d.farmerXp - from) / (to - from)), text(scene, 0, -90, `${d.farmerXp - from}/${to - from}`, TYPE.body, true)]);
+  // Награда следующего уровня.
   const r = farmerReward(lv + 1);
-  plate(scene, c, 0, -70, 780, 180);
-  c.add(fitText(text(scene, 0, -118, t('farmer_next', { n: lv + 1 })), 720));
-  c.add(addRewardRow(scene, 0, -38, gainsOf(r), { size: 96, max: 700 }));
-  const next = farmerUnlocks(lv, FARMER_MAX).sort((a, b) => unlockAt(a) - unlockAt(b))[0];
-  if (next) {
-    plate(scene, c, 0, 190, 780, 290);
-    c.add([addItemImage(scene, -210, 180, next, 220), fitText(text(scene, 130, 130, itemName(next), TYPE.number), 420)]);
-    pair(scene, c, 130, 220, 'lock', t('farmer_level', { n: unlockAt(next) }), TYPE.body, 420);
-  }
+  plate(scene, c, 0, 100, 780, 180);
+  c.add(fitText(text(scene, 0, 52, t('farmer_next', { n: lv + 1 })), 720));
+  c.add(addRewardRow(scene, 0, 132, gainsOf(r), { size: 96, max: 700 }));
   return win;
 }
-const unlockAt = (type: ItemType) => def(type).farmer ?? 0;
 
 // ── Задания дня ───────────────────────────────────────────────────────────────────────────────────────────────
 

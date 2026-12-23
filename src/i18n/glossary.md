@@ -29,10 +29,10 @@ Source: `en.json` (main) and `ru.json` (second reference — use both to underst
 | Shed +2, Turn | boosters |
 | plot | piece of land bought for coins |
 | coziness | farm beauty score |
-| district, Village, Town | parts of the map |
+| Homestead, Village, Town (`title_*`) | titles of the farm, they grow with coziness; not places on the map |
 | level | puzzle level; "Farmer {n}" = player rank |
 | chest | reward chest |
-| barn | storage for goods, 50 places; NOT the shed for trains |
+| barn | storage for goods, 120 places; NOT the shed for trains |
 | stand (item_stall) | roadside farm stand where goods are sold; differs from Market |
 | orders | notice board with customers' orders, a truck picks them up |
 | feed | what animals eat; "feed" them with one tap |

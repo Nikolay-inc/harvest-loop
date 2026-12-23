@@ -1,11 +1,11 @@
 // Прокачка (этап 6): звёздные сундуки, уровень фермера, коллекция тракторов, задания дня.
 
 import { describe, expect, it } from 'vitest';
-import { def, ITEM_TYPES } from '../src/data/buildings';
-import { CHEST, chestsReady, claimFarmer, farmerUnlocks, openStarChest, rollChest } from '../src/data/chests';
+import { def } from '../src/data/buildings';
+import { CHEST, chestsReady, claimFarmer, openStarChest, rollChest } from '../src/data/chests';
 import { claimQuest, claimQuestChest, dayKey, QUEST_IDS, questEvent, QUESTS, questsReady, rollQuests } from '../src/data/quests';
 import { buyTractor, claimStarTractors, COLLECTION, pickTractor, wayOf } from '../src/data/tractors';
-import { whyNot, xpFor } from '../src/farm/farm';
+import { xpFor } from '../src/farm/farm';
 import { emptySave, type SaveData } from '../src/state/save';
 import { levelReward } from '../src/data/rewards';
 
@@ -25,7 +25,7 @@ describe('сундук фермера', () => {
     const d = withStars(20);
     expect(rollChest(d, () => 0.99)).toMatchObject({ boosters: ['shed'] });
     const lucky = openStarChest(d, () => 0)!;
-    expect(lucky.item && def(lucky.item).era).toBe(1);
+    expect(lucky.item && def(lucky.item).level).toBeLessThanOrEqual(d.level);
     expect(d.inventory).toEqual([{ type: lucky.item, lv: 1 }]);
     expect(d.tractorsOwned).toContain(lucky.tractor);
     for (let i = 0; i < 200; i++) expect(rollChest(d).boosters).not.toContain('turn');
@@ -41,13 +41,6 @@ describe('уровень фермера', () => {
     expect(r.level).toBe(4);
     expect(r.reward).toEqual({ coins: 25 + 30 + 35, boosters: ['tow'] });
     expect(claimFarmer(d)).toBeNull();
-  });
-  it('крупный декор открывается уровнем фермера', () => {
-    const d = { ...emptySave(), level: 30, coins: 999 };
-    expect(whyNot(d, 'pond')).toBe('farmer');
-    d.farmerXp = xpFor(11);
-    expect(whyNot(d, 'pond')).toBeNull();
-    expect(farmerUnlocks(1, 30)).toHaveLength(ITEM_TYPES.filter((t) => def(t).farmer).length);
   });
 });
 

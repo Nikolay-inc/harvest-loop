@@ -1,15 +1,15 @@
-// Окна фермы (этап 5): магазин с вкладками, панель постройки, выбор культуры для грядки, участок и новый район.
+// Окна фермы (этап 5): магазин с вкладками, панель постройки, выбор культуры для грядки, участок.
 // Окна только показывают и спрашивают — действие выполняет сцена (колбэки), правила — src/farm/farm.ts.
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { cozy, limitOf, owned, period, plotWhyNot, priceOf, ready, typeOf, totalStars, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canUpgrade, currency, def, lastPlotCozy, MAX_LEVEL, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
+import { limitOf, owned, period, plotWhyNot, priceOf, ready, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { canUpgrade, currency, def, MAX_LEVEL, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
 import { farmNow } from '../farm/clock';
 import { canFill, orderSlots } from '../farm/orders';
-import { DISTRICT_RULES, districtOf, plotOffer, type District } from '../farm/map';
+import { plotOffer } from '../farm/map';
 import { t, tk } from '../i18n';
 import { pushBack } from '../backNav';
 import { SaveService, type Building, type SaveData } from '../state/save';
@@ -151,13 +151,12 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
         card.add(button(scene, 0, cardH / 2 - 62, t('place'), () => (win.close(), on.unstore(g.index)), 380, 'green', 92));
       });
     }
-    // Доступное — впереди, закрытое районом — в конце.
-    const rank = (k: ItemType) => ({ district: 3, level: 2, farmer: 2, limit: 1, money: 0, null: 0 })[String(whyNot(d, k)) as 'null'];
-    const list = (memory.tab === 'build' ? SHOP_BUILD : SHOP_DECO).slice().sort((a, b) => rank(a) - rank(b) || def(a).level - def(b).level);
+    // Один список по уровню, с которого продаётся: купленное и доступное сверху, ближайшее закрытое — следом.
+    const list = (memory.tab === 'build' ? SHOP_BUILD : SHOP_DECO).slice().sort((a, b) => def(a).level - def(b).level);
     return list.map((type) => (card) => {
       const why = whyNot(d, type);
       const it = def(type);
-      base(card, type, itemName(type), why === 'district' || why === 'level' || why === 'farmer');
+      base(card, type, itemName(type), why === 'level');
       // Производство: «вход → выход» значками, за какое время — строкой ниже.
       const e = effect({ type, lv: 1 });
       const flow = flowOf({ type, lv: 1 });
@@ -168,9 +167,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(text(scene, 105, 50, `${owned(d, type)}/${max}`, TYPE.caption + 3));
       const y = cardH / 2 - 62;
-      if (why === 'district') return pair(scene, card, 0, y, 'lock', t(it.era === 2 ? 'district_1' : 'district_2'), TYPE.body, cardW - 40);
-      if (why === 'level') return pair(scene, card, 0, y, 'lock', t('level_title', { n: it.level }), TYPE.body, cardW - 40);
-      if (why === 'farmer') return pair(scene, card, 0, y, 'lock', t('farmer_level', { n: it.farmer! }), TYPE.body, cardW - 40);
+      if (why === 'level') return pair(scene, card, 0, y, 'lock', t('from_level', { n: it.level }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));
       const b = button(scene, 0, y, '', () => (win.close(), on.buy(type)), 380, why ? 'cream' : 'green', 92).setName(`buy_${type}`);
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);
@@ -464,7 +461,7 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
   return win;
 }
 
-// ── Участок и район ───────────────────────────────────────────────────────────────────────────────────────────
+// ── Участок ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** Строка условия: галочка или замок, значок, подпись. */
 function rule(scene: Phaser.Scene, c: Phaser.GameObjects.Container, y: number, ok: boolean, icon: IconName, label: string) {
@@ -476,10 +473,8 @@ function rule(scene: Phaser.Scene, c: Phaser.GameObjects.Container, y: number, o
 export function openPlotWindow(scene: Phaser.Scene, d: SaveData, p: number, onBuy: () => void): Window {
   const o = plotOffer(d.plots, p);
   const why = plotWhyNot(d, p);
-  const need = lastPlotCozy(districtOf(p));
   const rules: [boolean, IconName, string][] = [];
   if (d.level < o.level) rules.push([false, 'harvest', t('need_level', { n: o.level })]);
-  if (o.last) rules.push([cozy(d) >= need, 'heart', t('need_cozy', { n: need, have: cozy(d) })]);
   const h = 640 + rules.length * 120;
   const win = openWindow(scene, { w: 880, h, title: t('plot_title') });
   const c = win.content;
@@ -493,19 +488,3 @@ export function openPlotWindow(scene: Phaser.Scene, d: SaveData, p: number, onBu
   if (why === 'money') c.add(fitText(text(scene, 0, h / 2 - 290, t('need_coins', { n: o.price - d.coins }), TYPE.caption + 3), 740));
   return win;
 }
-
-export function openDistrictWindow(scene: Phaser.Scene, d: SaveData, k: District, canOpen: boolean, onOpen: () => void): Window {
-  const r = DISTRICT_RULES[k];
-  const win = openWindow(scene, { w: 900, h: 980, title: t(k === 1 ? 'district_1' : 'district_2') });
-  const c = win.content;
-  const row = k === 1 ? (['pigsty', 'bakery', 'dairy'] as const) : (['cheese', 'apiary', 'townhall'] as const);
-  row.forEach((type, i) => c.add(addItemImage(scene, (i - 1) * 240, -290, type, 210)));
-  c.add(text(scene, 0, -115, t(k === 1 ? 'district_1_note' : 'district_2_note')).setWordWrapWidth(760));
-  rule(scene, c, 30, d.level >= r.level, 'harvest', t('need_level', { n: r.level }));
-  rule(scene, c, 150, totalStars(d) >= r.stars, 'star', t('need_stars', { n: r.stars, have: totalStars(d) }));
-  const b = button(scene, 0, 310, t('open'), () => (win.close(), onOpen()), 560, 'green', 130);
-  if (!canOpen) b.setEnabled(false);
-  c.add(b);
-  return win;
-}
-

@@ -1,14 +1,13 @@
 // Доска заказов (задание 2, пункт 2.5): 3–5 заказов на товары, которые игрок уже умеет получать. Награда — монеты
 // ×1,5–2 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
 
-import { SEEDS } from '../data/buildings';
+import { SEEDS, stageOf } from '../data/buildings';
 import { isCrop, ORDERS, PENS, PRICE, type Good } from '../data/goods';
 import type { Order, SaveData } from '../state/save';
 import { have, known, take } from './chain';
-import { districtOpen, type District } from './map';
 
 export const ordersOpen = (d: SaveData) => d.level >= ORDERS.from && d.buildings.some((b) => b.type === 'orders');
-export const orderSlots = (d: SaveData) => ORDERS.slots[([1, 2] as District[]).filter((k) => districtOpen(d.plots, k)).length];
+export const orderSlots = (d: SaveData) => ORDERS.slots[stageOf(d.level) - 1];
 
 const PEN_GOODS = new Set(Object.values(PENS).map((p) => p!.out));
 export const orderValue = (want: Order['want']) => want.reduce((s, [g, n]) => s + PRICE[g] * n, 0);

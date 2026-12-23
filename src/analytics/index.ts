@@ -18,7 +18,7 @@ export const EVENTS = [
   // Уровень
   'level_start', 'level_win', 'level_fail', 'booster_use', 'booster_buy', 'continue_used', 'tutorial_step',
   // Ферма и прокачка
-  'building_buy', 'building_upgrade', 'plot_unlock', 'district_open', 'farm_plant', 'farm_collect', 'farm_feed', 'farm_craft', 'goods_sell', 'order_fill', 'order_drop', 'cozy_step',
+  'building_buy', 'building_upgrade', 'plot_unlock', 'farm_title', 'farm_plant', 'farm_collect', 'farm_feed', 'farm_craft', 'goods_sell', 'order_fill', 'order_drop', 'cozy_step',
   'chest_open', 'quest_done', 'farmer_level', 'tractor_unlock', 'tractor_pick',
   // Ежедневное и «Рынок»
   'login_reward', 'daily_start', 'daily_win', 'daily_fail', 'market_start', 'market_win', 'market_fail', 'market_help',

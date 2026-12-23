@@ -69,6 +69,9 @@ export const ART = {
   dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
 };
 
+/** Дикая земля закрытых участков: листа wild_land ещё нет (docs/ART-TODO.md). */
+export const WILD_TODO = ['tree_oak', 'tree_pine', 'tree_birch', 'stump', 'grass_tall', 'log', 'mushrooms', 'rocks'] as const;
+
 /** Грузовик заказов (лист farm_animals): нарисован носом влево, вправо — отражение. */
 export const TRUCK_ART = 'buildings/truck';
 

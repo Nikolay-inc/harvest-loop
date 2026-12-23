@@ -1,13 +1,13 @@
-// Правила фермы (этап 5) — чистые функции над сохранением, без Phaser: расстановка, покупки, склад, участки, районы,
+// Правила фермы (этап 5) — чистые функции над сохранением, без Phaser: расстановка, покупки, склад, участки,
 // производство по времени, грядки, улучшения, уют. Функции меняют переданное сохранение (внутри SaveService.update)
 // и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
 
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, lastPlotCozy, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, TITLES, type ItemType, type Seed } from '../data/buildings';
 import { BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
-import { DISTRICT_RULES, districtOf, districtOpen, districtPlots, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotOffer, ROADS, touchesRoad, type District } from './map';
+import { isOpen, MAP_COLS, MAP_ROWS, onEdge, plotOffer, ROAD_Y, touchesRoad } from './map';
 
 export const typeOf = (b: { type: string }): ItemType => (isItem(b.type) ? b.type : 'rock');
 export const sizeOf = (b: { type: string }) => def(typeOf(b)).size;
@@ -63,7 +63,7 @@ export function roadNet(d: SaveData): Set<string> {
 /** С подъездом: сбоку от постройки — связанная с дорогой дорожка или сама дорога. */
 export function hasAccess(d: SaveData, b: { type: string; x: number; y: number }, net = roadNet(d)): boolean {
   const n = sizeOf(b);
-  if (ROADS.includes(b.y + n)) return true;
+  if (b.y + n === ROAD_Y) return true;
   for (let i = 0; i < n; i++) if (net.has(at(b.x + i, b.y - 1)) || net.has(at(b.x + i, b.y + n)) || net.has(at(b.x - 1, b.y + i)) || net.has(at(b.x + n, b.y + i))) return true;
   return false;
 }
@@ -77,7 +77,7 @@ export function joinMask(d: SaveData, b: { type: string; x: number; y: number })
   const kind = def(typeOf(b)).kind;
   const same = (x: number, y: number) => d.buildings.some((q) => q.x === x && q.y === y && def(typeOf(q)).kind === kind);
   return NEAR.reduce((m, [dx, dy], i) => {
-    const road = kind === 'path' && touchesRoad(b.x, b.y) && dy === (ROADS.includes(b.y + 1) ? 1 : -1);
+    const road = kind === 'path' && touchesRoad(b.x, b.y) && dy === (b.y + 1 === ROAD_Y ? 1 : -1);
     return m | (road || same(b.x + dx, b.y + dy) ? 1 << i : 0);
   }, 0);
 }
@@ -125,14 +125,12 @@ export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(16,
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
 export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).price);
 
-/** Почему нельзя купить: район закрыт, мал уровень, больше не положено, не хватает валюты. */
-export type Refusal = 'district' | 'level' | 'farmer' | 'limit' | 'money';
+/** Почему нельзя купить: мал уровень, больше не положено, не хватает валюты. */
+export type Refusal = 'level' | 'limit' | 'money';
 export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   const it = def(t);
   if (it.event) return 'level';
-  if (it.era > 1 && !districtOpen(d.plots, (it.era - 1) as District)) return 'district';
   if (d.level < it.level) return 'level';
-  if (it.farmer && farmerLevel(d.farmerXp) < it.farmer) return 'farmer';
   if (owned(d, t) >= limitOf(d, t)) return 'limit';
   if (d[currency(t)] < priceOf(d, t)) return 'money';
   return null;
@@ -171,15 +169,13 @@ export function unstore(d: SaveData, index: number, x: number, y: number, now: n
   return b;
 }
 
-// ── Участки и районы ─────────────────────────────────────────────────────────
+// ── Участки ──────────────────────────────────────────────────────────────────
 
-export type PlotRefusal = 'district' | 'neighbour' | 'level' | 'cozy' | 'money';
+export type PlotRefusal = 'neighbour' | 'level' | 'money';
 export function plotWhyNot(d: SaveData, p: number): PlotRefusal | null {
-  if (!districtOpen(d.plots, districtOf(p))) return 'district';
-  if (!neighbours(p).some((q) => d.plots[q])) return 'neighbour';
+  if (!onEdge(d.plots, p)) return 'neighbour';
   const o = plotOffer(d.plots, p);
   if (d.level < o.level) return 'level';
-  if (o.last && cozy(d) < lastPlotCozy(districtOf(p))) return 'cozy';
   if (d.coins < o.price) return 'money';
   return null;
 }
@@ -192,15 +188,6 @@ export function openPlot(d: SaveData, p: number): boolean {
 }
 
 export const totalStars = (d: SaveData) => Object.values(d.stars).reduce<number>((s, v) => s + v, 0);
-
-/** Новый район: номером уровня и звёздами; даёт два участка у моста. */
-export const canOpenDistrict = (d: SaveData, k: District) =>
-  !districtOpen(d.plots, k) && (k === 0 || districtOpen(d.plots, (k - 1) as District)) && d.level >= DISTRICT_RULES[k].level && totalStars(d) >= DISTRICT_RULES[k].stars;
-export function openDistrict(d: SaveData, k: District): boolean {
-  if (!canOpenDistrict(d, k)) return false;
-  for (const p of districtPlots(k)) d.plots[p] = true;
-  return true;
-}
 
 // ── Производство ─────────────────────────────────────────────────────────────
 
@@ -329,6 +316,17 @@ export function claimCozy(d: SaveData): { coins: number; step: number } | null {
   if (!coins) return null;
   d.coins += coins;
   return { coins, step: COZY_STEPS[d.cozyClaimed - 1][0] };
+}
+
+/** Звание фермы по уюту; раз полученное не теряется, даже если декор убрать на склад. */
+export const titleOf = (d: SaveData) => Math.max(d.title, TITLES.filter((n) => cozy(d) >= n).length - 1);
+
+/** Новое звание — отпраздновать один раз; null — прежнее. */
+export function claimTitle(d: SaveData): number | null {
+  const n = titleOf(d);
+  if (n <= d.title) return null;
+  d.title = n;
+  return n;
 }
 
 /**

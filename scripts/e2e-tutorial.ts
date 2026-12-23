@@ -181,15 +181,22 @@ try {
       const t2 = await follow(late, w, 3000);
       expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
       await late.context().close();
+      // Звание фермы — когда уюта набралось.
+      const cozy = done(9, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build'), coins: 0 });
+      cozy.orders.done = 20;
+      const title = await open(size, cozy, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
+      const t0 = await follow(title, w, 3000);
+      expect(t0.includes('title'), `${w}: звание фермы — ${t0}`);
+      await title.context().close();
       // Лавка и первый заказ, потом первая мельница.
-      const trade = await open(size, done(6, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests'), coins: 0, barn: { cabbage: 6, wheat: 5 } }), '', 'Farm');
+      const trade = await open(size, done(6, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests'), coins: 0, barn: { cabbage: 14, wheat: 14 } }), '', 'Farm');
       const t3 = await follow(trade, w, 3000);
       const after = await state(trade);
       expect(t3.join() === 'orders,order_send,stall,sell', `${w}: лавка и заказ — ${t3}`);
       expect(after.coins > 0 && after.orders.done === 1, `${w}: продано и выполнен первый заказ`);
       await trade.context().close();
       const mill = done(8, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot'), coins: 0, barn: { wheat: 4 } });
-      mill.buildings.push({ id: 'b1', type: 'mill', x: 3, y: 9, lv: 1, t0: 0 });
+      mill.buildings.push({ id: 'b1', type: 'mill', x: 9, y: 9, lv: 1, t0: 0 });
       const make = await open(size, mill, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t4 = await follow(make, w, 3000, 'recipe');
       expect(t4.join() === 'craft,recipe' && (await state(make)).buildings.at(-1)!.jobs?.[0].g === 'flour', `${w}: первый рецепт — ${t4}`);
@@ -202,9 +209,9 @@ try {
     ...only('daily', SIZES).map(async (size) => {
       const w = String(size.width);
       const date = new Date(2027, 0, 2, 12);
-      const save = done(20, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
+      const save = done(20, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
       save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
-      save.buildings.push({ id: 'b1', type: 'market', x: 3, y: 18, lv: 1, t0: 0 });
+      save.buildings.push({ id: 'b1', type: 'market', x: 9, y: 17, lv: 1, t0: 0 });
       const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);
       const ids = await follow(page, w, 3000);
       expect(ids.join() === 'login', `${w}: вход — ${ids}`);

@@ -2,10 +2,9 @@
 // Шансы и суммы — в CHEST (этап 11 подменит их из Remote Config). Чистые функции — тест tests/progress.test.ts.
 
 import { FARMER_MAX, farmerLevel, totalStars } from '../farm/farm';
-import { districtOpen, type District } from '../farm/map';
 import type { SaveData } from '../state/save';
 import { boostersFor, type BoosterKind } from './boosters';
-import { def, ITEM_TYPES, type ItemType } from './buildings';
+import { def, ITEM_TYPES, stageOf, type ItemType } from './buildings';
 import { chestTractors, type TractorId } from './tractors';
 
 export interface Reward {
@@ -19,8 +18,8 @@ export const CHEST = {
   /** Звёзд на один сундук. */
   stars: 20,
   coins: [80, 160] as const,
-  /** Прибавка монет за каждый открытый район. */
-  coinsPerDistrict: 60,
+  /** Прибавка монет с 31-го и с 61-го уровня. */
+  coinsPerStage: 60,
   /** Второй бустер, редкий декор, модель трактора. */
   secondBooster: 0.4,
   decor: 0.2,
@@ -36,16 +35,15 @@ export const chestsReady = (d: SaveData) => Math.max(0, Math.floor(chestStars(d)
 
 /** Содержимое сундука. rand — [0, 1). */
 export function rollChest(d: SaveData, rand: () => number = Math.random): Reward {
-  const open = ([0, 1, 2] as District[]).filter((k) => districtOpen(d.plots, k)).length;
   const kinds = boostersFor(d.level);
   const booster = () => kinds[Math.floor(rand() * kinds.length)];
   const r: Reward = {
-    coins: Math.round((CHEST.coins[0] + rand() * (CHEST.coins[1] - CHEST.coins[0]) + CHEST.coinsPerDistrict * (open - 1)) / 5) * 5,
+    coins: Math.round((CHEST.coins[0] + rand() * (CHEST.coins[1] - CHEST.coins[0]) + CHEST.coinsPerStage * (stageOf(d.level) - 1)) / 5) * 5,
     boosters: [booster()],
   };
   if (rand() < CHEST.secondBooster) r.boosters.push(booster());
-  // Декор — из открытых районов, чем дороже, тем ценнее подарок: из верхней половины цен.
-  const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).era <= open).sort((a, b) => def(b).price - def(a).price);
+  // Декор — из того, что уже продаётся; чем дороже, тем ценнее подарок: из верхней половины цен.
+  const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).level <= d.level).sort((a, b) => def(b).price - def(a).price);
   if (rand() < CHEST.decor) r.item = deco[Math.floor((rand() * deco.length) / 2)];
   const models = chestTractors(d);
   if (models.length && rand() < CHEST.tractor) r.tractor = models[Math.floor(rand() * models.length)];
@@ -90,6 +88,3 @@ export function claimFarmer(d: SaveData): { level: number; reward: Reward } | nu
   grant(d, sum);
   return { level, reward: sum };
 }
-
-/** Что откроется в магазине на уровнях фермера (from; to]. */
-export const farmerUnlocks = (from: number, to: number) => ITEM_TYPES.filter((t) => (def(t).farmer ?? 0) > from && (def(t).farmer ?? 0) <= to);

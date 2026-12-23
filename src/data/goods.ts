@@ -76,7 +76,7 @@ export const BARN = { base: 120, perLevel: 40 };
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
 
-/** Доска заказов: с какого уровня, мест по районам, награда к цене лавки, когда приходит новый заказ (мс). */
+/** Доска заказов: с какого уровня, мест до 30-го, до 60-го уровня и дальше, награда к цене лавки, когда приходит новый заказ (мс). */
 export const ORDERS = {
   from: 6,
   slots: [3, 4, 5] as readonly number[],

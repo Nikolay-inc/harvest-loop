@@ -1,4 +1,4 @@
-import { hasAccess } from '../src/farm/farm';
+import { fits, hasAccess, typeOf } from '../src/farm/farm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptySave, memoryBackend, migrate, SAVE_KEY, SAVE_VERSION, SaveService, type Migration } from '../src/state/save';
 import { createPreferencesBackend, type PrefsApi } from '../src/state/preferencesBackend';
@@ -90,7 +90,7 @@ describe('формат сохранения', () => {
     expect(migrate({ version: 2, coins: 7 }, steps, 3).harvest).toBe(14);
   });
 
-  it('v5 → v6: за рекой всё сдвигается на ряд дороги, старая ферма получает подъезд', () => {
+  it('v5 → v8: старая ферма получает подъезд и встаёт на новую карту на те же места относительно дома', () => {
     const d = migrate({
       version: 5,
       level: 35,
@@ -104,10 +104,34 @@ describe('формат сохранения', () => {
         { id: 'b2', type: 'clock', x: 3, y: 28, lv: 1, t0: 0 },
       ],
     });
-    const at = (id: string) => d.buildings.find((b) => b.id === id)!.y;
-    expect([at('s1'), at('b1'), at('b2')]).toEqual([4, 14, 30]);
-    expect([9, 10, 11].map((p) => d.plots[p])).toEqual([true, true, false]);
+    const at = (id: string) => ((b) => [b.x, b.y])(d.buildings.find((b) => b.id === id)!);
+    expect([at('s1'), at('b1')]).toEqual([[7, 4], [9, 14]]);
+    // Старые 3, 4, 6, 7 и подаренные 9, 10 — вокруг дома, 13 — за мостом.
+    expect(d.plots.flatMap((o, p) => (o ? [p] : []))).toEqual([8, 9, 14, 15, 20, 21, 27]);
     expect(hasAccess(d, d.buildings[0])).toBe(true);
+  });
+
+  it('v7 → v8: участки и постройки, которым места нет, переезжают целиком; ничего не теряется', () => {
+    const old = [
+      { id: 'h', type: 'house', x: 1, y: 6 },
+      { id: 'mill', type: 'mill', x: 6, y: 3 },
+      { id: 'bakery', type: 'bakery', x: 3, y: 17 },
+      { id: 'clock', type: 'clock', x: 5, y: 30 },
+      { id: 'fence', type: 'fence', x: 3, y: 28 },
+      { id: 'townhall', type: 'townhall', x: 4, y: 31 },
+    ].map((b) => ({ ...b, lv: 2, t0: 0 }));
+    const d = migrate({ version: 7, level: 80, plots: Array(36).fill(true), buildings: old, inventory: [] });
+    const at = (id: string) => ((b) => b && [b.x, b.y])(d.buildings.find((b) => b.id === id));
+    expect([at('h'), at('mill'), at('bakery')]).toEqual([[7, 6], [12, 3], [9, 17]]);
+    expect(d.plots.every(Boolean)).toBe(true);
+    // Часы и забор стояли на одном участке — и остались рядом.
+    const [clock, fence] = [at('clock')!, at('fence')!];
+    expect([clock[0] - fence[0], clock[1] - fence[1]]).toEqual([2, 2]);
+    expect(d.buildings.length + d.inventory.length).toBe(old.length);
+    for (const b of d.buildings) expect(fits(d, typeOf(b), b.x, b.y, b.id), b.id).toBe(true);
+    // Половина карты открыта — столько же участков и после переноса, все у открытой земли.
+    const half = migrate({ version: 7, level: 65, plots: Array.from({ length: 36 }, (_, i) => i < 16 || i === 25 || i === 28), buildings: old.slice(0, 2) });
+    expect(half.plots.filter(Boolean)).toHaveLength(18);
   });
 
   it('нет шага миграции — ошибка, а не тихая потеря данных', () => {

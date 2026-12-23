@@ -93,7 +93,7 @@ const baseSeeds = Object.fromEntries(Object.entries(SEEDS).map(([k, v]) => [k, {
 const basePrice = { ...PRICE };
 const basePens = Object.fromEntries(Object.entries(PENS).map(([k, p]) => [k, { ...p! }]));
 const baseRecipes = Object.fromEntries(Object.entries(RECIPES).map(([k, r]) => [k, { ...r! }]));
-const basePlots = PLOT_PRICES.map((r) => [...r]);
+const basePlots = [...PLOT_PRICES];
 const coins = (n: number, k: number) => Math.max(1, Math.round(n * k));
 
 /** Разложить значения по правилам игры. Повторный вызов считает от исходных чисел. */
@@ -112,7 +112,7 @@ export function applyRemote(v: RemoteValues) {
   for (const [g, p] of Object.entries(basePrice)) PRICE[g as Good] = coins(p, v.farm_coins_mult);
   for (const [k, p] of Object.entries(basePens)) PENS[k as ItemType]!.time = Math.round(p.time * v.farm_time_mult);
   for (const [k, r] of Object.entries(baseRecipes)) RECIPES[k as Good]!.time = Math.round(r.time * v.farm_time_mult);
-  basePlots.forEach((row, d) => row.forEach((p, i) => (PLOT_PRICES[d][i] = coins(p, v.price_plots_mult))));
+  basePlots.forEach((p, i) => (PLOT_PRICES[i] = coins(p, v.price_plots_mult)));
   Object.assign(BOOSTER_PRICE, { tow: v.price_booster_tow, shed: v.price_booster_shed, turn: v.price_booster_turn });
   CONTINUE.price = v.price_continue;
   Object.assign(CHEST, { secondBooster: v.chest_second_booster, decor: v.chest_decor, tractor: v.chest_tractor });

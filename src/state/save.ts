@@ -7,9 +7,10 @@ import { isLang, type Lang } from '../i18n';
 import { isSeed, type Seed } from '../data/buildings';
 import { GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
-import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings, toRoad, withTrade } from '../farm/start';
+import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
+import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -129,6 +130,8 @@ export interface SaveData {
   orders: { list: Order[]; done: number };
   /** Сколько порогов уюта уже выдали награду (этап 5.2). */
   cozyClaimed: number;
+  /** Звание фермы по уюту, которое уже отпраздновали: 0 — Хутор, 1 — Деревня, 2 — Городок. */
+  title: number;
   farmerXp: number;
   /** До какого уровня фермера выданы награды (этап 6.1). */
   farmerSeen: number;
@@ -166,6 +169,7 @@ export const emptySave = (now = new Date()): SaveData => ({
   barn: { ...START_GOODS },
   orders: { list: [], done: 0 },
   cozyClaimed: 0,
+  title: 0,
   farmerXp: 0,
   farmerSeen: 1,
   chests: 0,
@@ -294,6 +298,7 @@ export function normalize(raw: Raw): SaveData {
     if (Array.isArray(raw.orders.list)) d.orders.list = raw.orders.list.slice(0, 5).map(normalizeOrder);
   }
   d.cozyClaimed = count(raw.cozyClaimed);
+  d.title = Math.min(2, count(raw.title));
   d.farmerXp = count(raw.farmerXp);
   d.farmerSeen = Math.max(1, count(raw.farmerSeen, 1));
   d.chests = count(raw.chests);
@@ -331,6 +336,7 @@ export type Migration = (data: Raw) => Raw;
  * v5 — ежедневное и «Рынок» (этап 10): `daily`, `market`.
  * v6 — главная дорога (задание 2): граница районов стала на ряд шире, старая ферма получает подъезд.
  * v7 — цепочки производства: `barn`, `orders`, `jobs` у построек; лавка и доска заказов встают на свободное место.
+ * v8 — одна ферма вместо трёх районов (задание 3): новая карта, `title`.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -340,8 +346,7 @@ export const MIGRATIONS: Record<number, Migration> = {
       harvest: count(d.harvest) + START_HARVEST,
       coins: count(d.coins) + START_COINS,
       boosters: { tow: count(b.tow) + START_BOOSTERS.tow, shed: count(b.shed) + START_BOOSTERS.shed, turn: count(b.turn) },
-      buildings: startBuildings(),
-      plots: startPlots(),
+      ...oldStart(),
       inventory: [],
     };
   },
@@ -353,6 +358,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     return { ...d, ...toRoad(buildings, d.plots) };
   },
   6: (d) => ({ ...withTrade(d), barn: { ...START_GOODS } }),
+  7: toOneFarm,
 };
 
 /**

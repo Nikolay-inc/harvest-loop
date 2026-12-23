@@ -3,7 +3,6 @@
 
 import { jobsOf } from '../farm/chain';
 import { def, ITEM_TYPES } from './buildings';
-import { districtOpen, type District } from '../farm/map';
 import type { SaveData } from '../state/save';
 import { grant, type Reward } from './chests';
 import { dayKey } from './quests';
@@ -44,8 +43,7 @@ export function claimLogin(d: SaveData, day: string, rand: () => number = Math.r
     const models = chestTractors(d);
     if (models.length && rand() < LOGIN_TRACTOR) reward.tractor = models[Math.floor(rand() * models.length)];
     else {
-      const open = ([0, 1, 2] as District[]).filter((k) => districtOpen(d.plots, k)).length;
-      const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).era <= open && def(t).price >= 60);
+      const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).level <= Math.max(20, d.level) && def(t).price >= 60);
       reward.item = deco[Math.floor(rand() * deco.length)];
     }
   }

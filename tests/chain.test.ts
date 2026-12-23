@@ -4,6 +4,7 @@ import { ITEM_TYPES, def, type Seed } from '../src/data/buildings';
 import { BARN, GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
 import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
+import { oldStart } from '../src/farm/legacy';
 import * as O from '../src/farm/orders';
 import { emptySave, migrate, type SaveData } from '../src/state/save';
 
@@ -149,12 +150,12 @@ describe('рецепты', () => {
 
 describe('заказы', () => {
   const seedOpen = (_: Seed) => true;
-  it('доска открывается с 6-го уровня; мест 3, 4 и 5 по районам', () => {
+  it('доска открывается с 6-го уровня; мест 3, с 31-го — 4, с 61-го — 5', () => {
     expect(O.syncOrders(farm({ level: ORDERS.from - 1 }), 0)).toBe(false);
-    const d = farm({ plots: emptySave().plots });
+    const d = farm({ level: 30 });
     O.syncOrders(d, 0);
     expect(d.orders.list).toHaveLength(3);
-    expect(O.orderSlots(farm())).toBe(5);
+    expect([31, 60, 61].map((level) => O.orderSlots(farm({ level })))).toEqual([4, 4, 5]);
   });
   it('просят только то, что игрок умеет получать; награда — ×1,5–2 от лавки', () => {
     const d = farm({ level: 12, plots: emptySave().plots });
@@ -200,7 +201,7 @@ describe('заказы', () => {
 
 describe('сохранение', () => {
   it('v6 → v7: лавка и доска встают на свободное место, стартовый корм в амбаре', () => {
-    const old = { ...emptySave(), version: 6, buildings: emptySave().buildings.filter((b) => !['stall', 'orders'].includes(b.type)), barn: undefined, orders: undefined };
+    const old = { ...emptySave(), version: 6, ...oldStart(), buildings: oldStart().buildings.filter((b) => !['stall', 'orders'].includes(b.type)), barn: undefined, orders: undefined };
     const d = migrate(JSON.parse(JSON.stringify(old)));
     for (const type of ['stall', 'orders']) {
       const b = d.buildings.find((q) => q.type === type)!;

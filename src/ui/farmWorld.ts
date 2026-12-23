@@ -1,4 +1,4 @@
-// Мир фермы (этап 5): всё, что двигается вместе с картой, — земля, дороги и реки, лес закрытых участков, предметы,
+// Мир фермы (этап 5): всё, что двигается вместе с картой, — земля, дорога и река, дикая земля закрытых участков, лес по краю, предметы,
 // пузыри готового, таблички участков. Лежит в одном контейнере: прокрутка и зум — его сдвиг и масштаб, интерфейс
 // остаётся на месте. Правила (что где стоит) — src/farm/, здесь только рисование и перевод координат.
 
@@ -8,7 +8,8 @@ import { def, isSeed, SEEDS, type ItemType } from '../data/buildings';
 import { barnBlocks, canFeed, doneJobs, have, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
-import { BRIDGE_X, DISTRICT_ROWS, DISTRICT_STEP, DISTRICTS, districtOpen, isOpen, MAP_COLS, MAP_ROWS, neighbours, plotCell, PLOT_CELLS, PLOT_COUNT, ROADS, type District } from '../farm/map';
+import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
+import { wildOf } from '../farm/wild';
 import type { Building, SaveData } from '../state/save';
 import { ART, artKey, hasArt, TRUCK_ART, type IconName, type Animal } from './art';
 import { drawForestTree, houseChimney } from './farmArt';
@@ -19,8 +20,10 @@ import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawBed, drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
+import { dust } from './particles';
 import { TYPE } from './typo';
 import type { ViewRect } from './viewport';
+import { addWild } from './wildArt';
 
 export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.4;
@@ -34,7 +37,7 @@ const FOREST = [
 ] as const;
 
 /** Слои по глубине внутри контейнера; предметы и лес — по низу (y), то есть от −400 до 6000. */
-const Z = { ground: -9000, band: -8900, decal: -8800, path: -8000, grid: -7000, cells: -6900, top: 9000, cloud: 9500 } as const;
+const Z = { ground: -9000, shade: -8950, band: -8900, decal: -8800, path: -8000, grid: -7000, cells: -6900, top: 9000, cloud: 9500 } as const;
 
 type Obj = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Depth & Phaser.GameObjects.Components.Visible;
 
@@ -50,6 +53,9 @@ export class FarmWorld {
   readonly root: Phaser.GameObjects.Container;
   private ground: Phaser.GameObjects.TileSprite | null = null;
   private forest: Obj[] = [];
+  /** Дикие предметы закрытых участков. */
+  private wild = new Map<number, Phaser.GameObjects.Image[]>();
+  private shade: Phaser.GameObjects.Graphics;
   private decals: Obj[] = [];
   private sprites = new Map<string, Sprite>();
   private bubbles = new Map<string, Phaser.GameObjects.Container>();
@@ -59,6 +65,7 @@ export class FarmWorld {
   private cells: Phaser.GameObjects.Graphics;
   private quiet = false;
   private plotsSig = '';
+  private signsSig = '';
   private view: ViewRect;
   scale = 1;
 
@@ -67,9 +74,13 @@ export class FarmWorld {
     if (hasArt(scene, ART.tex('grass'))) this.ground = scene.add.tileSprite(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h, artKey(ART.tex('grass'))).setDepth(-100);
     else scene.add.rectangle(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h, C.grass).setDepth(-100);
     this.root = scene.add.container(0, 0).setDepth(-50);
+    this.shade = this.put(scene.add.graphics(), Z.shade);
     this.grid = this.put(scene.add.graphics(), Z.grid).setAlpha(0).setVisible(false);
     this.cells = this.put(scene.add.graphics(), Z.cells);
-    this.bands();
+    this.road(ROAD_Y * CELL);
+    this.river(RIVER_Y * CELL);
+    this.bridge((BRIDGE_X + 0.5) * CELL, RIVER_Y * CELL);
+    this.woods();
     this.clouds();
     this.traffic();
   }
@@ -94,7 +105,7 @@ export class FarmWorld {
     return { x: w.x / CELL, y: w.y / CELL };
   }
 
-  /** Поставить карту: левый верх контейнера и масштаб — в пределах открытых районов с каймой леса. */
+  /** Поставить карту: левый верх контейнера и масштаб — в пределах карты с каймой леса. */
   moveTo(x: number, y: number, scale = this.scale) {
     this.scale = Phaser.Math.Clamp(scale, ZOOM_MIN, ZOOM_MAX);
     const s = this.scale * CELL;
@@ -104,7 +115,7 @@ export class FarmWorld {
       const min = from + size - b * s;
       return min > max ? (min + max) / 2 : Phaser.Math.Clamp(pos, min, max);
     };
-    this.root.setPosition(fit(x, v.x, v.w, -1.6, MAP_COLS + 1.6), fit(y, v.y, v.h, -3.2, this.bottom + 3.4)).setScale(this.scale);
+    this.root.setPosition(fit(x, v.x, v.w, -1.6, MAP_COLS + 1.6), fit(y, v.y, v.h, -3.2, MAP_ROWS + 3.4)).setScale(this.scale);
     this.ground?.setTileScale(this.scale).setTilePosition((v.x - this.root.x) / this.scale, (v.y - this.root.y) / this.scale);
     this.cull();
   }
@@ -122,15 +133,13 @@ export class FarmWorld {
     this.moveTo(x - cx * CELL * this.scale, y - cy * CELL * this.scale);
   }
 
-  /** До какого ряда доступна карта: последний открытый район и начало следующего (он зовёт к себе). */
-  private bottom = DISTRICT_ROWS;
-
   private cull() {
     const a = this.toWorld(this.view.x, this.view.y);
     const b = this.toWorld(this.view.x + this.view.w, this.view.y + this.view.h);
     const m = CELL * 3.2;
     const see = (o: Obj) => o.setVisible(o.x > a.x - m && o.x < b.x + m && o.y > a.y - m && o.y < b.y + m);
     this.forest.forEach(see);
+    for (const list of this.wild.values()) list.forEach(see);
     this.decals.forEach(see);
     for (const s of this.sprites.values()) see(s.root as unknown as Obj);
     this.cover();
@@ -153,15 +162,6 @@ export class FarmWorld {
   }
 
   // ── Земля ───────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Границы районов через всю ширину экрана: главная дорога на северном берегу, река и мост дальше на юг. */
-  private bands() {
-    for (const y of ROADS) {
-      this.road(y * CELL);
-      this.river((y + 1) * CELL);
-      this.bridge((BRIDGE_X + 0.5) * CELL, (y + 1) * CELL);
-    }
-  }
 
   /** Дорога: полотно с тёмной кромкой, поверх края — неровная трава, посередине — следы колёс. */
   private road(y: number) {
@@ -225,7 +225,7 @@ export class FarmWorld {
     }
   }
 
-  /** Живая трава: пучки и цветы на открытой земле (маленькие картинки — их дёшево прятать за краем экрана). */
+  /** Живая трава: пучки и цветы на открытой земле, у границы с дикой — гуще (маленькие картинки — их дёшево прятать за краем экрана). */
   private grass(plots: readonly boolean[]) {
     for (const o of this.decals) o.destroy();
     this.decals = [];
@@ -247,51 +247,90 @@ export class FarmWorld {
       if (!isOpen(plots, Math.floor(x), Math.floor(y))) continue;
       this.decals.push(this.put(this.scene.add.image(x * CELL, y * CELL, k < 0.7 ? keys[0] : keys[1 + Math.floor(f * 3)]).setScale(0.8 + f * 0.4), Z.decal));
     }
+    // Граница открытой и дикой земли — неровная: по ней пучки травы.
+    for (let y = 0; y < MAP_ROWS; y++)
+      for (let x = 0; x < MAP_COLS; x++)
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          if (y === ROAD_Y || y === RIVER_Y || y + dy === ROAD_Y || isOpen(plots, x, y) === isOpen(plots, x + dx, y + dy)) continue;
+          for (let i = 0; i < 4; i++) {
+            const [a, b] = [(i + rand()) / 4, (rand() - 0.5) * 0.12];
+            this.decals.push(this.put(this.scene.add.image((x + (dx ? 1 + b : a)) * CELL, (y + (dy ? 1 + b : a)) * CELL, keys[rand() < 0.88 ? 0 : 1]).setScale(0.8 + rand() * 0.5), Z.decal));
+          }
+        }
   }
 
-  // ── Лес, таблички, сетка ────────────────────────────────────────────────────────────────────────────────
+  // ── Дикая земля, лес, таблички, сетка ───────────────────────────────────────────────────────────────────
 
-  /** Земля изменилась (открыли участок или район): лес, сетка, таблички. */
+  /** Земля изменилась (открыли участок): трава, дикая земля, сетка. */
   setLand(d: SaveData) {
     const sig = d.plots.map(Number).join('');
-    if (sig !== this.plotsSig) {
-      this.plotsSig = sig;
-      const last = Math.max(...Array.from({ length: DISTRICTS }, (_, k) => (districtOpen(d.plots, k as District) ? k : 0)));
-      this.bottom = Math.min(DISTRICTS - 1, last + 1) * DISTRICT_STEP + (last + 1 < DISTRICTS ? 4 : DISTRICT_ROWS);
-      this.grass(d.plots);
-      this.woods(d.plots);
-      this.drawGrid(d.plots);
+    if (sig === this.plotsSig) return;
+    const first = !this.plotsSig;
+    this.plotsSig = sig;
+    this.grass(d.plots);
+    this.drawShade(d.plots);
+    this.drawGrid(d.plots);
+    for (let p = 0; p < PLOT_COUNT; p++) {
+      if (!d.plots[p] && !this.wild.has(p)) this.grow(p);
+      else if (d.plots[p] && this.wild.has(p)) this.clear(p, !first);
     }
   }
 
-  private woods(plots: readonly boolean[]) {
-    for (const o of this.forest) o.destroy();
-    this.forest = [];
+  /** Закрытая земля и всё за краем карты чуть темнее. */
+  private drawShade(plots: readonly boolean[]) {
+    const g = this.shade.clear().fillStyle(0x14300c, 0.15);
+    const far = 9;
+    g.fillRect(-far * CELL, -far * CELL, (MAP_COLS + far * 2) * CELL, far * CELL).fillRect(-far * CELL, MAP_ROWS * CELL, (MAP_COLS + far * 2) * CELL, far * CELL);
+    g.fillRect(-far * CELL, 0, far * CELL, MAP_ROWS * CELL).fillRect(MAP_COLS * CELL, 0, far * CELL, MAP_ROWS * CELL);
+    for (let p = 0; p < PLOT_COUNT; p++) {
+      const c = plotCell(p);
+      if (!plots[p]) g.fillRect(c.x * CELL, c.y * CELL, PLOT_CELLS * CELL, PLOT_CELLS * CELL);
+    }
+  }
+
+  private grow(p: number) {
+    const c = plotCell(p);
+    this.wild.set(p, wildOf(p).map((o) => ((img) => this.put(img, img.y))(addWild(this.scene, o.kind, (c.x + o.x) * CELL, (c.y + o.y) * CELL, o.k, o.flip))));
+  }
+
+  /** Участок расчищен: деревья и пни исчезают по одному, каждое — с облачком пыли. */
+  private clear(p: number, show: boolean) {
+    const list = this.wild.get(p)!;
+    this.wild.delete(p);
+    list.forEach((img, i) => {
+      if (!show || !motionOn()) return img.destroy();
+      this.scene.tweens.add({
+        targets: img,
+        scaleX: img.scaleX * 1.15,
+        scaleY: 0,
+        duration: 220,
+        delay: i * 90,
+        ease: 'Back.In',
+        onComplete: () => {
+          const at = this.toScreen(img.x, img.y - 20);
+          dust(this.scene, at.x, at.y, -40);
+          img.destroy();
+        },
+      });
+    });
+  }
+
+  /** Плотный лес — узкой рамкой по краю карты; дорога и река уходят сквозь него. */
+  private woods() {
     const art = hasArt(this.scene, ART.map('forest_plot'));
-    const size = art ? 2.4 * CELL : 0;
     const step = art ? 1.5 : 0.95;
-    const reach = art ? 1 : 0.55;
     if (!art) this.treeTextures();
-    /** Дорога и река остаются чистыми. */
-    const onBand = (y: number) => ROADS.some((b) => y > b - (art ? 1 : 0.1) && y < b + (art ? 3.1 : 2.5));
-    const nearOpen = (x: number, y: number) => {
-      for (let yy = Math.floor(y - 1); yy <= Math.floor(y + 1); yy++) {
-        for (let xx = Math.floor(x - 1); xx <= Math.floor(x + 1); xx++) {
-          if (isOpen(plots, xx, yy) && Math.max(xx - x, 0, x - xx - 1, yy - y, y - yy - 1) < reach) return true;
-        }
-      }
-      return false;
-    };
+    const edge = art ? 0.85 : 0.5;
     let row = 0;
     for (let y = -4; y <= MAP_ROWS + 4; y += step * 0.8, row++) {
       for (let x = -4 + (row % 2) * step * 0.5; x <= MAP_COLS + 4; x += step) {
         const rand = rng(Math.round((x + 40) * 97 + (y + 40) * 7919));
         const px = x + (rand() - 0.5) * 0.5;
         const py = y + (rand() - 0.5) * 0.4;
-        if (onBand(py) || nearOpen(px, py)) continue;
-        const key = art ? artKey(ART.map('forest_plot')) : `fx:tree${Math.floor(rand() * 4)}`;
-        const img = this.scene.add.image(px * CELL, py * CELL, key);
-        if (art) img.setScale((size * (0.9 + rand() * 0.2)) / img.width).setFlipX(rand() < 0.5);
+        if (px > -edge && px < MAP_COLS + edge && py > -edge && py < MAP_ROWS + edge + (art ? 0.3 : 0.9)) continue;
+        if (py > ROAD_Y - (art ? 1 : 0.1) && py < ROAD_Y + (art ? 3.1 : 2.5)) continue;
+        const img = this.scene.add.image(px * CELL, py * CELL, art ? artKey(ART.map('forest_plot')) : `fx:tree${Math.floor(rand() * 4)}`);
+        if (art) img.setScale((2.4 * CELL * (0.9 + rand() * 0.2)) / img.width).setFlipX(rand() < 0.5);
         else img.setOrigin(0.5, 0.92).setScale(0.9 + rand() * 0.3);
         this.forest.push(this.put(img, py * CELL + (art ? img.displayHeight * 0.4 : 0)));
       }
@@ -338,30 +377,25 @@ export class FarmWorld {
   }
 
   /**
-   * Таблички: у каждого участка рядом с открытыми — цена или уровень, на мосту в закрытый район — замок (gate — уже
-   * можно открыть).
-   * Тап по табличке ловит сцена (по клетке участка).
+   * Таблички у закрытых участков рядом с открытой землёй: цена или «с N-го уровня». У соседей с одинаковой подписью —
+   * одна на всех, посередине. Тап ловит сцена (по клетке участка).
    */
-  setSigns(d: SaveData, plotLabel: (p: number) => { icon: IconName; text: string; dim: boolean } | null, gate: (k: District) => boolean) {
+  setSigns(d: SaveData, label: (p: number) => { icon: IconName; text: string; dim: boolean }) {
+    const edge = d.plots.flatMap((_, p) => (onEdge(d.plots, p) ? [p] : []));
+    const sig = edge.map((p) => `${p}:${Object.values(label(p)).join()}`).join(';');
+    if (sig === this.signsSig) return;
+    this.signsSig = sig;
     for (const s of this.signs) s.destroy();
-    this.signs = [];
-    for (let p = 0; p < PLOT_COUNT; p++) {
-      if (d.plots[p] || !neighbours(p).some((q) => d.plots[q])) continue;
-      const l = plotLabel(p);
-      if (!l) continue;
-      const c = plotCell(p);
-      const board = this.board((c.x + PLOT_CELLS / 2) * CELL, (c.y + PLOT_CELLS / 2) * CELL, l.icon, l.text);
-      if (l.dim) board.setAlpha(0.85);
-      this.signs.push(board);
-    }
-    for (const k of [1, 2] as District[]) {
-      if (districtOpen(d.plots, k) || !districtOpen(d.plots, (k - 1) as District)) continue;
-      const open = gate(k);
-      // Замок висит на мосту; что нужно, чтобы открыть, — в окне по тапу.
-      const board = this.board((BRIDGE_X + 0.5) * CELL, (ROADS[k - 1] + 1.4) * CELL, open ? 'star' : 'lock', '', 1.1);
-      if (open && motionOn()) this.scene.tweens.add({ targets: board, scale: 1.25, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-      this.signs.push(board);
-    }
+    this.signs = groupPlots(edge, (p) => label(p).text).map((group) => {
+      const mid = group.map((p) => ((c) => ({ x: c.x + PLOT_CELLS / 2, y: c.y + PLOT_CELLS / 2 }))(plotCell(p)));
+      const at = { x: mid.reduce((s, c) => s + c.x, 0) / mid.length, y: mid.reduce((s, c) => s + c.y, 0) / mid.length };
+      // Группа уголком: середина может попасть на чужую землю — тогда на ближайший свой участок.
+      const far = (c: { x: number; y: number }) => Math.hypot(c.x - at.x, c.y - at.y);
+      const near = mid.reduce((a, b) => (far(b) < far(a) ? b : a));
+      const l = label(group[0]);
+      const p = far(near) > PLOT_CELLS / 2 + 0.01 ? near : at;
+      return this.board(p.x * CELL, p.y * CELL, l.icon, l.text).setAlpha(l.dim ? 0.88 : 1);
+    });
     this.cover();
     this.sort();
   }
@@ -581,9 +615,8 @@ export class FarmWorld {
     if (!motionOn()) return;
     const next = () =>
       this.scene.time.delayedCall(60_000 + Math.random() * 60_000, () => {
-        const y = ROADS[Math.floor(Math.random() * ROADS.length)];
-        if (Math.random() < 0.6) this.drive(y);
-        else this.stroll(y);
+        if (Math.random() < 0.6) this.drive();
+        else this.stroll();
         next();
       });
     next();
@@ -614,16 +647,16 @@ export class FarmWorld {
   }
 
   /**
-   * Грузовик проезжает по дороге (ряд road). Есть stop — останавливается у столбца stop, ждёт, пока погрузят
+   * Грузовик проезжает по главной дороге. Есть stop — останавливается у столбца stop, ждёт, пока погрузят
    * (onStop → готово по done), и уезжает.
    */
-  drive(road: number, stop?: number, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
-    if (!motionOn()) return void onStop?.({ x: (stop ?? 0) * CELL, y: road * CELL }, () => {});
+  drive(stop?: number, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
+    if (!motionOn()) return void onStop?.({ x: (stop ?? 0) * CELL, y: ROAD_Y * CELL }, () => {});
     const { scene: s } = this;
     const c = this.truck();
     const left = Math.random() < 0.5;
     const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
-    const y = (road + 0.86) * CELL;
+    const y = (ROAD_Y + 0.86) * CELL;
     const body = c.list[1] as Phaser.GameObjects.Image;
     c.setPosition(from * CELL, y).setDepth(y);
     c.setScale(left ? 1 : -1, 1);
@@ -645,12 +678,12 @@ export class FarmWorld {
     });
   }
 
-  private stroll(road: number) {
+  private stroll() {
     const s = this.scene;
-    if (!hasArt(s, ART.dog('happy'))) return this.drive(road);
+    if (!hasArt(s, ART.dog('happy'))) return this.drive();
     const left = Math.random() < 0.5;
     const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
-    const y = (road + 0.82) * CELL;
+    const y = (ROAD_Y + 0.82) * CELL;
     const dog = this.put(s.add.image(from * CELL, y, artKey(ART.dog('happy'))).setOrigin(0.5, 1), y);
     dog.setScale((CELL * 1.05) / dog.height).setFlipX(left);
     this.sort();

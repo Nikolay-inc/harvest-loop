@@ -19,7 +19,7 @@ Harvest Loop is a relaxing puzzle with no timers and no lives. The harvest you g
 • The rules are the same for everyone, and every level can be solved without boosters
 
 A FARM OF YOUR OWN
-• Three districts: the Farmstead, the Village and the Town
+• One big farm that grows from a homestead into a town
 • Place and move everything the way you like
 • Hens, mills and dairies bring coins while you are away
 

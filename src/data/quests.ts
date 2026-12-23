@@ -4,7 +4,6 @@
 
 import { canUpgrade, SEEDS, type Seed } from './buildings';
 import { grant, rollChest, type Reward } from './chests';
-import { districtOpen } from '../farm/map';
 import { typeOf, upgradePrice } from '../farm/farm';
 import type { SaveData } from '../state/save';
 
@@ -47,7 +46,7 @@ export const QUESTS: Record<string, QuestDef> = {
   orders: { on: 'orders', goal: () => 2, from: 7, group: 'coins' },
   bed: { on: 'bed', goal: () => 6, from: 2, group: 'bed' },
   plant: { on: 'plant', goal: () => 6, from: 2, group: 'bed' },
-  deco: { on: 'deco', goal: () => 1, from: 2, group: 'farm', can: (d) => districtOpen(d.plots, 0) && d.coins >= 30 },
+  deco: { on: 'deco', goal: () => 1, from: 2, group: 'farm', can: (d) => d.coins >= 30 },
 };
 export const QUEST_IDS = Object.keys(QUESTS);
 export const QUESTS_PER_DAY = 3;
