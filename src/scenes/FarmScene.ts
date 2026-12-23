@@ -56,6 +56,7 @@ import { canOffer, Moment, offerDue, offerKeyOf, offerLeft, offerOn, segmentOf, 
 import { AD_RULES, noAdsOfferDue, onSale, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
 import { openPass } from '../ui/passWindow';
+import { openLevels } from '../ui/levelsWindow';
 import { openOffer } from '../ui/offerWindow';
 import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
 import { timeText } from '../farm/time';
@@ -164,6 +165,7 @@ export class FarmScene extends Phaser.Scene {
   private truckBusy = false;
   private playUi: Faded[] = [];
   private playBtn!: Button;
+  private levelsBtn!: RoundButton;
   private buildUi!: Phaser.GameObjects.Container;
   private placeUi!: Phaser.GameObjects.Container;
   private placeBtn!: Button;
@@ -252,7 +254,9 @@ export class FarmScene extends Phaser.Scene {
 
     // Низ: зелёная кнопка уровня по центру; пёс спрятан за краем экрана (invite).
     this.playBtn = addButton(this, W / 2, rowY + 45, t('level_title', { n: this.save.level }), () => this.startLevel(), { kind: 'green', w: 460, h: 132, size: TYPE.title - 4 }).setDepth(HUD) as Button;
-    this.playUi = [this.playBtn];
+    // Рядом — все уровни: вернуться к пройденному за звёздами.
+    this.levelsBtn = addRoundButton(this, W / 2 + 230 + 34 + 68, rowY + 45, 'levels', () => this.levels(), 68).setDepth(HUD).setName('levels_btn').setVisible(this.save.level > 1) as RoundButton;
+    this.playUi = [this.playBtn, this.levelsBtn as unknown as Faded];
     this.dogY = this.view.y + this.view.h + 4;
     this.addHelper(170, 340);
     this.makeBuildUi();
@@ -667,7 +671,7 @@ export class FarmScene extends Phaser.Scene {
 
   private stars() {
     openStars(this, this.save, {
-      play: (n) => this.startLevel(n),
+      levels: () => this.levels(),
       pass: passOn(this.save) ? () => this.openFair() : undefined,
       chest: () => {
         let got: Reward | null = null;
@@ -677,6 +681,11 @@ export class FarmScene extends Phaser.Scene {
         this.reward(t('chest_title'), got, { chest: true });
       },
     });
+  }
+
+  /** Все уровни: пройденный — ещё раз, ради звёзд. */
+  private levels() {
+    openLevels(this, this.save, (n) => (track('level_pick', { level: n, stars: this.save.stars[n] ?? 0 }), this.startLevel(n)));
   }
 
   private quests() {
@@ -785,7 +794,7 @@ export class FarmScene extends Phaser.Scene {
 
   /** Что закрывает карту: шапка, боковые кнопки, «Играть» и пёс. */
   private covered(): Rect[] {
-    const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, this.passBtn, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
+    const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, this.passBtn, this.levelsBtn, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
     const v = this.view;
     return [
       { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
@@ -1790,6 +1799,7 @@ export class FarmScene extends Phaser.Scene {
       const q = plotCell(plot);
       return { name: 'plot', steps: [tell('plot', () => this.cellsRect(q.x, q.y, 3, 0))], finished: () => c().did('plot') };
     }
+    if (d.level >= 7 && !tutDone('levels')) return { name: 'levels', steps: [tell('levels', () => around(this.levelsBtn))], finished: () => c().did('levels') };
     // Временные кнопки слева: рассказ, когда они есть.
     const timed = ([['daily', 'daily'], ['market', 'market_farm']] as const).find(([k, tut]) => this.extra.has(k) && !tutDone(tut));
     if (timed) {

@@ -503,6 +503,28 @@ try {
       expect((await state(page)).tractorSkin === 'mini', `${w}: трактор куплен`);
       await page.context().close();
     });
+    // Все уровни: плитка в три колонки, закрытый не пускает, пройденный открывается ещё раз.
+    const levels = only('levels').map(async (size) => {
+      const w = size.width;
+      const save: SaveData = { ...emptySave(), level: 24, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] };
+      for (let i = 1; i <= 23; i++) save.stars[i] = ((i % 3) + 1) as 1 | 2 | 3;
+      const page = await open(size, save);
+      await go(page, 600);
+      await shot(page, `levels-button-${w}`);
+      await click(page, await ui(page, 's.levelsBtn'));
+      await shot(page, `levels-${w}`);
+      expect((await page.evaluate(outside)).length === 0, `${w}: подписи списка уровней в пределах экрана`);
+      const tile = (n: number) => ui(page, named(`level_${n}`));
+      const [a, b, c, d] = [await tile(22), await tile(23), await tile(24), await tile(25)];
+      expect(a.y === b.y && b.y === c.y && d.y > c.y && a.x < b.x && b.x < c.x, `${w}: три уровня в ряд`);
+      await click(page, d, 300);
+      expect(await page.evaluate(() => (window as any).game.scene.isActive('Farm')), `${w}: закрытый уровень не открывается`);
+      await click(page, b, 60);
+      await page.evaluate(() => (window as any).game.step(((window as any).hlNow += 16), 16));
+      const at = await page.evaluate(() => { const g = (window as any).game; return g.scene.isActive('Level') ? g.scene.getScene('Level').level : 0; });
+      expect(at === 23, `${w}: пройденный уровень открыт ещё раз — ${at}`);
+      await page.context().close();
+    });
     // Грядки жестом: 10 пустых — 5 морковью, 5 капустой, потом все 10 одним серпом; полный амбар останавливает серп.
     const beds = only('beds').map(async (size) => {
       const w = size.width;
@@ -801,7 +823,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress]);
+    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {

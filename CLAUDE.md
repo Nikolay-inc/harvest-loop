@@ -198,6 +198,10 @@
 - 2-й уровень подбирается по `parkRate` (`SHED_LESSON`): под навес должен вставать кто-то почти в любой игре.
 - Браузерные прогоны (`e2e`, `e2e-farm`, `e2e-tutorial`) запускать не больше двух сразу: иначе страницы не успевают загрузиться и падают по таймауту.
 
+## Все уровни (23.12.2026)
+
+- Список уровней — `src/ui/levelsWindow.ts` (`openLevels`), кнопка `levels_btn` рядом с «Уровень N» и в окне звёзд. Сколько готовых уровней — `LEVEL_COUNT` (`src/data/levels.ts`): число уровней нигде не писать руками. Проверка — `npm run e2e-farm -- levels`.
+
 ## Звук и настройки (этап 8.5)
 
 - `src/audio/sfx.ts` — `sfx(имя)`: 22 звука (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.

@@ -13,6 +13,9 @@ const files = import.meta.glob<LevelJson>('../../levels/*.json', { eager: true, 
 export const LEVELS: Record<number, LevelJson> = {};
 for (const [path, lv] of Object.entries(files)) LEVELS[Number(path.match(/(\d+)\.json$/)![1])] = lv;
 
+/** Сколько готовых уровней; дальше уровни собирает генератор. */
+export const LEVEL_COUNT = Math.max(...Object.keys(LEVELS).map(Number));
+
 /** Добавка к лимиту ходов по уровням (Remote Config). */
 let movesExtra: Record<number, number> = {};
 export const setMovesExtra = (m: Record<number, number>) => void (movesExtra = m);
@@ -34,7 +37,7 @@ for (const [path, lv] of Object.entries(dailyFiles)) DAILY[Number(path.match(/(\
 export function cropsNear(L: number): string[] {
   const crops = Object.keys(SEEDS);
   const out = new Set<string>();
-  for (let k = L; k < L + 3; k++) for (const c of LEVELS[((k - 1) % 90) + 1]?.cols ?? []) out.add(crops[c]);
+  for (let k = L; k < L + 3; k++) for (const c of LEVELS[((k - 1) % LEVEL_COUNT) + 1]?.cols ?? []) out.add(crops[c]);
   return [...out];
 }
 

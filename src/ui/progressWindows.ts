@@ -14,7 +14,7 @@ import { SaveService, type SaveData } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
 import { button, fitText, itemName, openWindow, pair, text } from './farmWindows';
 import { pop, pulse, shake } from './juice';
-import { addDot, addIcon, addProgressBar, addRoundButton, addStar, labelStyle, setDot, type Window } from './kit';
+import { addDot, addIcon, addProgressBar, addRoundButton, labelStyle, setDot, type Window } from './kit';
 import { drawCrop } from './levelArt';
 import { addRewardRow, gainsOf } from './rewardRow';
 import { addScrollList } from './scrollList';
@@ -61,9 +61,8 @@ export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: 
 // ── Звёзды ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Звёзды: сколько до сундука и пройденные уровни — любой можно перепройти. */
-export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void; play(level: number): void; /** «Ярмарка» идёт — кнопка в углу. */ pass?: () => void }): Window {
-  const view = currentView(scene);
-  const h = Math.min(1500, view.h - 260);
+export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void; levels(): void; /** «Ярмарка» идёт — кнопка в углу. */ pass?: () => void }): Window {
+  const h = 720;
   const win = openWindow(scene, { w: 980, h, title: t('stars_title') });
   const c = win.content;
   const top = -h / 2 + 70;
@@ -89,31 +88,7 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
     c.add([bar, text(scene, 60, top + 146, `${have}/${CHEST.stars}`, TYPE.body, true), addIcon(scene, 350, top + 146, 'star', 76)]);
   }
   c.add(fitText(text(scene, 0, top + 285, t('replay_note'), TYPE.caption + 4), 860));
-  // Пройденные уровни; список открывается на последних.
-  const cols = 5;
-  const last = Object.keys(d.stars).length ? Math.max(...Object.keys(d.stars).map(Number)) : 0;
-  if (last) {
-    const list = addScrollList(scene, 0, top + 325, 900, h - 460);
-    c.add(list);
-    const row = 168;
-    const make = (n: number, x: number) => () => {
-      const got = d.stars[n] ?? 0;
-      const cell = scene.add.container(x, 0);
-      plate(scene, cell, 0, 0, 158, 152, false, got === 3 ? 0xf0b429 : 0xcfae7c);
-      cell.add(text(scene, 0, -26, String(n), TYPE.number));
-      for (let k = 0; k < 3; k++) cell.add(addStar(scene, (k - 1) * 43, 34, 42, k < got));
-      cell.setSize(158, 152).setInteractive({ useHandCursor: true }).on('pointerup', () => {
-        sfx('tap');
-        win.close();
-        on.play(n);
-      });
-      return cell;
-    };
-    for (let i = 0; i < last; i++) list.item(8 + Math.floor(i / cols) * row, 152, make(i + 1, ((i % cols) - (cols - 1) / 2) * 172), String(i + 1));
-    list.finish(Math.ceil(last / cols) * row);
-    list.scrollTo(Infinity);
-  }
-  else c.add(text(scene, 0, top + 520, t('stars_empty')).setWordWrapWidth(740));
+  c.add(button(scene, 0, h / 2 - 140, t('levels_title'), () => (win.close(), on.levels()), 560, 'orange', 124).setName('stars_levels'));
   return win;
 }
 

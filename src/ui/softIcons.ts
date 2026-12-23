@@ -3,7 +3,7 @@
 
 import type Phaser from 'phaser';
 
-export const SOFT_ICONS = ['cozy', 'xp', 'undo', 'restart'] as const;
+export const SOFT_ICONS = ['cozy', 'xp', 'undo', 'restart', 'levels', 'helmet'] as const;
 export type SoftIcon = (typeof SOFT_ICONS)[number];
 
 const SIZE = 192;
@@ -75,6 +75,31 @@ const DRAW: Record<SoftIcon, (c: C) => void> = {
     c.strokeStyle = 'rgba(255,255,255,.75)';
     c.lineWidth = 7;
     c.stroke(new Path2D('M66 66 q6 -20 20 -25'));
+  },
+  // Карта с тропинкой, звёздами и флажком: все уровни.
+  levels: (c) => {
+    shape(c, new Path2D('M16 54 L66 36 L126 56 L176 38 V146 L126 164 L66 144 L16 162 Z'), grad(c, 36, 164, '#fff6dc', '#efcf94'));
+    c.fillStyle = 'rgba(170,110,50,.2)';
+    c.fill(new Path2D('M66 36 L126 56 V164 L66 144 Z'));
+    c.strokeStyle = '#c2703a';
+    c.lineWidth = 9;
+    c.setLineDash([3, 17]);
+    c.stroke(new Path2D('M36 134 C60 96 86 146 104 108 C114 86 128 92 142 78'));
+    c.setLineDash([]);
+    const star = (x: number, y: number) => new Path2D(Array.from({ length: 10 }, (_, i) => ((a, r) => `${i ? 'L' : 'M'}${x + Math.cos(a) * r} ${y + Math.sin(a) * r}`)(-Math.PI / 2 + (i * Math.PI) / 5, i % 2 ? 10 : 21)).join(' ') + ' Z');
+    shape(c, star(42, 92), grad(c, 72, 112, '#ffe57a', '#ffb81f'), 7);
+    shape(c, star(94, 78), grad(c, 58, 98, '#ffe57a', '#ffb81f'), 7);
+    shape(c, new Path2D('M140 14 h9 v72 h-9 z'), '#c98a4a', 8);
+    shape(c, new Path2D('M149 16 L186 32 L149 50 Z'), grad(c, 16, 50, '#ff6b4a', '#d42a1c'), 8);
+  },
+  // Строительная каска.
+  helmet: (c) => {
+    shape(c, new Path2D('M30 126 C30 70 58 38 96 38 C134 38 162 70 162 126 Z'), grad(c, 38, 130, '#ffe45c', '#f5a81c'));
+    shape(c, new Path2D('M80 34 Q80 26 88 26 H104 Q112 26 112 34 V122 H80 Z'), grad(c, 26, 122, '#fff08a', '#ffc02c'), 8);
+    shape(c, new Path2D('M20 122 H172 Q184 122 184 134 Q184 148 170 148 H22 Q8 148 8 134 Q8 122 20 122 Z'), grad(c, 122, 148, '#ffdf55', '#e8951a'));
+    c.strokeStyle = 'rgba(255,255,255,.8)';
+    c.lineWidth = 7;
+    c.stroke(new Path2D('M48 100 q6 -28 24 -40'));
   },
 };
 
