@@ -10,11 +10,17 @@ import { H, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { addGrass, addProgressBar, addRibbon, labelStyle } from '../ui/kit';
 import { keepFitted, type ViewRect } from '../ui/viewport';
-import { ART, artKey, checkLoaded, hasArt, queueArt, wantsPreview, type ArtFile } from '../ui/art';
+import { ART, artKey, artName, checkLoaded, hasArt, queueArt, wantsPreview, type ArtFile } from '../ui/art';
 import { motionOn } from '../ui/motion';
 
 /** Картинки самой заставки — грузятся первыми. */
 const SPLASH = [ART.tex('grass'), ART.ui('ribbon'), ART.ui('bar_empty'), ART.ui('bar_fill'), ART.tractor('carrot'), ART.trailer('carrot'), ART.building('house_1')];
+
+/**
+ * Паузы перед повторами, мс. Phaser сам повторяет только обрыв сети, а ответ сервера 5xx считает окончательным: из-за
+ * одного такого ответа вся игра уходила в графику кодом.
+ */
+const RETRY = [400, 1200, 3000];
 
 export class PreloadScene extends Phaser.Scene {
   private queued: ArtFile[] = [];
@@ -34,14 +40,25 @@ export class PreloadScene extends Phaser.Scene {
 
   private loadRest(view: ViewRect, preview: boolean) {
     const bar = this.splash(view);
-    const rest = queueArt(this, undefined, preview);
-    this.queued.push(...rest);
-    this.load.on('progress', (p: number) => bar.setProgress(p));
-    this.load.once('complete', () => {
+    this.queued.push(...queueArt(this, undefined, preview));
+    let shown = 0;
+    this.load.on('progress', (p: number) => bar.setProgress((shown = Math.max(shown, p))));
+    const done = (tries: number) => {
+      // Что не пришло — ещё раз, с паузой: сервер мог ответить «зайдите позже».
+      const lost = this.queued.some((f) => !this.textures.exists(artKey(artName(f.p))));
+      if (lost && tries < RETRY.length) {
+        this.time.delayedCall(RETRY[tries], () => {
+          queueArt(this, undefined, preview);
+          this.load.once('complete', () => done(tries + 1));
+          this.load.start();
+        });
+        return;
+      }
       bar.setProgress(1);
       checkLoaded(this, this.queued);
       this.goNext(preview);
-    });
+    };
+    this.load.once('complete', () => done(0));
     this.load.start();
   }
 

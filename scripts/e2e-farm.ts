@@ -120,7 +120,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -1412,6 +1412,29 @@ try {
     });
     await Promise.all(fair);
     if (part === 'pass') throw 0;
+    // Сервер картинок отвечает 503: временный сбой не заметен, постоянный — вся игра кодом, без падения.
+    if (!part || part === 'load') {
+      await Promise.all([2, Infinity].map(async (fails) => {
+        const ctx = await browser.newContext({ viewport: SIZES[0], locale: 'ru-RU' });
+        const page = await ctx.newPage();
+        page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+        const asked: Record<string, number> = {};
+        // Одна картинка заставки и две из остальных.
+        await page.route(/art\/(tiles\/bed_a|crops\/carrot|ui\/ribbon)\.webp/, (r) => {
+          const url = r.request().url();
+          asked[url] = (asked[url] ?? 0) + 1;
+          return asked[url] <= fails ? r.fulfill({ status: 503, body: '' }) : r.continue();
+        });
+        await page.goto(`http://localhost:${PORT}/?lang=ru&coach=off`, { timeout: 90_000 });
+        await page.waitForFunction(() => (window as any).game?.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').playBtn, null, { timeout: 60_000 });
+        const mode = await page.evaluate(async () => (await (0, eval)(`import('/src/ui/art.ts')`)).artMode().mode);
+        const name = fails === 2 ? 'два ответа 503 — картинки на месте' : 'картинок нет совсем — графика кодом';
+        expect(Object.keys(asked).length === 3 && mode === (fails === 2 ? 'art' : 'code'), `загрузка: ${name}`);
+        await page.screenshot({ path: `${OUT}/farm-load-${fails === 2 ? 'retry' : 'lost'}.png` });
+        await ctx.close();
+      }));
+      if (part === 'load') throw 0;
+    }
     // Браузер без WebGL: плашки, кнопки и окна на месте; отнятый контекст WebGL — картинка возвращается прежней.
     if (!part || part === 'canvas') {
       const plain = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });
