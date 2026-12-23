@@ -643,7 +643,7 @@ export class FarmScene extends Phaser.Scene {
   private syncDots() {
     const d = this.save;
     setDot(this, this.shopBtn, A.shopCalls(d));
-    setDot(this, this.garageBtn, A.canBuyTractors(d).length > 0);
+    setDot(this, this.garageBtn, A.newTractors(d).length > 0);
     // «Уровень дня» виден, только пока не пройден; у «Рынка» остались этапы.
     const [daily, market] = [this.extra.get('daily'), this.extra.get('market')];
     if (daily) setDot(this, daily, true);
@@ -682,7 +682,7 @@ export class FarmScene extends Phaser.Scene {
       d,
       (p) => {
         const o = plotOffer(d.plots, p);
-        return { icon: 'coin', text: String(o.price), dim: d.coins < o.price };
+        return { icon: 'coin', text: String(o.price), dim: d.coins < o.price, dot: A.plotCalls(d, p) };
       },
     );
   }
@@ -898,6 +898,7 @@ export class FarmScene extends Phaser.Scene {
     const { level } = plotOffer(d.plots, p);
     if (d.level < level) return this.tip(x, y, t('from_level', { n: level }));
     if (F.plotWhyNot(d, p) === 'neighbour') return this.tip(x, y, t('plot_neighbour'));
+    if (!F.plotWhyNot(d, p)) A.lookAt([A.SEEN.plot(d)]);
     openPlotWindow(this, d, p, () => this.openPlot(p));
   }
 
@@ -920,6 +921,7 @@ export class FarmScene extends Phaser.Scene {
       if (root) jump(this, root, 0.1);
       return;
     }
+    if (type === 'barn') this.lookUpgrade(b);
     if (type === 'barn' || type === 'stall') return void this.barn(type);
     if (type === 'orders') {
       if (O.ordersOpen(this.save)) return void this.orders(b);
@@ -927,6 +929,7 @@ export class FarmScene extends Phaser.Scene {
       return this.say(t('orders_level', { n: ORDERS.from }));
     }
     if (Ch.canFeed(this.save, b)) return this.feed(b.id);
+    this.lookUpgrade(b);
     const hooks: ItemHooks = {
       collect: () => this.collect(b.id),
       upgrade: () => this.upgrade(b.id),
@@ -936,6 +939,12 @@ export class FarmScene extends Phaser.Scene {
     };
     if (def(type).kind === 'craft') openCraft(this, b.id, { ...hooks, craft: (g) => this.craft(b.id, g) });
     else openItem(this, this.save, b, now, hooks);
+  }
+
+  /** Открыли окно с улучшением, на которое хватает: точка на карте уходит к следующему. */
+  private lookUpgrade(b: Building) {
+    const price = F.upgradePrice(b);
+    if (price !== null && price <= this.save.harvest) A.lookAt([A.SEEN.upgrade(b)]);
   }
 
   // ── Грядки: посадка и сбор жестом ─────────────────────────────────────────────────────────────────────────

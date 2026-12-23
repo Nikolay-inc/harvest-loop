@@ -6,6 +6,7 @@ import { sfx } from '../audio/sfx';
 import { CHEST, chestStars, chestsReady, farmerReward, type Reward } from '../data/chests';
 import { claimQuest, claimQuestChest, questChestReady, questDone, questReward, QUESTS } from '../data/quests';
 import { COLLECTION, TRACTOR_IDS, wayOf, type TractorId } from '../data/tractors';
+import { lookAt, newTractors, SEEN } from '../farm/alerts';
 import { FARMER_MAX, farmerLevel, totalStars, xpFor } from '../farm/farm';
 import { t, tk } from '../i18n';
 import { SaveService, type SaveData } from '../state/save';
@@ -226,7 +227,7 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
       const own = d.tractorsOwned.includes(id);
       const used = d.tractorSkin === id;
       const way = wayOf(id);
-      const card = scene.add.container(x, 0);
+      const card = scene.add.container(x, 0).setName(`tractor_${id}`);
       plate(scene, card, 0, 0, cw, ch, !own, used ? 0x6fbf3a : 0xcfae7c);
       card.add(addSkin(scene, id, crop, 'tractor', ch - 172).setY(-4).setAlpha(own ? 1 : 0.6));
       card.add(fitText(text(scene, 0, -ch / 2 + 34, tractorName(id), TYPE.caption + 6), cw - 34));
@@ -235,7 +236,7 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
       else if (own) card.add(fitText(text(scene, 0, y, t('tractor_pick'), TYPE.caption + 4), cw - 40));
       else if (way.by === 'coins') {
         pair(scene, card, 0, y, 'coin', String(way.n), TYPE.body, cw - 40);
-        if (d.coins >= way.n) card.add(addDot(scene, cw / 2 - 16, -ch / 2 + 16));
+        if (newTractors(d).includes(id)) card.add(addDot(scene, cw / 2 - 16, -ch / 2 + 16));
       }
       else if (way.by === 'stars') pair(scene, card, 0, y, 'star', `${Math.min(totalStars(d), way.n)}/${way.n}`, TYPE.body, cw - 40);
       else if (way.by === 'event') pair(scene, card, 0, y, 'crate', t('market_title'), TYPE.caption + 4, cw - 40);
@@ -249,6 +250,7 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
           return draw();
         }
         if (way.by === 'coins') {
+          if (d.coins >= way.n) lookAt([SEEN.tractor(id)]);
           win.close();
           return void openTractor(scene, id, way.n, d.coins, () => on.buy(id));
         }

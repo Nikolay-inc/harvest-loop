@@ -4,7 +4,7 @@
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { limitOf, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canBuild, nextBuild, STOCK_NEW, stockNew } from '../farm/alerts';
+import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
 import { canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
@@ -98,7 +98,18 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
   const cardW = 440;
   // Карточке постройки нужна строка «вход → выход» — она выше.
   let cardH = 0;
-  const list = addScrollList(scene, 0, top + 130, 940, h - 278, (pos) => (memory.pos = pos));
+  const listH = h - 278;
+  /** Карточка и есть превью: видна хотя бы на 60 % — посмотрел, точка на магазине гаснет (у самой карточки — в следующий раз). */
+  let rows: string[] = [];
+  const look = (pos: number) => {
+    const can = rows.length ? canBuild(SaveService.load()) : [];
+    lookAt(can.filter((type) => {
+      const y = rowY(Math.floor(rows.indexOf(type) / 2)) - pos;
+      return Math.min(y + cardH, listH) - Math.max(y, 0) >= cardH * 0.6;
+    }).map(SEEN.build));
+  };
+  const rowY = (row: number) => 14 + row * (cardH + 18);
+  const list = addScrollList(scene, 0, top + 130, 940, listH, (pos) => ((memory.pos = pos), look(pos)));
   c.add(list);
 
   const draw = () => {
@@ -111,16 +122,17 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
         showTab(k);
         draw();
       }, 286, memory.tab === k ? 'orange' : 'cream', 104).setName(`tab_${k}`);
-      setDot(scene, tab, k === 'build' ? canBuild(now).length > 0 : k === 'stock' && stockNew(now), tab.width / 2 - 14, -42);
+      setDot(scene, tab, k === 'build' ? newBuilds(now).length > 0 : k === 'stock' && stockNew(now), tab.width / 2 - 14, -42);
       body.add(tab);
     });
     cardH = memory.tab === 'build' ? 480 : 360;
     const all = cards();
     const was = memory.pos;
+    rows = [];
     list.reset();
     if (!all.length) body.add(text(scene, 0, 0, t('stock_empty')).setWordWrapWidth(760));
     all.forEach(([key, make], i) =>
-      list.item(14 + Math.floor(i / 2) * (cardH + 18), cardH, () => {
+      list.item(rowY(Math.floor(i / 2)), cardH, () => {
         const card = scene.add.container((i % 2 ? 1 : -1) * (cardW / 2 + 11), 0);
         make(card);
         return card;
@@ -128,6 +140,8 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
     );
     list.finish(28 + Math.ceil(all.length / 2) * (cardH + 18));
     list.scrollTo(was);
+    if (memory.tab === 'build') rows = all.map(([type]) => type);
+    look(list.pos);
   };
 
   const base = (card: Phaser.GameObjects.Container, type: ItemType, name: string, dim: boolean) => {

@@ -1,10 +1,10 @@
 // Точки «доступно»: горят, только когда игрок правда может это сделать.
 import { describe, expect, it } from 'vitest';
-import { canBuild, canBuyTractors, farmCalls, nextBuild, nextUpgrade, shopCalls, stockNew } from '../src/farm/alerts';
+import { canBuild, canBuyTractors, farmCalls, lookAt, newBuilds, newTractors, nextBuild, nextUpgrade, plotCalls, SEEN, shopCalls, stockNew } from '../src/farm/alerts';
 import { def, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
 import { grant } from '../src/data/chests';
 import { limitOf, owned, priceOf, upgradePrice } from '../src/farm/farm';
-import { emptySave } from '../src/state/save';
+import { emptySave, SaveService } from '../src/state/save';
 
 const poor = () => ({ ...emptySave(), coins: 0, harvest: 0 });
 
@@ -71,5 +71,42 @@ describe('точки «доступно»', () => {
     for (const q of d.buildings) expect(upgradePrice(q) ?? Infinity).toBeGreaterThanOrEqual(upgradePrice(b)!);
     d.harvest = upgradePrice(b)! - 1;
     expect(nextUpgrade(d)).toBeNull();
+  });
+  it('посмотрел и не купил — точка гаснет, купить по-прежнему можно', () => {
+    const d = Object.assign(poor(), { level: 90, coins: 1500, harvest: 100_000 });
+    d.flags[SEEN.tractor('mini')] = true;
+    expect(newTractors(d)).toEqual(['racer']);
+    expect(canBuyTractors(d)).toEqual(['mini', 'racer']);
+    // Магазин: точка переходит к следующей постройке, а просмотрел все — гаснет совсем.
+    const first = nextBuild(d)!;
+    d.flags[SEEN.build(first)] = true;
+    expect(nextBuild(d)).not.toBe(first);
+    for (const t of canBuild(d)) d.flags[SEEN.build(t)] = true;
+    expect([nextBuild(d), newBuilds(d), shopCalls(d)]).toEqual([null, [], false]);
+    // Улучшение: эта ступень просмотрена, следующая — нет.
+    const b = nextUpgrade(d)!;
+    d.flags[SEEN.upgrade(b)] = true;
+    expect(nextUpgrade(d)?.id).not.toBe(b.id);
+    b.lv++;
+    expect(d.flags[SEEN.upgrade(b)]).toBeUndefined();
+  });
+  it('участок: посмотрел цену — погасли все; купил — новая цена зовёт снова', () => {
+    const d = Object.assign(poor(), { level: 90, coins: 100_000 });
+    const sale = () => d.plots.flatMap((_, p) => (plotCalls(d, p) ? [p] : []));
+    const [p] = sale();
+    d.flags[SEEN.plot(d)] = true;
+    expect(sale()).toEqual([]);
+    d.plots[p] = true;
+    expect(sale().length).toBeGreaterThan(0);
+  });
+  it('lookAt пишет отметку в сохранение один раз', () => {
+    SaveService.replace(emptySave());
+    let writes = 0;
+    const off = SaveService.subscribe(() => writes++);
+    lookAt([SEEN.tractor('mini')]);
+    lookAt([SEEN.tractor('mini')]);
+    lookAt([]);
+    off();
+    expect([SaveService.load().flags.seen_tractor_mini, writes]).toEqual([true, 1]);
   });
 });

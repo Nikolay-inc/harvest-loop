@@ -993,7 +993,55 @@ try {
       await shot(page, `dots-garage-${w}`);
       expect((await count(page)) === 1, `${w}: в гараже — у модели, на которую хватает монет`);
       expect((await cut(page)) === 0, `${w}: в гараже точка не срезана краем списка`);
+      // Посмотрел модель и не купил: точка гаснет и на карточке, и на кнопке; хватило на следующую — горит снова.
+      const money = (n: number) => page.evaluate(async (n) => { const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`); SaveService.update((q: any) => (q.coins = n)); }, n);
+      await click(page, await ui(page, "s.named('tractor_mini')"), 900);
+      await shot(page, `dots-preview-${w}`);
       await page.keyboard.press('Escape');
+      await go(page, 500);
+      expect(!(await has(page, `${f}.garageBtn`)) && !(await state(page)).tractorsOwned.includes('mini'), `${w}: модель посмотрел и не купил — точка гаража погасла`);
+      await money(1500);
+      await go(page, 300);
+      expect(await has(page, `${f}.garageBtn`), `${w}: хватило на другую модель — точка горит снова`);
+      await page.evaluate(`${f}.garage()`);
+      await go(page, 900);
+      await shot(page, `dots-garage-seen-${w}`);
+      expect((await count(page)) === 1, `${w}: в гараже точка только у непросмотренной модели`);
+      await page.keyboard.press('Escape');
+      await go(page, 500);
+      // Магазин: пролистал все постройки — точка гаснет; декор её и не зажигал.
+      await page.evaluate(`${f}.shop('build')`);
+      await go(page, 900);
+      await page.evaluate(async () => {
+        let l = null as any;
+        const find = (o: any) => { if (o.name === 'list') l = o; (o.list || []).forEach(find); };
+        (window as any).game.scene.getScene('Farm').children.list.forEach(find);
+        for (let y = 0; y < 9000; y += 250) l.scrollTo(y);
+      });
+      await page.keyboard.press('Escape');
+      await go(page, 500);
+      expect(!(await has(page, `${f}.shopBtn`)), `${w}: постройки пролистал — точка магазина погасла`);
+      // Карта: посмотрел цену участка и улучшение.
+      const up = (await page.evaluate(`(() => { const s = ${f}; const d = s.save; const b = d.buildings.filter((q) => ['house', 'barn'].includes(q.type)); s.tapItem(b[0]); return b[0].id; })()`)) as string;
+      await go(page, 700);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      expect(Object.keys((await state(page)).flags).some((k) => k.startsWith(`seen_up_${up}_`)), `${w}: улучшение посмотрел — отмечено`);
+      const plot = await page.evaluate(async (f) => {
+        const { plotCalls } = await (0, eval)(`import('/src/farm/alerts.ts')`);
+        const { plotCell } = await (0, eval)(`import('/src/farm/map.ts')`);
+        const s = (0, eval)(f);
+        const c = plotCell(s.save.plots.findIndex((_: boolean, p: number) => plotCalls(s.save, p)));
+        s.world.centerOn(c.x + 1.5, c.y + 1.5, 540, 960);
+        return { x: c.x + 1.5, y: c.y + 1.5 };
+      }, f);
+      await go(page, 200);
+      await click(page, await cell(page, plot.x, plot.y), 700);
+      await shot(page, `dots-plot-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      expect((await page.evaluate(`${f}.world.signs.length > 0 && ${f}.world.signs.every((s) => !s.getByName('dot'))`)) as boolean, `${w}: цену участка посмотрел — таблички без точек`);
+      await shot(page, `dots-seen-${w}`);
       // Деньги кончились — всё гаснет само.
       await page.evaluate(async () => { const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`); SaveService.update((q: any) => (q.coins = q.harvest = 0)); });
       await go(page, 400);

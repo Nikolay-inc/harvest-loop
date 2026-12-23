@@ -422,7 +422,7 @@ export class FarmWorld {
    * Таблички у закрытых участков рядом с открытой землёй: цена или «с N-го уровня». У соседей с одинаковой подписью —
    * одна на всех, посередине. Тап ловит сцена (по клетке участка).
    */
-  setSigns(d: SaveData, label: (p: number) => { icon: IconName; text: string; dim: boolean }) {
+  setSigns(d: SaveData, label: (p: number) => { icon: IconName; text: string; dim: boolean; dot: boolean }) {
     // Только то, что уже продаётся: с какого уровня остальное — подсказкой по тапу.
     const edge = d.plots.flatMap((_, p) => (onEdge(d.plots, p) && d.level >= plotOffer(d.plots, p).level ? [p] : []));
     const sig = edge.map((p) => `${p}:${Object.values(label(p)).join()}`).join(';');
@@ -438,7 +438,7 @@ export class FarmWorld {
       const l = label(group[0]);
       const p = far(near) > PLOT_CELLS / 2 + 0.01 ? near : at;
       const sign = this.board(p.x * CELL, p.y * CELL, l.icon, l.text, 0.8).setAlpha(l.dim ? 0.88 : 1);
-      if (!l.dim) sign.add(addDot(this.scene, sign.width / 2 - 8, -sign.height / 2 + 6));
+      if (group.some((q) => label(q).dot)) sign.add(addDot(this.scene, sign.width / 2 - 8, -sign.height / 2 + 6));
       return sign;
     });
     this.cover();
