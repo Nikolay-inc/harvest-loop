@@ -57,7 +57,7 @@ export function openMarket(scene: Phaser.Scene, d: SaveData, left: () => number,
   const done = d.market.stage >= STAGES;
   const win = openWindow(scene, { w: 900, h: 1040, title: t('market_title') });
   const c = win.content;
-  c.add(addIcon(scene, 0, -310, 'crate', 220));
+  c.add(addIcon(scene, 0, -325, 'crate', 180));
   c.add(text(scene, 0, -150, t(done ? 'market_all' : 'market_note')).setWordWrapWidth(760));
   c.add([addProgressBar(scene, 0, -5, 640, 64, d.market.stage / STAGES), text(scene, 0, -9, `${d.market.stage}/${STAGES}`, TYPE.body, true)]);
   pair(scene, c, 0, 85, 'crate', t('market_help_note', { have: d.market.help, beds: d.market.help >= HELP_MAX ? BEDS_PER_HELP : d.market.beds, all: BEDS_PER_HELP }), TYPE.caption + 6, 780);

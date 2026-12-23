@@ -195,7 +195,7 @@ try {
       expect(t2.join() === 'garage,boosters,plot', `${w}: гараж и участок — ${t2}`);
       await late.context().close();
       // Уют — когда его набралось.
-      const cozy = done(9, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build', 'pass'), coins: 0 });
+      const cozy = done(9, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'build', 'pass', 'pass_tasks'), coins: 0 });
       cozy.orders.done = 20;
       const title = await open(size, cozy, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t0 = await follow(title, w, 3000);
@@ -208,7 +208,7 @@ try {
       expect(t3.join() === 'orders,order_send,stall,sell', `${w}: лавка и заказ — ${t3}`);
       expect(after.coins > 0 && after.orders.done === 1, `${w}: продано и выполнен первый заказ`);
       await trade.context().close();
-      const mill = done(8, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'pass'), coins: 0, barn: { wheat: 4 } });
+      const mill = done(8, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'pass', 'pass_tasks'), coins: 0, barn: { wheat: 4 } });
       mill.buildings.push({ id: 'b1', type: 'mill', x: 9, y: 9, lv: 1, t0: 0 });
       const make = await open(size, mill, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t4 = await follow(make, w, 3000, 'recipe');
@@ -221,14 +221,19 @@ try {
       const known = flags('shop', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'build', 'craft', 'title', 'road');
       const fair = await open(size, done(8, { flags: known, coins: 0 }), '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t6 = await follow(fair, w, 3000);
-      expect(t6.join() === 'pass,pass_row,pass_gold' && (await state(fair)).flags.tut_pass === true, `${w}: ярмарка — ${t6}`);
+      expect(t6.join() === 'pass,pass_row,pass_gold,pass_tasks,pass_task' && (await state(fair)).flags.tut_pass_tasks === true, `${w}: ярмарка — ${t6}`);
       await fair.context().close();
+      // Прежний урок уже был — только про задания.
+      const again = await open(size, done(8, { flags: { ...known, ...flags('pass') }, coins: 0 }), '', 'Farm');
+      const t7 = await follow(again, w, 3000);
+      expect(t7.join() === 'pass,pass_tasks,pass_task', `${w}: ярмарка, только задания — ${t7}`);
+      await again.context().close();
     }),
     // Вход, уровень дня и «Рынок» — в субботу события; потом сама мини-игра.
     ...only('daily', SIZES).map(async (size) => {
       const w = String(size.width);
       const date = new Date(2027, 0, 2, 12);
-      const save = done(20, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title', 'pass'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
+      const save = done(20, { flags: flags('shop', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title', 'pass', 'pass_tasks'), chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
       save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
       save.buildings.push({ id: 'b1', type: 'market', x: 9, y: 17, lv: 1, t0: 0 });
       const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);

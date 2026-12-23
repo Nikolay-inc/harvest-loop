@@ -8,6 +8,8 @@ import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/dail
 import { enterMarket, marketOpen, winStage } from '../src/data/market';
 import { addPoints, claimAll, PASS, passEvent, syncPass, tierOf } from '../src/data/pass';
 import { claimQuest, dayKey, type QuestEvent } from '../src/data/quests';
+import { GEMS } from '../src/data/gems';
+import { AD_RULES } from '../src/monetization/rules';
 import { levelReward } from '../src/data/rewards';
 import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/tractors';
 import { boostersFor, buyBooster, continuePrice, payContinue, useBooster } from '../src/data/boosters';
@@ -372,7 +374,7 @@ const goals: [string, boolean][] = [
   [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total} (цель — меньше трети)`, m90.coins * 3 < total],
   [`«Ярмарку» обычный игрок закрывает на ${passDay}-й день из ${PASS.days} (цель — 22–25)`, passDay >= 22 && passDay <= 25],
   [`неторопливый (${SLOW} уровня в день) доходит до ${passTier}-й ступени из ${PASS.tiers} (цель — 20–24)`, passTier >= 20 && passTier <= 24],
-  [`клевера за сезон без покупок — ${freeGems} (цель — не больше 50: набор за $0.99 остаётся осмысленным)`, freeGems <= 50],
+  [`клевера за сезон без покупок и роликов — ${freeGems}, с тремя роликами каждый день (только в приложениях) — ${freeGems + PASS.days * AD_RULES.places.gems * GEMS.ad} (цель — не больше 50: набор за $0.99 остаётся осмысленным)`, freeGems <= 50],
   [`к 60-му уровню на руках ${marks[60].coins} из ${marks[60].total} монет, у неторопливого ${slow.marks[60].coins} из ${slow.marks[60].total} (цель — не больше четверти)`, [marks, slow.marks].every((m) => m[60].coins * 4 <= m[60].total)],
   [`неторопливый игрок (${SLOW} уровня в день, ${slow.marks[90].day} дней): на руках ${slow.marks[90].coins} из ${slow.total} (цель — меньше трети)`, slow.marks[90].coins * 3 < slow.total],
 ];

@@ -70,6 +70,8 @@ export const REMOTE = {
   gems_chest_chance: [0.03, 0, 1],
   gems_chest_min: [2, 1, 100],
   gems_chest_max: [5, 1, 100],
+  gems_ad: [1, 0, 100],
+  gems_ad_daily: [3, 0, 20],
   gems_farmer: [2, 0, 100],
   gems_farmer_every: [5, 1, 30],
   gems_pack_starter: [150, 1, 100_000],
@@ -154,8 +156,9 @@ export function applyRemote(v: RemoteValues) {
   Object.assign(CONTINUE, { price: [v.price_continue, v.price_continue_mid, v.price_continue_late], mult: [1, v.continue_second_mult, v.continue_third_mult], moves: v.continue_moves, movesLate: v.continue_moves_late, lateFrom: v.continue_late_from });
   Object.assign(CHEST, { secondBooster: v.chest_second_booster, decor: v.chest_decor, tractor: v.chest_tractor });
   Object.assign(AD_RULES, { interstitials_enabled: v.ads_interstitial_enabled, fromLevel: v.ads_interstitial_from_level, everyWins: v.ads_interstitial_every_wins, gapMs: v.ads_interstitial_gap_sec * 1000, daily: v.ads_rewarded_daily });
+  AD_RULES.places.gems = v.gems_ad ? v.gems_ad_daily : 0;
   SHOP_RULES.starterMs = v.starter_hours * 3600_000;
-  Object.assign(GEMS, { rushMs: v.gems_rush_minutes * 60_000, booster: { tow: v.gems_booster_tow, shed: v.gems_booster_shed, turn: v.gems_booster_turn }, chest: v.gems_chest_chance, chestN: [v.gems_chest_min, Math.max(v.gems_chest_min, v.gems_chest_max)], farmer: v.gems_farmer, farmerEvery: v.gems_farmer_every, packs: { starter: v.gems_pack_starter, gems_s: v.gems_pack_s, gems_m: v.gems_pack_m, gems_l: v.gems_pack_l } });
+  Object.assign(GEMS, { rushMs: v.gems_rush_minutes * 60_000, booster: { tow: v.gems_booster_tow, shed: v.gems_booster_shed, turn: v.gems_booster_turn }, chest: v.gems_chest_chance, ad: v.gems_ad, chestN: [v.gems_chest_min, Math.max(v.gems_chest_min, v.gems_chest_max)], farmer: v.gems_farmer, farmerEvery: v.gems_farmer_every, packs: { starter: v.gems_pack_starter, gems_s: v.gems_pack_s, gems_m: v.gems_pack_m, gems_l: v.gems_pack_l } });
   for (const k of ['starter', 'gems_s', 'gems_m', 'gems_l'] as const) PRODUCTS[k].reward.gems = GEMS.packs[k];
   Object.assign(ITEMS.scarecrow_gold, { gems: v.gems_deco_scarecrow });
   Object.assign(ITEMS.fair_arch, { gems: v.gems_deco_arch });

@@ -21,11 +21,13 @@ export const GEMS = {
   /** Уровни фермера: каждый такой — столько. */
   farmerEvery: 5,
   farmer: 2,
+  /** За ролик; сколько роликов в день — AD_RULES.places.gems. */
+  ad: 1,
   /** Покупки. */
   packs: { starter: 150, gems_s: 60, gems_m: 200, gems_l: 500 },
 };
 
-export type GemSource = 'iap' | 'pass' | 'chest' | 'farmer';
+export type GemSource = 'iap' | 'pass' | 'chest' | 'farmer' | 'ad';
 export type GemSink = 'pass' | 'rush' | 'booster' | 'deco';
 
 export function addGems(d: SaveData, n: number, source: GemSource) {

@@ -72,6 +72,7 @@ Reply only with the image.
 | 41 | deco\_carousel.png | 1248×832 | sprites 1×1 | decor | carousel | 384 |
 | 42 | deco\_scarecrow\_gold.png | 1248×832 | sprites 1×1 | decor | scarecrow\_gold | 384 |
 | 43 | deco\_fair\_arch.png | 1248×832 | sprites 1×1 | decor | fair\_arch | 384 |
+| 44 | icons\_extra.png | 2560×512 | sprites 5×1 | icons | build, check, crate, level, store | 160 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 

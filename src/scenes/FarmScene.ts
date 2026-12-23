@@ -293,7 +293,8 @@ export class FarmScene extends Phaser.Scene {
     return c;
   }
   private moreGems() {
-    if (Store.available()) this.openStore();
+    // Ни покупок, ни роликов, ни ярмарки (сайт, первые уровни) — рассказать, что это такое.
+    if (Store.available() || Ads.on() || passOn(this.save)) this.openStore();
     else openGemInfo(this);
   }
 
@@ -413,7 +414,11 @@ export class FarmScene extends Phaser.Scene {
 
   private openStore() {
     track('store_open');
-    openStore(this, farmNow(), this.storeHooks);
+    openStore(this, farmNow(), {
+      ...this.storeHooks,
+      // Магазин открыт из самой «Ярмарки» — она под ним.
+      fair: () => void (this.named('pass') ?? this.openFair()),
+    });
   }
 
   private starter() {
@@ -1734,17 +1739,22 @@ export class FarmScene extends Phaser.Scene {
       const [k, tut] = timed;
       return { name: tut, steps: [tell(tut, () => ((b) => (b ? around(b) : null))(this.extra.get(k)))], finished: () => c().did(tut) || !this.extra.has(k) };
     }
-    // «Ярмарка»: кнопка → что на ступени → золотая дорожка.
-    if (this.passBtn && !tutDone('pass')) {
+    // «Ярмарка»: кнопка → что на ступени → золотая дорожка → вкладка заданий → первое задание. Кто видел прежний урок
+    // (tut_pass), получает только про задания.
+    if (this.passBtn && !tutDone('pass_tasks')) {
+      const fresh = !tutDone('pass');
       const gold = () => this.named('pass_gold');
+      const task = () => this.named(`week_${this.save.pass.tasks[0]?.id}`);
       return {
-        name: 'pass',
+        name: 'pass_tasks',
         steps: [
-          act('pass', () => calm() && !c().did('pass_row'), () => (this.passBtn ? around(this.passBtn) : null)),
-          tell('pass_row', () => around(this.named('pass_free_1')), () => !!this.named('pass_free_1')),
-          tell('pass_gold', () => around(gold()), () => !!gold()),
+          act('pass', calm, () => (this.passBtn ? around(this.passBtn) : null)),
+          tell('pass_row', () => around(this.named('pass_free_1')), () => fresh && !!this.named('pass_free_1')),
+          tell('pass_gold', () => around(gold()), () => fresh && !!gold()),
+          act('pass_tasks', () => !!this.named('pass_tab_tasks') && !task(), () => around(this.named('pass_tab_tasks'))),
+          tell('pass_task', () => around(task()), () => !!task()),
         ],
-        finished: () => c().did('pass_gold') || !this.passBtn || (c().did('pass_row') && !gold()),
+        finished: () => c().did('pass_task') || !this.passBtn,
       };
     }
     if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn)), tell('road', () => ((b) => (b ? this.cellsRect(b.x, b.y, F.sizeOf(b)) : around(this.buildBtn)))(F.roadless(this.save)[0]))], finished: () => c().did('road') };

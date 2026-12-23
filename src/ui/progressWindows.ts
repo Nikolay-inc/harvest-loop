@@ -140,7 +140,20 @@ export function openFarmer(scene: Phaser.Scene, d: SaveData): Window {
 
 // ── Задания дня ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
+export const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'level', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
+
+/** Картинка задания: культура или значок. */
+export function addQuestIcon(scene: Phaser.Scene, x: number, y: number, id: string, size: number) {
+  if (!(CROPS as readonly string[]).includes(id)) return addIcon(scene, x, y, QUEST_ICON[id] ?? 'quests', size);
+  const crop = id as Crop;
+  if (hasArt(scene, ART.crop(crop))) {
+    const img = scene.add.image(x, y, artKey(ART.crop(crop)));
+    return img.setScale(size / Math.max(img.width, img.height));
+  }
+  const g = scene.add.graphics({ x, y });
+  drawCrop(g, crop, 0, 0, size);
+  return g;
+}
 
 /** left — сколько осталось до новых заданий, мс. */
 export function openQuests(scene: Phaser.Scene, left: () => number, onReward: (r: Reward, chest: boolean) => void): Window {
@@ -166,16 +179,7 @@ export function openQuests(scene: Phaser.Scene, left: () => number, onReward: (r
       const y = top + 215 + i * 270;
       const done = questDone(q);
       plate(scene, body, 0, y, 880, 250, q.claimed, done && !q.claimed ? 0x6fbf3a : 0xcfae7c);
-      if ((CROPS as readonly string[]).includes(q.id)) {
-        if (hasArt(scene, ART.crop(q.id as Crop))) {
-          const img = scene.add.image(-345, y - 5, artKey(ART.crop(q.id as Crop)));
-          body.add(img.setScale(140 / Math.max(img.width, img.height)));
-        } else {
-          const g = scene.add.graphics({ x: -345, y: y - 5 });
-          drawCrop(g, q.id as Crop, 0, 0, 140);
-          body.add(g);
-        }
-      } else body.add(addIcon(scene, -345, y - 5, QUEST_ICON[q.id] ?? 'quests', 140));
+      body.add(addQuestIcon(scene, -345, y - 5, q.id, 140));
       body.add(fitText(scene.add.text(-250, y - 62, questText(q), labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 650));
       const r = questReward(d);
       if (q.claimed) body.add([addIcon(scene, -215, y + 42, 'check', 74), fitText(scene.add.text(-165, y + 40, t('quest_claimed'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 500)]);

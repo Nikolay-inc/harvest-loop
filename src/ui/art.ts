@@ -43,10 +43,10 @@ export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'b
 export const UI_TODO = ['btn_round_green', 'hand'] as const;
 export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 
-/** Значки с листа icons.png и картинки задания 6 (клевер, золотой сундук, пропуск). */
-export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'gem', 'gems_s', 'gems_m', 'gems_l', 'chest_gold', 'chest_gold_open', 'pass_icon', 'pass_premium', 'pass_point'] as const;
+/** Значки с листов icons.png и icons_extra.png и картинки задания 6 (клевер, золотой сундук, пропуск). */
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'gem', 'gems_s', 'gems_m', 'gems_l', 'chest_gold', 'chest_gold_open', 'pass_icon', 'pass_premium', 'pass_point', 'build', 'check', 'crate', 'level', 'store'] as const;
 /** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
-export const ICONS_TODO = ['build', 'store', 'undo', 'restart', 'check', 'video', 'noads', 'gift', 'calendar', 'crate', 'noroad', 'tool_sickle', 'seed_bag', 'cozy', 'xp'] as const;
+export const ICONS_TODO = ['undo', 'restart', 'video', 'noads', 'gift', 'calendar', 'noroad', 'tool_sickle', 'seed_bag', 'cozy', 'xp'] as const;
 /** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
 export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
 export type IconName = (typeof ALL_ICONS)[number];

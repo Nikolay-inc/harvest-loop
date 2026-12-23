@@ -43,6 +43,12 @@ async function show(run: () => Promise<boolean>): Promise<boolean> {
 }
 
 export const Ads = {
+  /** Реклама в этой сборке работает (на сайте — нет). */
+  on: (): boolean => !!provider,
+
+  /** Сколько роликов ещё можно сегодня в этом месте. */
+  left: (place: RewardPlace): number => (provider ? rewardedLeft(SaveService.load(), place, dayKey(Date.now())) : 0),
+
   /** Есть ли ролик для этого места (загружен и дневной лимит не вышел); нет — кнопку не показываем. */
   rewardedReady: (place: RewardPlace): boolean => !!provider?.rewardedLoaded() && rewardedLeft(SaveService.load(), place, dayKey(Date.now())) > 0,
 

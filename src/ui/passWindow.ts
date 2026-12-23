@@ -12,13 +12,12 @@ import { buyPremium, canClaim, claimable, claimAll, claimTier, giftOf, PASS, pas
 import { farmNow } from '../farm/clock';
 import { t } from '../i18n';
 import { SaveService, type SaveData } from '../state/save';
-import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
+import { ART, artKey, hasArt } from './art';
 import { button, fitText, gemLine, itemName, openWindow, pair, text } from './farmWindows';
 import { addItemImage } from './itemArt';
 import { pulse } from './juice';
 import { addDot, addIcon, addProgressBar, addToast, setDot, type Window } from './kit';
-import { drawCrop } from './levelArt';
-import { QUEST_ICON, questText } from './progressWindows';
+import { addQuestIcon, questText } from './progressWindows';
 import { addRewardRow, type Gain } from './rewardRow';
 import { addScrollList, type ScrollList } from './scrollList';
 import { addTimer } from './timer';
@@ -78,6 +77,14 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
     on.got(r, chest);
   };
 
+  const show = (k: typeof tab) => {
+    if (tab === k) return;
+    if (list && tab === 'rewards') pos = list.pos;
+    list = null;
+    tab = k;
+    draw();
+  };
+
   const draw = () => {
     if (!win.active) return;
     if (list && tab === 'rewards') pos = list.pos;
@@ -90,13 +97,7 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
     body.add(fitText(text(scene, -INNER / 2 + 10, headY - 4, t('pass_tier', { n: tier }), TYPE.body + 4).setOrigin(0, 0.5), 290));
     body.add([addProgressBar(scene, 175, headY, 560, 64, part), text(scene, 175, headY - 4, max ? `${PASS.tiers}/${PASS.tiers}` : `${d.pass.points % PASS.perTier}/${PASS.perTier}`, TYPE.body, true), addIcon(scene, -110, headY, 'pass_point', 104)]);
     (['rewards', 'tasks'] as const).forEach((k, i) => {
-      const b = button(scene, (i - 0.5) * 460, tabsY, t(`pass_${k}`), () => {
-        if (tab === k) return;
-        if (list && tab === 'rewards') pos = list.pos;
-        list = null;
-        tab = k;
-        draw();
-      }, 440, tab === k ? 'orange' : 'cream', 100).setName(`pass_tab_${k}`);
+      const b = button(scene, (i - 0.5) * 460, tabsY, t(`pass_${k}`), () => show(k), 440, tab === k ? 'orange' : 'cream', 100).setName(`pass_tab_${k}`);
       if (k === 'rewards') setDot(scene, b, tab !== k && claimable(d).length > 0, b.width / 2 - 14, -40);
       body.add(b);
     });
@@ -131,20 +132,17 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
 
     const ready = claimable(d).length;
     const gold = !d.pass.premium;
-    const w = gold && ready ? 440 : 620;
+    const w = gold ? 440 : 620;
     if (ready) body.add(button(scene, gold ? -230 : 0, footY, t('pass_all'), () => act((q) => claimAll(q)), w, 'green', 128).setName('pass_all'));
     if (gold) {
-      const b = button(scene, ready ? 230 : 0, footY, '', () => openGold(scene, { ...on, bought: draw }), w, 'orange', 128).setName('pass_gold');
-      // Рядом с «Забрать всё» место узкое: подпись над ценой.
-      if (ready) {
-        b.add(fitText(text(scene, 0, -31, t('pass_open'), TYPE.caption + 4, true), w - 70));
-        pair(scene, b, 0, 21, GEM.icon, String(PASS.price), TYPE.body + 4, 200, true);
-      } else {
-        b.add(fitText(text(scene, -w / 2 + 34, -5, t('pass_open'), TYPE.body + 2, true).setOrigin(0, 0.5), w - 236));
-        pair(scene, b, w / 2 - 108, -4, GEM.icon, String(PASS.price), TYPE.number - 4, 170, true);
-      }
+      const b = button(scene, 230, footY, '', () => openGold(scene, { ...on, bought: draw }), w, 'orange', 128).setName('pass_gold');
+      // Кнопок две, место узкое: подпись над ценой.
+      b.add(fitText(text(scene, 0, -31, t('pass_open'), TYPE.caption + 4, true), w - 70));
+      pair(scene, b, 0, 21, GEM.icon, String(PASS.price), TYPE.body + 4, 200, true);
       body.add(b);
-    } else if (!ready) body.add(fitText(text(scene, 0, footY, t('pass_points_note')), INNER - 20));
+    }
+    // Забирать нечего — показать, где взять очки.
+    if (!ready) body.add(button(scene, gold ? -230 : 0, footY, t('pass_earn'), () => show('tasks'), gold ? 440 : 620, 'green', 128).setName('pass_earn'));
   };
 
   const card = (d: SaveData, lane: Lane, n: number, tier: number) => {
@@ -184,9 +182,16 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
   };
 
   const tasks = (d: SaveData) => {
-    const strip = addScrollList(scene, 0, areaY + 50, INNER, footY + 22 - areaY - 50);
+    // Сначала — зачем это: задание → очки → подарок.
+    const g = scene.add.graphics();
+    g.fillStyle(0xe0a11c, 1).fillRoundedRect(-445, areaY - 12, 890, 132, 28).fillStyle(0xffeeb8, 1).fillRoundedRect(-439, areaY - 6, 878, 120, 23);
+    const [y1, y2] = [areaY + 28, areaY + 82];
+    const arrow = (x: number) => g.fillStyle(0x4a2e1b, 1).fillTriangle(x - 9, y2 - 14, x - 9, y2 + 14, x + 13, y2);
+    arrow(-62);
+    arrow(62);
+    const strip = addScrollList(scene, 0, areaY + 132, INNER, footY + 22 - areaY - 132);
     list = strip;
-    body.add([fitText(text(scene, 0, areaY + 16, t('pass_points_note'), TYPE.caption + 4), INNER - 20), strip]);
+    body.add([g, fitText(text(scene, 0, y1, t('pass_tasks_note'), TYPE.body - 2), 840), addIcon(scene, -122, y2, 'quests', 66), addIcon(scene, 0, y2, 'pass_point', 66), addIcon(scene, 122, y2, 'chest', 66), strip]);
     const rowH = 168;
     d.pass.tasks.forEach((q, i) =>
       strip.item(12 + i * rowH, rowH, () => {
@@ -194,16 +199,8 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
         const g = scene.add.graphics();
         g.fillStyle(q.claimed ? 0x6fbf3a : 0xcfae7c, 1).fillRoundedRect(-445, -78, 890, 156, 26).fillStyle(q.claimed ? 0xefe3cc : 0xfffdf6, 1).fillRoundedRect(-440, -73, 880, 143, 22);
         row.add(g);
-        if ((CROPS as readonly string[]).includes(q.id)) {
-          if (hasArt(scene, ART.crop(q.id as Crop))) {
-            const img = scene.add.image(-370, -2, artKey(ART.crop(q.id as Crop)));
-            row.add(img.setScale(108 / Math.max(img.width, img.height)));
-          } else {
-            const pic = scene.add.graphics({ x: -370, y: -2 });
-            drawCrop(pic, q.id as Crop, 0, 0, 108);
-            row.add(pic);
-          }
-        } else row.add(addIcon(scene, -370, -2, (QUEST_ICON[q.id] ?? 'quests') as IconName, 108));
+        // Пустая зона во всю карточку: по ней обучение подсвечивает её целиком.
+        row.add([scene.add.zone(0, 0, 890, 156), addQuestIcon(scene, -370, -2, q.id, 108)]);
         row.add(fitText(text(scene, -295, -36, questText(q)).setOrigin(0, 0.5), 520));
         row.add([addProgressBar(scene, -60, 30, 470, 50, q.progress / q.goal), text(scene, -60, 26, `${q.progress}/${q.goal}`, TYPE.caption + 4, true)]);
         if (q.claimed) row.add(addIcon(scene, 335, -2, 'check', 100));

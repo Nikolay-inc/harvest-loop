@@ -741,6 +741,23 @@
       "holes": true,
       "hole": 60,
       "ground": 0.6
+    },
+    {
+      "file": "icons_extra.png",
+      "kind": "sprites",
+      "grid": [
+        5,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "build",
+        "check",
+        "crate",
+        "level",
+        "store"
+      ],
+      "size": 160
     }
   ]
 }

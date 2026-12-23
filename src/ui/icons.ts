@@ -280,6 +280,14 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: Exclude<IconName,
       g.fillStyle(0xd5dae0, 1).fillPoints([pt(0.33, -0.58), pt(0.46, -0.58), pt(0.46, 0.4), pt(0.33, 0.36)], true);
       return void line().strokePoints(head, true);
     }
+    case 'level': {
+      // Флажок финиша: пройти уровень.
+      g.lineStyle(r * 0.26, OUTLINE, 1).lineBetween(x - r * 0.45, y - r * 0.85, x - r * 0.45, y + r * 0.85);
+      g.lineStyle(r * 0.12, 0xc98a4a, 1).lineBetween(x - r * 0.45, y - r * 0.8, x - r * 0.45, y + r * 0.8);
+      const flag = [new Phaser.Math.Vector2(x - r * 0.4, y - r * 0.8), new Phaser.Math.Vector2(x + r * 0.8, y - r * 0.4), new Phaser.Math.Vector2(x - r * 0.4, y + r * 0.05)];
+      g.fillStyle(0xff8a1f, 1).fillPoints(flag, true);
+      return void line().strokePoints(flag, true, true);
+    }
     case 'store': {
       // Ящик-склад: доски, диагональная планка.
       const w = r * 1.5;
