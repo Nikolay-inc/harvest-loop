@@ -22,8 +22,8 @@
 | `com.severgames.harvestloop.noads` | навсегда | $4.99 |
 | `com.severgames.harvestloop.boosts_s` | расходуемый | $1.99 |
 | `com.severgames.harvestloop.boosts_l` | расходуемый | $4.99 |
-| `com.severgames.harvestloop.coins_s` | расходуемый | $1.99 |
-| `com.severgames.harvestloop.coins_l` | расходуемый | $4.99 |
+| `com.severgames.harvestloop.coins_s` (2 500 монет) | расходуемый | $1.99 |
+| `com.severgames.harvestloop.coins_l` (8 000 монет) | расходуемый | $4.99 |
 
 Настройки Remote Config — имена и границы в `src/analytics/remoteConfig.ts`. Без них игра работает на числах из кода.
 

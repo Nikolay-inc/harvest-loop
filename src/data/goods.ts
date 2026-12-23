@@ -71,7 +71,7 @@ export const recipesOf = (t: string) => GOODS.filter((g) => RECIPES[g]?.at === t
 /** Грядка даёт столько единиц культуры. */
 export const BED_YIELD = { n: 2 };
 /** Амбар: мест на 1-м уровне и за каждое улучшение. */
-export const BARN = { base: 120, perLevel: 40 };
+export const BARN = { base: 150, perLevel: 40 };
 /** Подъезд и клумбы у пасеки ускоряют: доля времени. */
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
@@ -80,9 +80,9 @@ export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots
 export const ORDERS = {
   from: 6,
   slots: [3, 4, 5] as readonly number[],
-  bonus: [1.5, 2] as readonly [number, number],
-  next: [5 * MIN * 1000, 10 * MIN * 1000] as readonly [number, number],
-  dropped: 15 * MIN * 1000,
+  bonus: [1.3, 1.6] as readonly [number, number],
+  next: [15 * MIN * 1000, 25 * MIN * 1000] as readonly [number, number],
+  dropped: 30 * MIN * 1000,
   cozy: 1,
 };
 

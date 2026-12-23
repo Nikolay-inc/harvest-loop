@@ -157,7 +157,7 @@ describe('заказы', () => {
     expect(d.orders.list).toHaveLength(3);
     expect([31, 60, 61].map((level) => O.orderSlots(farm({ level })))).toEqual([4, 4, 5]);
   });
-  it('просят только то, что игрок умеет получать; награда — ×1,5–2 от лавки', () => {
+  it('просят только то, что игрок умеет получать; награда — ×1,3–1,6 от лавки', () => {
     const d = farm({ level: 12, plots: emptySave().plots });
     add(d, 'coop');
     add(d, 'mill');
@@ -173,12 +173,12 @@ describe('заказы', () => {
         expect(o.want.length).toBeLessThanOrEqual(3);
         for (const [g] of o.want) expect(can).toContain(g);
         const v = O.orderValue(o.want);
-        expect(o.coins).toBeGreaterThanOrEqual(Math.round(v * 1.5));
-        expect(o.coins).toBeLessThanOrEqual(v * 2);
+        expect(o.coins).toBeGreaterThanOrEqual(Math.round(v * 1.3));
+        expect(o.coins).toBeLessThanOrEqual(Math.round(v * 1.6));
       }
     }
   });
-  it('самый первый заказ выполним сразу; дальше — новый через 5–10 минут, вместо выброшенного — через 15', () => {
+  it('самый первый заказ выполним сразу; дальше — новый через 15–25 минут, вместо выброшенного — через 30', () => {
     const d = farm({ coins: 0, barn: { cabbage: 4 } });
     O.syncOrders(d, 0);
     expect(O.ordersReady(d)).toBeGreaterThanOrEqual(1);
@@ -189,12 +189,12 @@ describe('заказы', () => {
     expect(d).toMatchObject({ coins: o.coins, barn: { cabbage: 1 }, farmerXp: xp + o.xp });
     expect(F.cozy(d)).toBe(cozy + ORDERS.cozy);
     expect(O.fillOrder(d, 0, 0)).toBeNull();
-    expect(d.orders.list[0].at).toBeGreaterThanOrEqual(5 * MIN);
-    expect(d.orders.list[0].at).toBeLessThanOrEqual(10 * MIN);
+    expect(d.orders.list[0].at).toBeGreaterThanOrEqual(15 * MIN);
+    expect(d.orders.list[0].at).toBeLessThanOrEqual(25 * MIN);
     O.dropOrder(d, 1, 0);
-    expect(d.orders.list[1].at).toBe(15 * MIN);
-    expect(O.ordersDue(d, 4 * MIN)).toBe(false);
-    O.syncOrders(d, 10 * MIN);
+    expect(d.orders.list[1].at).toBe(30 * MIN);
+    expect(O.ordersDue(d, 14 * MIN)).toBe(false);
+    O.syncOrders(d, 25 * MIN);
     expect(d.orders.list.map((q) => q.want.length > 0)).toEqual([true, false, true, true, true]);
   });
 });

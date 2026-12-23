@@ -66,7 +66,7 @@ describe('покупки', () => {
     const d = emptySave();
     const was = structuredClone(d);
     expect(applyPurchase(d, 'starter', 't1')).not.toBeNull();
-    expect(d.coins - was.coins).toBe(500);
+    expect(d.coins - was.coins).toBe(1000);
     expect([d.boosters.tow - was.boosters.tow, d.boosters.shed - was.boosters.shed]).toEqual([3, 3]);
     expect(d.tractorsOwned).toContain('red');
     expect(applyPurchase(d, 'starter', 't2')).toBeNull();
@@ -78,7 +78,7 @@ describe('покупки', () => {
     applyPurchase(d, 'coins_s', 'a');
     expect(applyPurchase(d, 'coins_s', 'a')).toBeNull();
     applyPurchase(d, 'coins_s', 'b');
-    expect(d.coins).toBe(c + 2400);
+    expect(d.coins).toBe(c + 5000);
   });
   it('восстановление возвращает права и модель, но не монеты', () => {
     const d = emptySave();
@@ -138,7 +138,7 @@ describe('поставщики SDK', () => {
     expect(await Store.purchase('coins_l')).toEqual({ ok: false, reason: 'cancelled' });
     expect(SaveService.load().coins).toBe(c);
     expect((await Store.purchase('coins_l')).ok).toBe(true);
-    expect(SaveService.load().coins).toBe(c + 4000);
+    expect(SaveService.load().coins).toBe(c + 8000);
     expect(Store.price('starter')).toBe('3,99 €');
     expect(await Store.restore()).toBe(1);
     expect(SaveService.load().shop.noAds).toBe(true);

@@ -99,15 +99,15 @@ export const questChestReady = (d: SaveData) => d.quests.list.length > 0 && !d.q
 /** Сколько наград ждёт — число на кнопке. */
 export const questsReady = (d: SaveData) => d.quests.list.filter((q) => questDone(q) && !q.claimed).length + (questChestReady(d) ? 1 : 0);
 
-export function questReward(d: SaveData, i: number): Reward {
-  return { coins: 25 + 5 * Math.min(15, Math.ceil(d.level / 5)), boosters: i === QUESTS_PER_DAY - 1 ? [d.level % 2 ? 'tow' : 'shed'] : [] };
+export function questReward(d: SaveData): Reward {
+  return { coins: 25 + 5 * Math.min(15, Math.ceil(d.level / 5)), boosters: [] };
 }
 
 export function claimQuest(d: SaveData, i: number): Reward | null {
   const q = d.quests.list[i];
   if (!q || q.claimed || !questDone(q)) return null;
   q.claimed = true;
-  const r = questReward(d, i);
+  const r = questReward(d);
   grant(d, r);
   return r;
 }

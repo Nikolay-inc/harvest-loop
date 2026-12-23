@@ -170,7 +170,7 @@ export function openQuests(scene: Phaser.Scene, left: () => number, onReward: (r
         }
       } else body.add(addIcon(scene, -345, y - 5, QUEST_ICON[q.id] ?? 'quests', 140));
       body.add(fitText(scene.add.text(-250, y - 62, questText(q), labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 650));
-      const r = questReward(d, i);
+      const r = questReward(d);
       if (q.claimed) body.add([addIcon(scene, -215, y + 42, 'check', 74), fitText(scene.add.text(-165, y + 40, t('quest_claimed'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 500)]);
       else if (done) body.add(button(scene, 90, y + 42, t('take_reward', { n: r.coins }), () => claim((d) => claimQuest(d, i), false), 600, 'green', 108));
       else {

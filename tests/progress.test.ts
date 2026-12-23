@@ -92,9 +92,10 @@ describe('задания дня', () => {
     expect(claimQuest(d, 0)).toBeNull();
     claimQuest(d, 1);
     questEvent(d, 'bed', 2);
-    expect(claimQuest(d, 2)!.boosters).toHaveLength(1);
+    // За отдельные задания — только монеты: бустер лежит в сундуке за все три.
+    expect(claimQuest(d, 2)!.boosters).toHaveLength(0);
     expect(questsReady(d)).toBe(1);
-    expect(claimQuestChest(d)).toBeTruthy();
+    expect(claimQuestChest(d)!.boosters.length).toBeGreaterThan(0);
     expect(claimQuestChest(d)).toBeNull();
     expect(questsReady(d)).toBe(0);
   });

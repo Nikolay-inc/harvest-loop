@@ -42,9 +42,9 @@ export const ITEMS = {
   cottage: { kind: 'civic', size: 2, price: 100, level: 4, cozy: 8, max: 3 },
   cowshed: { kind: 'pen', size: 2, price: 140, level: 6, max: 2 },
   mill: { kind: 'craft', size: 2, price: 160, level: 9, max: 2 },
-  garage: { kind: 'work', size: 2, price: 180, level: 13, booster: 'tow', period: 3 * HOUR, max: 1 },
+  garage: { kind: 'work', size: 2, price: 180, level: 13, booster: 'tow', period: 24 * HOUR, max: 1 },
   sheepfold: { kind: 'pen', size: 2, price: 150, level: 18, max: 2 },
-  smithy: { kind: 'work', size: 2, price: 190, level: 23, booster: 'shed', period: 4 * HOUR, max: 1 },
+  smithy: { kind: 'work', size: 2, price: 190, level: 23, booster: 'shed', period: 24 * HOUR, max: 1 },
   pigsty: { kind: 'pen', size: 2, price: 180, level: 28, max: 2 },
   bakery: { kind: 'craft', size: 2, price: 210, level: 33, max: 2 },
   dairy: { kind: 'craft', size: 3, price: 240, level: 38, max: 2 },
@@ -52,7 +52,7 @@ export const ITEMS = {
   market: { kind: 'civic', size: 3, price: 320, level: 50, cozy: 20, max: 1 },
   apiary: { kind: 'pen', size: 2, price: 300, level: 57, max: 2 },
   cheese: { kind: 'craft', size: 3, price: 380, level: 64, max: 2 },
-  workshop: { kind: 'work', size: 2, price: 380, level: 71, booster: 'turn', period: 4 * HOUR, max: 1 },
+  workshop: { kind: 'work', size: 2, price: 380, level: 71, booster: 'turn', period: 24 * HOUR, max: 1 },
   townhall: { kind: 'civic', size: 3, price: 560, level: 78, cozy: 40, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
@@ -136,9 +136,9 @@ export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object
 
 /** Пороги уюта: сколько уюта и награда в монетах. */
 export const COZY_STEPS: readonly (readonly [number, number])[] = [
-  [18, 40], [26, 60], [38, 80], [50, 100], [70, 130], [90, 160], [115, 200], [140, 260],
-  [170, 220], [200, 240], [235, 260], [270, 280], [310, 300], [350, 320], [390, 350], [430, 400],
-  [480, 420], [530, 440], [580, 460], [630, 480], [680, 500], [730, 550], [780, 600], [840, 800],
+  [18, 25], [26, 35], [38, 50], [50, 60], [70, 80], [90, 95], [115, 120], [140, 155],
+  [170, 130], [200, 145], [235, 155], [270, 170], [310, 180], [350, 190], [390, 210], [430, 240],
+  [480, 250], [530, 265], [580, 275], [630, 290], [680, 300], [730, 330], [780, 360], [840, 480],
 ];
 
 /** Этап игры по номеру уровня, 1–3: щедрость сундуков и места на доске заказов. */

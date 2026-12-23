@@ -173,13 +173,13 @@ describe('покупки и расстановка', () => {
 
 describe('участки', () => {
   it('открываются только соседние, за монеты и по уровню; каждый следующий дороже', () => {
-    const d = rich({ level: 2, coins: 100 });
+    const d = rich({ level: 2, coins: 310 });
     expect(F.plotWhyNot(d, 0)).toBe('neighbour');
     expect(F.openPlot(d, 16)).toBe(true);
     expect(d.coins).toBe(10);
     expect(F.plotWhyNot(d, 22)).toBe('level');
     expect(F.plotWhyNot({ ...d, level: 30 }, 22)).toBe('money');
-    expect(plotOffer(d.plots, 22).price).toBeGreaterThan(90);
+    expect(plotOffer(d.plots, 22).price).toBeGreaterThan(300);
   });
   it('звёзды для земли не нужны: за мост пускает уровень', () => {
     const d = rich({ level: 23 });
@@ -191,12 +191,12 @@ describe('участки', () => {
 describe('производство', () => {
   it('мастерская быстрее в 1,5 раза за уровень и копит один бустер', () => {
     const g = { id: 'g', type: 'garage', x: 0, y: 0, lv: 2, t0: 0 };
-    expect(F.period(g)).toBe(2 * H);
+    expect(F.period(g)).toBe(16 * H);
     const d = rich({ buildings: [g] });
     const before = d.boosters.tow;
     expect(F.collect(d, 'g', 50 * H)).toMatchObject({ booster: 'tow' });
     expect(d.boosters.tow).toBe(before + 1);
-    expect(F.waitLeft(d.buildings[0], 50 * H)).toBe(2 * H);
+    expect(F.waitLeft(d.buildings[0], 50 * H)).toBe(16 * H);
   });
   it('грядка: посадить, дождаться, собрать в амбар — без монет, с опытом', () => {
     const d = rich({ coins: 0, level: 1 });

@@ -81,12 +81,12 @@ const boosters = (n: number): Reward['boosters'] => [...Array<'tow'>(n).fill('to
 export const STARTER_TRACTOR: TractorId = 'red';
 /** Что внутри покупки. */
 export const PRODUCTS: Record<ProductKey, { price: string; once: boolean; reward: Reward; noAds?: boolean }> = {
-  starter: { price: '$3.99', once: true, noAds: true, reward: { coins: 500, boosters: boosters(3), tractor: STARTER_TRACTOR } },
+  starter: { price: '$3.99', once: true, noAds: true, reward: { coins: 1000, boosters: boosters(3), tractor: STARTER_TRACTOR } },
   noads: { price: '$4.99', once: true, noAds: true, reward: { coins: 0, boosters: [] } },
   boosts_s: { price: '$1.99', once: false, reward: { coins: 0, boosters: boosters(5) } },
   boosts_l: { price: '$4.99', once: false, reward: { coins: 0, boosters: boosters(15) } },
-  coins_s: { price: '$1.99', once: false, reward: { coins: 1200, boosters: [] } },
-  coins_l: { price: '$4.99', once: false, reward: { coins: 4000, boosters: [] } },
+  coins_s: { price: '$1.99', once: false, reward: { coins: 2500, boosters: [] } },
+  coins_l: { price: '$4.99', once: false, reward: { coins: 8000, boosters: [] } },
 };
 
 const owns = (d: SaveData, key: ProductKey) => (key === 'starter' ? d.shop.starter : key === 'noads' ? d.shop.noAds : false);

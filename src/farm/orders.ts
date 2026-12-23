@@ -1,5 +1,5 @@
 // Доска заказов (задание 2, пункт 2.5): 3–5 заказов на товары, которые игрок уже умеет получать. Награда — монеты
-// ×1,5–2 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
+// ×1,3–1,6 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
 
 import { SEEDS, stageOf } from '../data/buildings';
 import { isCrop, ORDERS, PENS, PRICE, type Good } from '../data/goods';
@@ -56,7 +56,7 @@ export const ordersReady = (d: SaveData) => (ordersOpen(d) ? d.orders.list.slice
 
 const empty = (at: number): Order => ({ at, want: [], coins: 0, xp: 0 });
 
-/** Выполнить: товары уходят, награда приходит, новый заказ — через 5–10 минут. */
+/** Выполнить: товары уходят, награда приходит, новый заказ — через 15–25 минут. */
 export function fillOrder(d: SaveData, i: number, now: number, rand: () => number = Math.random): Order | null {
   const o = d.orders.list[i];
   if (!o || !canFill(d, o)) return null;
@@ -69,7 +69,7 @@ export function fillOrder(d: SaveData, i: number, now: number, rand: () => numbe
   return o;
 }
 
-/** Выбросить: новый — через 15 минут. */
+/** Выбросить: новый — через 30 минут: дольше, чем после выполненного. */
 export function dropOrder(d: SaveData, i: number, now: number): boolean {
   if (!d.orders.list[i]?.want.length) return false;
   d.orders.list[i] = empty(now + ORDERS.dropped);
