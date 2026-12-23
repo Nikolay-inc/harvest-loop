@@ -53,7 +53,7 @@ function build(L: number): boolean {
     }
     return false;
   }
-  const variants: Partial<LevelCfg>[] = pic ? [{}, { perturb: 0.6 }, { dens: 1 }, { dens: 1, perturb: 0.6 }].map((v) => ({ ...v, pic, N: pic.length })) : L <= 30 && L > 2 ? [...VARIANTS, other, { ...other, perturb: 0.6 }, ...(L <= 7 ? EARLY : [])] : VARIANTS;
+  const variants: Partial<LevelCfg>[] = pic ? [{}, { perturb: 0.6 }, { dens: 1 }, { dens: 1, perturb: 0.6 }].map((v) => ({ ...v, pic: pic.pic, N: pic.pic.length, ...(pic.cols ? { cols: pic.cols, k: pic.cols.length } : {}) })) : L <= 30 && L > 2 ? [...VARIANTS, other, { ...other, perturb: 0.6 }, ...(L <= 7 ? EARLY : [])] : VARIANTS;
   // Волнами: все варианты по 140 кандидатов, не вышло — следующие кандидаты тех же вариантов, пока есть время.
   const waves = 40;
   search: for (let w = 0; w < waves; w++) {

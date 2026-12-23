@@ -11,7 +11,8 @@
 import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from './bots';
 import { DIRS, exposedCells, LevelGame, PUMPKIN, PUMPKIN_CROP, PUMPKIN_PARTS, TR, WEED, YC, yardPath, type Dir, type LevelData } from './level';
 
-export type Pattern = 'sides' | 'rings1' | 'rings2' | 'halves' | 'quads';
+export type Pattern = 'sides' | 'rings1' | 'rings2' | 'halves' | 'quads' | 'diamond';
+const PATTERNS: readonly Pattern[] = ['rings1', 'halves', 'quads', 'diamond', 'sides', 'rings2'];
 
 export interface LevelCfg {
   N: number;
@@ -59,6 +60,10 @@ export interface LevelCfg {
 
 /** Мастерские уровни (с 91-го): новых механик нет, старые — смесями. С 1000-го — номера уровней дня, их правила прежние. */
 export const isMaster = (l: number) => l > 90 && l < 1000;
+/** Долгая дорога (со 151-го): те же механики, мягче мастерских — передышка раз в пять уровней, каждый десятый — картинка. */
+export const isLong = (l: number) => l > 150 && l < 1000;
+/** Поле-картинка: levels/pics/NNN.txt, помехи — только на дворе, чтобы рисунок был виден. */
+export const isPicture = (l: number) => isLong(l) && l % 10 === 0;
 /** Первый уровень с новой механикой — лёгкий: её только показывают. */
 export const isIntro = (l: number) => l > 10 && l % 10 === 1 && !isMaster(l);
 
@@ -76,17 +81,22 @@ const MIXES: Partial<Mix>[] = [
   { gate: true, tarps: 3, hay: 4 },
   { combines: 3, turns: 3, multi: 0.3 },
 ];
+/** Смеси картинок — всё, что не трогает поле. */
+const YARD_MIXES: Partial<Mix>[] = [{ gate: true, tarps: 3 }, { turns: 3, combines: 2 }, { gate: true, combines: 2 }, { turns: 2, tarps: 3 }];
 
 /**
- * Механики по номеру уровня (план, «Структура 150 уровней»): каждые 10 уровней новая, её становится больше к концу
+ * Механики по номеру уровня (план, «Структура 300 уровней»): каждые 10 уровней новая, её становится больше к концу
  * десятка; со второй половины десятка подмешивается прошлая; 81–90 — комбайн и смесь.
  */
 export function mechanics(l: number): Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpkins' | 'hay' | 'turns' | 'combines' | 'multi' | 'gate'> {
   const m = { weeds: 0, tarps: 0, pumpkins: 0, hay: 0, turns: 0, combines: 0, multi: 0, gate: false };
   if (l <= 10) return m;
   if (isMaster(l)) {
-    const mix = MIXES[l % 10];
-    const more = Math.min(3, Math.floor((l - 91) / 20));
+    if (isPicture(l)) return { ...m, ...YARD_MIXES[(l / 10) % YARD_MIXES.length] };
+    // Со 151-го смесь сдвигается каждый десяток, а помех то больше, то меньше: соседние десятки не повторяются.
+    const tens = Math.floor((l - 151) / 10);
+    const mix = MIXES[isLong(l) ? (l + 3 * tens) % 10 : l % 10];
+    const more = isLong(l) ? tens % 4 : Math.min(3, Math.floor((l - 91) / 20));
     for (const k of ['weeds', 'hay', 'tarps'] as const) if (mix[k]) m[k] = more;
     return { ...m, ...mix, weeds: m.weeds + (mix.weeds ?? 0), hay: m.hay + (mix.hay ?? 0), tarps: m.tarps + (mix.tarps ?? 0) };
   }
@@ -109,7 +119,7 @@ export function mechanics(l: number): Pick<LevelCfg, 'weeds' | 'tarps' | 'pumpki
 }
 
 /** Передышка «пилы»: после 4 уровней нарастания — уровень полегче (7, 12, 17, 22, 27, …), у мастерских — раз в десять. */
-export const isBreather = (l: number) => l > 2 && l % (isMaster(l) ? 10 : 5) === 2;
+export const isBreather = (l: number) => l > 2 && l % (isMaster(l) && !isLong(l) ? 10 : 5) === 2;
 /** Каждый 10-й уровень — большое поле с увеличенной наградой. */
 export const isBig = (l: number) => l % 10 === 0;
 
@@ -120,6 +130,7 @@ export const isBig = (l: number) => l % 10 === 0;
  * 10-й — 9×9, двор 7×7, поезда до 4 прицепов. Узоры по кругу: кольца, половины, четверти. Цели ботов — по плану,
  * у первого уровня с новой механикой мягче (isIntro) и запас +3. Запас ходов: +5 / +3 / +2 на 3–4 / 5–7 / 8–30, дальше +1,
  * а сразу после вводного (22, 32, …) — +2: новое ещё не привычно.
+ * Долгая дорога (151+): узоры — все шесть по кругу, цели мягче мастерских, передышка каждые пять уровней.
  * Мастерские (91+): 5 культур, большое поле 9×9 со 121-го — каждый пятый уровень, цели ботов жёстче, запас +1 (передышка — +2).
  */
 export function lvCfg(l: number): LevelCfg {
@@ -129,9 +140,11 @@ export function lvCfg(l: number): LevelCfg {
   const town = l > 60;
   const intro = isIntro(l);
   const master = isMaster(l);
+  const long = isLong(l);
+  const pic = isPicture(l);
   // Цели по плану: доля проигрышей случайного (target, не больше rmax) и жадного (gt…gmax) ботов.
-  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : intro ? 0.5 : master && !easy ? 0.9 : 0.8;
-  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : intro ? 0.25 : master && !easy ? 0.65 : 0.5;
+  const target = tut ? 0 : l <= 4 ? 0.45 : l <= 7 ? 0.65 : intro ? 0.5 : pic ? 0.5 : master && !easy ? (long ? 0.85 : 0.9) : 0.8;
+  const gt = tut ? 0 : l <= 4 ? 0.15 : l <= 7 ? 0.3 : intro ? 0.25 : pic ? 0.3 : master && !easy ? (long ? 0.55 : 0.65) : 0.5;
   return {
     N: hutor ? (isBig(l) || (l > 20 && !easy) ? 7 : 6) : town && (isBig(l) || (master && l > 120 && l % 5 === 0)) ? 9 : 8,
     k: hutor ? (tut ? 2 : 3) : easy || intro ? 4 : master || l % 10 >= 6 || isBig(l) ? 5 : 4,
@@ -143,15 +156,15 @@ export function lvCfg(l: number): LevelCfg {
     perturb: tut ? 0 : hutor && l <= 7 ? 0.4 : Math.min(0.6, 0.25 + l * 0.04),
     jump: tut ? 1 : Math.min(6, 2 + Math.floor(l / 2)),
     // Передышка — простой узор (кольца или половины) на поле 6×6: короче и понятнее, цели ботов те же.
-    pat: l === SHED_LESSON ? 'rings1' : tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : (['rings1', 'halves', 'quads'] as const)[l % 3],
+    pat: l === SHED_LESSON ? 'rings1' : tut ? 'sides' : easy ? (l % 2 ? 'rings1' : 'halves') : long ? PATTERNS[(l + Math.floor(l / 10)) % PATTERNS.length] : (['rings1', 'halves', 'quads'] as const)[l % 3],
     target,
     gt,
     gmax: tut ? 0 : l <= 4 ? 0.5 : l <= 7 ? 0.84 : intro ? 0.75 : 1,
     rmax: tut ? 0 : l <= 4 ? 0.84 : intro ? 0.88 : 1,
-    smart: tut ? 0 : l <= 10 || intro ? 0.8 : master && !easy ? 0.45 : 0.6,
-    smax: master && !easy ? 0.85 : 1,
-    minTrains: master ? 8 : 0,
-    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 || intro ? 3 : hutor || l % 10 === 2 ? 2 : 1,
+    smart: tut ? 0 : l <= 10 || intro ? 0.8 : master && !easy && !long ? 0.45 : 0.6,
+    smax: master && !easy && !pic ? (long ? 0.95 : 0.85) : 1,
+    minTrains: long ? 6 : master ? 8 : 0,
+    slack: tut ? 99 : l <= 4 ? 5 : l <= 7 || intro ? 3 : hutor || l % 10 === 2 || (long && easy) ? 2 : 1,
     yc: hutor ? YC : town ? 7 : l % 2 ? 7 : YC,
     maxRows: town ? 7 : 6,
     ...mechanics(l),

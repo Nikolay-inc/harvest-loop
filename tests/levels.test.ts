@@ -7,8 +7,8 @@ import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
 describe('уровни в JSON', () => {
   const nums = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
 
-  it('есть все 150 уровней подряд', () => {
-    expect(nums).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+  it('есть все 300 уровней подряд', () => {
+    expect(nums).toEqual(Array.from({ length: 300 }, (_, i) => i + 1));
   });
 
   it('числа плана: поле, культуры, прицепы, навес, дорога, лимит ходов', () => {
@@ -65,10 +65,10 @@ describe('уровни в JSON', () => {
     expect(JSON.parse(JSON.stringify(toJson(lv))).moves).toBeNull();
   });
 
-  it('запас ходов: +5 на 3–4, +3 на 5–7 и вводных, +2 до 30-го и сразу после вводного, дальше +1', () => {
+  it('запас ходов: +5 на 3–4, +3 на 5–7 и вводных, +2 до 30-го, сразу после вводного и на передышках, дальше +1', () => {
     for (const L of nums.filter((n) => n > 2)) {
       const intro = L > 10 && L <= 90 && L % 10 === 1;
-      const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || L % 10 === 2 ? 2 : 1;
+      const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || L % 10 === 2 || (L > 150 && L % 5 === 2) ? 2 : 1;
       expect(LEVELS[L].moves! - LEVELS[L].best!, `L${L}`).toBe(want);
     }
   });
@@ -81,7 +81,7 @@ describe('уровни в JSON', () => {
   });
 
   it('мастерские уровни (91–150): не меньше шести поездов, смеси механик, вдумчивый игрок выигрывает не всегда', () => {
-    for (const L of nums.filter((n) => n > 90)) {
+    for (const L of nums.filter((n) => n > 90 && n <= 150)) {
       const lv = fromJson(LEVELS[L]);
       expect(lv.trains.length, `L${L}`).toBeGreaterThanOrEqual(6);
       expect(mechanicsOf(lv).length, `L${L}`).toBeGreaterThanOrEqual(2);
@@ -89,6 +89,19 @@ describe('уровни в JSON', () => {
     }
     // Номера уровней дня (1000 + день) — по прежним правилам.
     expect(mechanics(1005)).toEqual(mechanics(5));
+  });
+
+  it('долгая дорога (151–300): каждый десятый — картинка с чистым полем, соседние десятки не повторяются', () => {
+    for (const L of nums.filter((n) => n > 150)) {
+      const lv = fromJson(LEVELS[L]);
+      const has = mechanicsOf(lv);
+      expect(lv.trains.length, `L${L}`).toBeGreaterThanOrEqual(6);
+      expect(has.length, `L${L}`).toBeGreaterThanOrEqual(2);
+      if (L % 10 === 0) for (const m of ['weed', 'pumpkin', 'hay']) expect(has, `L${L}`).not.toContain(m);
+      else if (L > 160) expect(mechanics(L), `L${L}`).not.toEqual(mechanics(L - 10));
+    }
+    const fields = nums.map((L) => JSON.stringify([LEVELS[L].g, LEVELS[L].trains]));
+    expect(new Set(fields).size).toBe(nums.length);
   });
 
   it('цели замечают скучный, непроходимый и нечестный уровень', () => {

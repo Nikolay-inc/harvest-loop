@@ -4,11 +4,17 @@ import { existsSync, readFileSync } from 'node:fs';
 export const pad = (L: number) => String(L).padStart(3, '0');
 export const levelPath = (L: number) => `levels/${pad(L)}.json`;
 
-/** levels/pics/NNN.txt: строки поля, цифра 0–5 — номер цвета, «.» — пусто. */
-export function readPic(L: number): (number | null)[][] | undefined {
+/** Культуры в картинках: O морковь, G капуста, Y пшеница, R помидоры, P баклажаны, B черника. */
+export const LETTERS = 'OGYRPB';
+
+/** levels/pics/NNN.txt: строки поля, «.» — пусто; цифра 0–5 — номер случайного цвета, буква — именно эта культура (cols). */
+export function readPic(L: number): { pic: (number | null)[][]; cols?: number[] } | undefined {
   const p = `levels/pics/${pad(L)}.txt`;
   if (!existsSync(p)) return undefined;
-  return readFileSync(p, 'utf8').trim().split(/\r?\n/).map((row) => [...row.trim()].map((ch) => (ch === '.' ? null : Number(ch))));
+  const rows = readFileSync(p, 'utf8').trim().split(/\r?\n/).map((row) => [...row.trim()]);
+  const cols = [...LETTERS].flatMap((ch, i) => (rows.some((r) => r.includes(ch)) ? [i] : []));
+  if (!cols.length) return { pic: rows.map((r) => r.map((ch) => (ch === '.' ? null : Number(ch)))) };
+  return { pic: rows.map((r) => r.map((ch) => (ch === '.' ? null : cols.indexOf(LETTERS.indexOf(ch))))), cols };
 }
 
 /** Аргументы «1-30» или «5 7 9». */

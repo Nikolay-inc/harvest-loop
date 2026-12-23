@@ -4,8 +4,8 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { genLevel, type LevelCfg } from '../src/core/gen';
 import { toJson } from '../src/data/levels';
+import { LETTERS } from './levelsIO';
 
-const LETTERS = 'OGYRPB';
 const only = process.argv.slice(2).map(Number).filter(Boolean);
 let bad = 0;
 for (const f of readdirSync('levels/daily').filter((f) => f.endsWith('.txt')).sort()) {
