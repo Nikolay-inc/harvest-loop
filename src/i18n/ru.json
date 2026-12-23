@@ -41,6 +41,7 @@
   "booster_turn": "Разворот",
   "booster_turn_note": "Повернёт поезд на 90° по часовой, если хватает места",
   "buy_for": "Купить за {n}",
+  "use_booster": "Использовать (осталось {n})",
   "close": "Закрыть",
   "continue_moves": "{n, plural, one {+# ход} few {+# хода} many {+# ходов} other {+# хода}}",
   "continue_shed": "Расширить навес",

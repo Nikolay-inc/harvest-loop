@@ -41,6 +41,7 @@
   "booster_turn": "Käännös",
   "booster_turn_note": "Kääntää letkaa 90° myötäpäivään, jos on tilaa",
   "buy_for": "Osta: {n}",
+  "use_booster": "Käytä (jäljellä {n})",
   "close": "Sulje",
   "continue_moves": "{n, plural, one {+# siirto} other {+# siirtoa}}",
   "continue_shed": "Pidennä katosta",

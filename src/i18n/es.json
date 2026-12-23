@@ -41,6 +41,7 @@
   "booster_turn": "Girar",
   "booster_turn_note": "Gira un convoy 90° a la derecha si hay sitio",
   "buy_for": "Comprar: {n}",
+  "use_booster": "Usar (quedan {n})",
   "close": "Cerrar",
   "continue_moves": "{n, plural, one {+# jugada} many {+# jugadas} other {+# jugadas}}",
   "continue_shed": "Ampliar cobertizo",

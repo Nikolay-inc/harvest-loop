@@ -41,6 +41,7 @@
   "booster_turn": "Pivot",
   "booster_turn_note": "Tourne un convoi de 90° vers la droite s’il y a la place",
   "buy_for": "Acheter : {n}",
+  "use_booster": "Utiliser (reste {n})",
   "close": "Fermer",
   "continue_moves": "{n, plural, one {+# coup} many {+# coups} other {+# coups}}",
   "continue_shed": "Agrandir l’abri",

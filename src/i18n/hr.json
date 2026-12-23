@@ -41,6 +41,7 @@
   "booster_turn": "Okret",
   "booster_turn_note": "Okreće traktor za 90° udesno ako ima mjesta",
   "buy_for": "Kupi za {n}",
+  "use_booster": "Upotrijebi (još {n})",
   "close": "Zatvori",
   "continue_moves": "{n, plural, one {+# potez} few {+# poteza} other {+# poteza}}",
   "continue_shed": "Proširi krov",

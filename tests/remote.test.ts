@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EVENTS, recentEvents, sessionStart, setAnalyticsProvider, track } from '../src/analytics';
 import { applyRemote, initRemote, parseMoves, parseRemote, remoteDefaults, setRemoteProvider } from '../src/analytics/remoteConfig';
-import { BOOSTER_PRICE, CONTINUE } from '../src/data/boosters';
+import { BOOSTER_PRICE, CONTINUE, continueMoves, continuePrice } from '../src/data/boosters';
 import { def, SEEDS } from '../src/data/buildings';
 import { PENS, PRICE, RECIPES } from '../src/data/goods';
 import { CHEST } from '../src/data/chests';
@@ -30,13 +30,13 @@ describe('настройки с сервера', () => {
   });
   it('цены, награды, таймеры, шансы, реклама и событие меняются; второй раз — от исходных чисел', () => {
     const [coop, bench, moves] = [def('coop').price, def('bench').price, levelData(10).moves];
-    for (let i = 0; i < 2; i++) set({ price_buildings_mult: '2', price_decor_mult: 0.5, farm_time_mult: 2, price_booster_tow: '10', price_continue: 99, chest_tractor: 1, ads_interstitial_enabled: 'false', ads_interstitial_gap_sec: 60, market_every: 7, market_anchor: '2027-01-01', reward_coins_base: 100, level_moves_extra: '10:2' });
+    for (let i = 0; i < 2; i++) set({ price_buildings_mult: '2', price_decor_mult: 0.5, farm_time_mult: 2, price_booster_tow: '10', price_continue: 99, continue_second_mult: 3, continue_moves_late: 4, chest_tractor: 1, ads_interstitial_enabled: 'false', ads_interstitial_gap_sec: 60, market_every: 7, market_anchor: '2027-01-01', reward_coins_base: 100, level_moves_extra: '10:2' });
     expect(def('coop').price).toBe(coop * 2);
     expect(PENS.coop!.time).toBe(40 * 60);
     expect(SEEDS.carrot.time).toBe(30 * 60);
     expect(def('bench').price).toBe(Math.round(bench * 0.5));
     expect(BOOSTER_PRICE.tow).toBe(10);
-    expect(CONTINUE.price).toBe(99);
+    expect([continuePrice(1), continuePrice(31), continuePrice(1, 1), continueMoves(20)]).toEqual([99, 90, 297, 4]);
     expect(CHEST.tractor).toBe(1);
     expect(AD_RULES).toMatchObject({ interstitials_enabled: false, gapMs: 60_000 });
     expect(MARKET).toMatchObject({ every: 7, anchor: '2027-01-01' });
@@ -58,10 +58,10 @@ describe('настройки с сервера', () => {
     setRemoteProvider(async () => ({ price_continue: '75' }));
     initRemote();
     await Promise.resolve().then(() => undefined);
-    expect(CONTINUE.price).toBe(60);
+    expect(CONTINUE.price[0]).toBe(60);
     setRemoteProvider(() => Promise.reject(new Error('нет сети')));
     initRemote();
-    expect(CONTINUE.price).toBe(75);
+    expect(CONTINUE.price[0]).toBe(75);
   });
 });
 

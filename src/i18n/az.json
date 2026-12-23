@@ -41,6 +41,7 @@
   "booster_turn": "Döndər",
   "booster_turn_note": "Yer varsa, traktoru saat əqrəbi üzrə 90° döndərir",
   "buy_for": "Al: {n}",
+  "use_booster": "İstifadə et ({n} qalıb)",
   "close": "Bağla",
   "continue_moves": "{n, plural, one {+# gediş} other {+# gediş}}",
   "continue_shed": "Talvarı uzat",

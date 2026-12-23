@@ -41,6 +41,7 @@
   "booster_turn": "Бұру",
   "booster_turn_note": "Орын болса, тракторды сағат тілімен 90° бұрады",
   "buy_for": "Сатып алу: {n}",
+  "use_booster": "Қолдану ({n} қалды)",
   "close": "Жабу",
   "continue_moves": "{n, plural, one {+# жүріс} other {+# жүріс}}",
   "continue_shed": "Бастырманы ұзарту",

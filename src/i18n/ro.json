@@ -41,6 +41,7 @@
   "booster_turn": "Rotire",
   "booster_turn_note": "Rotește un tractor cu 90° spre dreapta, dacă are loc",
   "buy_for": "Ia cu {n}",
+  "use_booster": "Folosește (rămase: {n})",
   "close": "Închide",
   "continue_moves": "{n, plural, one {+# mutare} few {+# mutări} other {+# de mutări}}",
   "continue_shed": "Mărește șopronul",

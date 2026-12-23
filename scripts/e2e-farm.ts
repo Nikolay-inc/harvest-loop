@@ -1231,7 +1231,8 @@ try {
         };
         const bot = { i: 0, r: rng(1) };
         /** Играть случайно, пока уровень не встанет. */
-        w.hlPlay = () => {
+        w.hlPlay = (r?: any) => {
+          if (r) bot.r = r;
           for (let k = 0; k < 9000 && s.G.status === 'play'; k++) {
             botRandom(s.G, s.lv.E, bot);
             w.hlLevel(66);
@@ -1271,6 +1272,42 @@ try {
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
       expect(seen.has('moves') && end.status === 'win', `${w}: проиграл по ходам, продолжил (${end.continues}) и прошёл`);
       expect(save.stars[13] === 1 && end.spare === 0, `${w}: после продолжения — ${save.stars[13]}★, ходов в бонус ${end.spare}`);
+      // Переполнился навес, а «Навес +2» есть: первой кнопкой — он, монеты не тратятся; потом цена этапа и вдвое больше.
+      const jam = await page.evaluate(async () => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Level');
+        const { rng } = await (0, eval)(`import('/src/core/bots.ts')`);
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => ((d.boosters.shed = 2), (d.coins = 5000)));
+        for (let k = 1; k < 40; k++) {
+          s.scene.restart({ level: 45 });
+          w.game.scene.processQueue();
+          w.hlLevel(100);
+          if (w.hlPlay(rng(k)).why === 'shed') return true;
+        }
+        return false;
+      });
+      await shot(page, `fail-booster-${w}`);
+      const state = () => page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Level');
+        const d = JSON.parse(localStorage.getItem('harvest-loop.save')!);
+        return { status: s.G.status, coins: d.coins, shed: d.boosters.shed };
+      });
+      const tapped = await page.evaluate(() => (window as any).hlTap('continue_booster'));
+      const a = await state();
+      expect(jam && tapped && a.status === 'play' && a.coins === 5000 && a.shed === 1, `${w}: навес переполнен — «Навес +2» из запаса, монеты целы (${a.coins})`);
+      const spent: number[] = [];
+      for (let k = 0; k < 2; k++) {
+        const was = (await state()).coins;
+        const r = await page.evaluate(() => (window as any).hlPlay());
+        if (r.status === 'win') break;
+        if (!k) await shot(page, `fail-second-${w}`);
+        const again = await page.evaluate(() => (window as any).hlTap('continue_booster'));
+        expect(!again, `${w}: второй раз за уровень бустер в окне не предлагается`);
+        await page.evaluate(() => (window as any).hlTap('continue_coins'));
+        spent.push(was - (await state()).coins);
+      }
+      expect(spent.every((n, k) => n === 90 * (k + 1)), `${w}: цена продолжений на 45-м уровне: ${spent.join(', ') || 'прошёл без них'}`);
       await page.context().close();
     });
     await Promise.all(fail);

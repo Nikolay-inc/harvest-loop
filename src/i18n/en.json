@@ -41,6 +41,7 @@
   "booster_turn": "Turn",
   "booster_turn_note": "Turns a train 90° clockwise if there is room",
   "buy_for": "Buy for {n}",
+  "use_booster": "Use ({n} left)",
   "close": "Close",
   "continue_moves": "{n, plural, one {+# move} other {+# moves}}",
   "continue_shed": "Extend the shed",

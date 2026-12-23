@@ -41,6 +41,7 @@
   "booster_turn": "Շրջում",
   "booster_turn_note": "Եթե տեղ կա, տրակտորը շրջում է 90°-ով ժամսլաքի ուղղությամբ",
   "buy_for": "Գնել՝ {n}",
+  "use_booster": "Օգտագործել (մնաց՝ {n})",
   "close": "Փակել",
   "continue_moves": "{n, plural, one {+# քայլ} other {+# քայլ}}",
   "continue_shed": "Երկարացնել ծածկը",

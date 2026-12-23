@@ -41,6 +41,7 @@
   "booster_turn": "Στροφή",
   "booster_turn_note": "Στρίβει ένα τρακτέρ 90° δεξιά, αν υπάρχει χώρος",
   "buy_for": "Αγορά: {n}",
+  "use_booster": "Χρήση (απομένουν {n})",
   "close": "Κλείσιμο",
   "continue_moves": "{n, plural, one {+# κίνηση} other {+# κινήσεις}}",
   "continue_shed": "Μεγάλωσέ το",

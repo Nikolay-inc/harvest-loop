@@ -41,6 +41,7 @@
   "booster_turn": "Posūkis",
   "booster_turn_note": "Pasuka traukinuką 90° pagal laikrodį, jei yra vietos",
   "buy_for": "Pirkti už {n}",
+  "use_booster": "Naudoti (liko {n})",
   "close": "Uždaryti",
   "continue_moves": "{n, plural, one {+# ėjimas} few {+# ėjimai} many {+# ėjimo} other {+# ėjimų}}",
   "continue_shed": "Didinti pastogę",

@@ -41,6 +41,7 @@
   "booster_turn": "Drehen",
   "booster_turn_note": "Dreht ein Gespann um 90° im Uhrzeigersinn, wenn Platz ist",
   "buy_for": "Kaufen: {n}",
+  "use_booster": "Einsetzen (noch {n})",
   "close": "Schließen",
   "continue_moves": "{n, plural, one {+# Zug} other {+# Züge}}",
   "continue_shed": "Mehr Unterstand",

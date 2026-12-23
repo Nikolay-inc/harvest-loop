@@ -41,6 +41,7 @@
   "booster_turn": "Otočka",
   "booster_turn_note": "Otočí traktor o 90° doprava, ak je miesto",
   "buy_for": "Kúpiť za {n}",
+  "use_booster": "Použiť (zostáva {n})",
   "close": "Zavrieť",
   "continue_moves": "{n, plural, one {+# ťah} few {+# ťahy} many {+# ťahu} other {+# ťahov}}",
   "continue_shed": "Zväčšiť prístrešok",

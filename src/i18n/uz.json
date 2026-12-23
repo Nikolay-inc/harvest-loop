@@ -41,6 +41,7 @@
   "booster_turn": "Burish",
   "booster_turn_note": "Joy boʻlsa, traktorni soat mili boʻylab 90° buradi",
   "buy_for": "Sotib olish: {n}",
+  "use_booster": "Ishlatish ({n} ta qoldi)",
   "close": "Yopish",
   "continue_moves": "{n, plural, one {+# yurish} other {+# yurish}}",
   "continue_shed": "Bostirmani uzaytirish",

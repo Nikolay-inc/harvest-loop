@@ -41,6 +41,7 @@
   "booster_turn": "Vänd",
   "booster_turn_note": "Vrider ett ekipage 90° medurs om det finns plats",
   "buy_for": "Köp för {n}",
+  "use_booster": "Använd ({n} kvar)",
   "close": "Stäng",
   "continue_moves": "{n, plural, one {+# drag} other {+# drag}}",
   "continue_shed": "Bygg ut skjulet",

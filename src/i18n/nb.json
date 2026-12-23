@@ -41,6 +41,7 @@
   "booster_turn": "Snu",
   "booster_turn_note": "Vrir et vogntog 90° med klokka hvis det er plass",
   "buy_for": "Kjøp for {n}",
+  "use_booster": "Bruk ({n} igjen)",
   "close": "Lukk",
   "continue_moves": "{n, plural, one {+# trekk} other {+# trekk}}",
   "continue_shed": "Utvid skuret",

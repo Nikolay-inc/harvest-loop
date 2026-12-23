@@ -41,6 +41,7 @@
   "booster_turn": "Draaien",
   "booster_turn_note": "Draait een tractor 90° met de klok mee als er ruimte is",
   "buy_for": "Koop: {n}",
+  "use_booster": "Gebruiken (nog {n})",
   "close": "Sluiten",
   "continue_moves": "{n, plural, one {+# zet} other {+# zetten}}",
   "continue_shed": "Afdak vergroten",

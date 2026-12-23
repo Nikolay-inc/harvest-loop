@@ -41,6 +41,7 @@
   "booster_turn": "Разварот",
   "booster_turn_note": "Павярне трактар на 90° па гадзіннікавай, калі ёсць месца",
   "buy_for": "Купіць за {n}",
+  "use_booster": "Выкарыстаць (засталося {n})",
   "close": "Закрыць",
   "continue_moves": "{n, plural, one {+# ход} few {+# хады} many {+# хадоў} other {+# ходу}}",
   "continue_shed": "Пашырыць навес",

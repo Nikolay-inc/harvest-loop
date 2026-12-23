@@ -41,6 +41,7 @@
   "booster_turn": "Ruota",
   "booster_turn_note": "Ruota un trattore di 90° in senso orario, se c’è spazio",
   "buy_for": "Compra: {n}",
+  "use_booster": "Usa (ne restano {n})",
   "close": "Chiudi",
   "continue_moves": "{n, plural, one {+# mossa} many {+# mosse} other {+# mosse}}",
   "continue_shed": "Allunga la tettoia",

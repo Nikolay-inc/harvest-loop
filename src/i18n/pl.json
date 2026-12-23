@@ -41,6 +41,7 @@
   "booster_turn": "Obrót",
   "booster_turn_note": "Obraca traktor o 90° w prawo, jeśli jest miejsce",
   "buy_for": "Kup za {n}",
+  "use_booster": "Użyj (zostało: {n})",
   "close": "Zamknij",
   "continue_moves": "{n, plural, one {+# ruch} few {+# ruchy} many {+# ruchów} other {+# ruchu}}",
   "continue_shed": "Powiększ wiatę",

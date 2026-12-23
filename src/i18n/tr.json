@@ -41,6 +41,7 @@
   "booster_turn": "Döndür",
   "booster_turn_note": "Yer varsa traktörü sağa 90° döndürür",
   "buy_for": "Satın al: {n}",
+  "use_booster": "Kullan ({n} kaldı)",
   "close": "Kapat",
   "continue_moves": "{n, plural, one {+# hamle} other {+# hamle}}",
   "continue_shed": "Sundurmayı büyüt",

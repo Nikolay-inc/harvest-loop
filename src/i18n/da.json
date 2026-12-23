@@ -41,6 +41,7 @@
   "booster_turn": "Drej",
   "booster_turn_note": "Drejer et vogntog 90° med uret, hvis der er plads",
   "buy_for": "Køb for {n}",
+  "use_booster": "Brug ({n} tilbage)",
   "close": "Luk",
   "continue_moves": "{n, plural, one {+# træk} other {+# træk}}",
   "continue_shed": "Udvid skuret",

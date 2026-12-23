@@ -41,6 +41,7 @@
   "booster_turn": "Завъртане",
   "booster_turn_note": "Завърта трактор на 90° надясно, ако има място",
   "buy_for": "Купи за {n}",
+  "use_booster": "Използвай (остават {n})",
   "close": "Затвори",
   "continue_moves": "{n, plural, one {+# ход} other {+# хода}}",
   "continue_shed": "Разшири навеса",

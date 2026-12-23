@@ -29,7 +29,15 @@ export const REMOTE = {
   price_booster_tow: [60, 1, 5000],
   price_booster_shed: [50, 1, 5000],
   price_booster_turn: [70, 1, 5000],
+  // Продолжение после проигрыша: цена на 1–30, 31–60 и 61–90; множитель второго и третьего; ходы и с какого уровня их меньше.
   price_continue: [60, 1, 5000],
+  price_continue_mid: [90, 1, 5000],
+  price_continue_late: [120, 1, 5000],
+  continue_second_mult: [2, 1, 20],
+  continue_third_mult: [4, 1, 50],
+  continue_moves: [5, 1, 50],
+  continue_moves_late: [3, 1, 50],
+  continue_late_from: [13, 1, 999],
   // Производство: время цикла построек и грядок, монеты за цикл.
   farm_time_mult: [1, 0.1, 10],
   farm_coins_mult: [1, 0.1, 10],
@@ -114,7 +122,7 @@ export function applyRemote(v: RemoteValues) {
   for (const [k, r] of Object.entries(baseRecipes)) RECIPES[k as Good]!.time = Math.round(r.time * v.farm_time_mult);
   basePlots.forEach((p, i) => (PLOT_PRICES[i] = coins(p, v.price_plots_mult)));
   Object.assign(BOOSTER_PRICE, { tow: v.price_booster_tow, shed: v.price_booster_shed, turn: v.price_booster_turn });
-  CONTINUE.price = v.price_continue;
+  Object.assign(CONTINUE, { price: [v.price_continue, v.price_continue_mid, v.price_continue_late], mult: [1, v.continue_second_mult, v.continue_third_mult], moves: v.continue_moves, movesLate: v.continue_moves_late, lateFrom: v.continue_late_from });
   Object.assign(CHEST, { secondBooster: v.chest_second_booster, decor: v.chest_decor, tractor: v.chest_tractor });
   Object.assign(AD_RULES, { interstitials_enabled: v.ads_interstitial_enabled, fromLevel: v.ads_interstitial_from_level, everyWins: v.ads_interstitial_every_wins, gapMs: v.ads_interstitial_gap_sec * 1000, daily: v.ads_rewarded_daily });
   SHOP_RULES.starterMs = v.starter_hours * 3600_000;

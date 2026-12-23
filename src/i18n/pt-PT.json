@@ -41,6 +41,7 @@
   "booster_turn": "Rodar",
   "booster_turn_note": "Roda um trator 90° para a direita, se houver espaço",
   "buy_for": "Comprar: {n}",
+  "use_booster": "Usar (restam {n})",
   "close": "Fechar",
   "continue_moves": "{n, plural, one {+# jogada} many {+# jogadas} other {+# jogadas}}",
   "continue_shed": "Aumentar alpendre",

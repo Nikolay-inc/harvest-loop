@@ -10,7 +10,7 @@ import { track } from '../analytics';
 import { setMusic, sfx } from '../audio/sfx';
 import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
-import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE_MOVES, CONTINUE, payContinue, useBooster, type BoosterKind } from '../data/boosters';
+import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
@@ -117,6 +117,8 @@ export class LevelScene extends Phaser.Scene {
   /** Для обучения: тапы по закрытым поездам и вытащенные буксиром. */
   private blockedTaps = 0;
   private towed = 0;
+  /** Продолжений за монеты и ролики в этой попытке: каждое следующее дороже. */
+  private bought = 0;
   private shedSent = 0;
   private hintStep: HintStep = '';
   /** Бустер ждёт выбора поезда («Буксир», «Разворот»). */
@@ -152,7 +154,7 @@ export class LevelScene extends Phaser.Scene {
     this.hint = null;
     this.coach = null;
     this.lessons = [];
-    this.blockedTaps = this.towed = this.shedSent = 0;
+    this.blockedTaps = this.towed = this.shedSent = this.bought = 0;
     this.hintStep = '';
     this.picking = null;
     this.boosterUi = new Map();
@@ -1062,38 +1064,53 @@ export class LevelScene extends Phaser.Scene {
       box.add(addButton(this, 200, 210, t('retry'), () => this.scene.restart(this.again()), { kind: 'green', w: 340 }));
       return;
     }
-    const win = addWindow(this, { w: 880, h: 980, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false });
+    // «Навес +2» в запасе — первым делом он, без монет; бустер — раз за уровень.
+    const stock = why === 'shed' && !this.G.shedBoosted ? SaveService.load().boosters.shed : 0;
+    const extra = stock > 0 ? 130 : 0;
+    const win = addWindow(this, { w: 880, h: 980 + extra, title: t(why === 'moves' ? 'fail_moves' : 'fail_shed'), closable: false });
     const c = win.content;
-    c.add(addIcon(this, 0, -300, why === 'moves' ? 'moves' : 'shed_plus', 150));
-    const note = this.add.text(0, -175, t(why === 'moves' ? 'fail_moves_note' : 'fail_shed_note'), labelStyle(TYPE.body, false)).setOrigin(0.5);
+    // Всё ниже предложения сдвинуто на место бустера; сама раскладка считается от верха окна.
+    const at = (y: number) => y - extra / 2;
+    const low = (y: number) => y + extra / 2;
+    const moves = continueMoves(this.level);
+    const price = continuePrice(this.level, this.bought);
+    c.add(addIcon(this, 0, at(-300), why === 'moves' ? 'moves' : 'shed_plus', 150));
+    const note = this.add.text(0, at(-175), t(why === 'moves' ? 'fail_moves_note' : 'fail_shed_note'), labelStyle(TYPE.body, false)).setOrigin(0.5);
     if (note.width > 760) note.setScale(760 / note.width);
     c.add(note);
-    // Продолжить: «+5 ходов» или «Расширить навес» — за монеты или за ролик.
-    const offer = this.add.text(0, -80, t(why === 'moves' ? 'continue_moves' : 'continue_shed', { n: CONTINUE_MOVES }), labelStyle(TYPE.title)).setOrigin(0.5);
+    // Продолжить: «+N ходов» или «Расширить навес» — за монеты или за ролик.
+    const offer = this.add.text(0, at(-80), t(why === 'moves' ? 'continue_moves' : 'continue_shed', { n: moves }), labelStyle(TYPE.title)).setOrigin(0.5);
     c.add(offer);
-    const resume = (via: 'coins' | 'ad') => {
+    const resume = (via: 'coins' | 'ad' | 'booster') => {
       track('continue_used', { level: this.level, reason: why, via });
       win.close();
-      this.G.cont(CONTINUE_MOVES);
+      this.G.cont(moves, via === 'booster');
+      if (via !== 'booster') this.bought++;
       this.shedDirty = true;
       this.over = false;
     };
+    if (stock > 0) {
+      c.add(addButton(this, 0, at(40), t('use_booster', { n: stock }), () => {
+        this.spend('shed');
+        resume('booster');
+      }, { kind: 'green', w: 740 }).setName('continue_booster'));
+    }
     const ad = Ads.rewardedReady('continue');
-    const pay = addButton(this, ad ? -200 : 0, 40, t('buy_for', { n: CONTINUE.price }), () => {
+    const pay = addButton(this, ad ? -200 : 0, low(40), t('buy_for', { n: price }), () => {
       let paid = false;
-      SaveService.update((d) => void (paid = payContinue(d)));
+      SaveService.update((d) => void (paid = payContinue(d, price)));
       if (paid) resume('coins');
     }, { kind: 'orange', w: 340 });
-    pay.setEnabled(coins >= CONTINUE.price);
+    pay.setEnabled(coins >= price);
     c.add(pay.setName('continue_coins'));
     if (ad) {
-      c.add(addButton(this, 200, 40, t('watch_ad'), () => {
+      c.add(addButton(this, 200, low(40), t('watch_ad'), () => {
         void Ads.showRewarded('continue').then((ok) => ok && resume('ad'));
       }, { kind: 'green', w: 340 }));
     }
-    c.add(this.coinLine(0, 150, t('have_coins', { n: coins })));
-    c.add(addButton(this, -200, 320, t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
-    c.add(addButton(this, 200, 320, t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
+    c.add(this.coinLine(0, low(150), t('have_coins', { n: coins })));
+    c.add(addButton(this, -200, low(320), t('to_farm'), () => this.toFarm(), { kind: 'cream', w: 340 }));
+    c.add(addButton(this, 200, low(320), t('retry'), () => this.scene.restart(this.again()), { kind: 'cream', w: 340 }));
   }
 
   // ---------- общее ----------

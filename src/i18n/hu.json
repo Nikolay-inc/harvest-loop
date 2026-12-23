@@ -41,6 +41,7 @@
   "booster_turn": "Fordítás",
   "booster_turn_note": "90°-kal jobbra fordít egy traktort, ha van hely",
   "buy_for": "Veszem: {n}",
+  "use_booster": "Használat (maradt: {n})",
   "close": "Bezárás",
   "continue_moves": "{n, plural, one {+# lépés} other {+# lépés}}",
   "continue_shed": "Fészer bővítése",

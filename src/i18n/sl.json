@@ -41,6 +41,7 @@
   "booster_turn": "Obrat",
   "booster_turn_note": "Obrne traktor za 90° v desno, če je prostor",
   "buy_for": "Kupi za {n}",
+  "use_booster": "Uporabi (še {n})",
   "close": "Zapri",
   "continue_moves": "{n, plural, one {+# poteza} two {+# potezi} few {+# poteze} other {+# potez}}",
   "continue_shed": "Podaljšaj streho",

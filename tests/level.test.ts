@@ -175,6 +175,21 @@ describe('навес', () => {
     expect(G.shed).toHaveLength(1);
   });
 
+  it('«Навес +2» после переполнения: поезд встаёт, второй раз бустер не применить', () => {
+    const jam = (SL: number, trailers: number) => {
+      const G = new LevelGame(level({ SL, g: [[1, 1, 1], [1, 0, 1], [1, 1, 1]], N: 3, trains: [train(1, 0, trailers, 0, 0, 0)] }));
+      G.launchTrain(G.headOf(1)!);
+      run(G, 12);
+      expect(G.why).toBe('shed');
+      G.cont(5, true);
+      expect([G.status, G.shed.length, G.shedBoosted, G.boostShed()]).toEqual(['play', 1, true, false]);
+      expect(G.stars()).toBe(1);
+      return G.SL;
+    };
+    expect(jam(1, 1)).toBe(3); // хватает двух клеток
+    expect(jam(0, 2)).toBe(3); // не хватает — ровно на поезд
+  });
+
   it('бустер «Навес +2» — один раз', () => {
     const G = new LevelGame(level());
     expect(G.boostShed()).toBe(true);

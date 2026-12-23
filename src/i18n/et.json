@@ -41,6 +41,7 @@
   "booster_turn": "Pööre",
   "booster_turn_note": "Pöörab rongi 90° päripäeva, kui on ruumi",
   "buy_for": "Osta: {n}",
+  "use_booster": "Kasuta (alles {n})",
   "close": "Sulge",
   "continue_moves": "{n, plural, one {+# käik} other {+# käiku}}",
   "continue_shed": "Laienda kuuri",

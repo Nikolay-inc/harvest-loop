@@ -41,6 +41,7 @@
   "booster_turn": "მობრუნება",
   "booster_turn_note": "თუ ადგილია, ტრაქტორს საათის ისრის მიმართულებით 90°-ით აბრუნებს",
   "buy_for": "ყიდვა: {n}",
+  "use_booster": "გამოყენება (დარჩა {n})",
   "close": "დახურვა",
   "continue_moves": "{n, plural, one {+# სვლა} other {+# სვლა}}",
   "continue_shed": "ფარდულის გაგრძელება",

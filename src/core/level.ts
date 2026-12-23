@@ -651,13 +651,17 @@ export class LevelGame {
     this.emit({ type: 'pause', why });
   }
 
-  /** Продолжить после паузы: «ходы» — лимит больше на moves; «навес» — навес на длину застрявшего поезда, он встаёт под навес. */
-  cont(moves: number) {
+  /**
+   * Продолжить после паузы: «ходы» — лимит больше на moves; «навес» — навес на длину застрявшего поезда, он встаёт под
+   * навес. booster — навес переполнился, и потрачен «Навес +2»: не меньше двух клеток, но чтобы поезд точно встал.
+   */
+  cont(moves: number, booster = false) {
     if (this.status !== 'pause' || this.why === 'stuck') return;
     this.continues++;
     if (this.why === 'moves') this.MV += moves;
     else if (this.pending) {
-      this.SL += this.pending.len;
+      this.SL += booster ? Math.max(2, this.pending.len - this.shedRoomLeft()) : this.pending.len;
+      if (booster) this.shedBoosted = true;
       this.pending.dead = true;
       this.ring = this.ring.filter((v) => !v.dead);
       this.shed.push(this.pending);

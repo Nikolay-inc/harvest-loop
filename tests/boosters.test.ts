@@ -1,7 +1,7 @@
 // Бустеры и продолжение (этап 2.3): покупка, расход, цены, «Разворот» с 71-го уровня.
 
 import { describe, expect, it } from 'vitest';
-import { BOOSTER_PRICE, boostersFor, buyBooster, CONTINUE, payContinue, TURN_FROM, useBooster } from '../src/data/boosters';
+import { BOOSTER_PRICE, boostersFor, buyBooster, continueMoves, continuePrice, payContinue, TURN_FROM, useBooster } from '../src/data/boosters';
 import { normalize } from '../src/state/save';
 
 const fresh = (coins: number) => {
@@ -11,9 +11,17 @@ const fresh = (coins: number) => {
 };
 
 describe('бустеры', () => {
-  it('цены по плану: 60 / 50 / 70, продолжение — 60', () => {
+  it('цены по плану: 60 / 50 / 70', () => {
     expect(BOOSTER_PRICE).toEqual({ tow: 60, shed: 50, turn: 70 });
-    expect(CONTINUE.price).toBe(60);
+  });
+
+  it('продолжение: 60 / 90 / 120 по этапам, второе вдвое, третье и дальше — вчетверо дороже', () => {
+    expect([1, 30, 31, 60, 61, 90, 200].map((L) => continuePrice(L))).toEqual([60, 60, 90, 90, 120, 120, 120]);
+    expect([0, 1, 2, 3].map((n) => continuePrice(45, n))).toEqual([90, 180, 360, 360]);
+  });
+
+  it('продолжение даёт 5 ходов до 12-го уровня и 3 дальше', () => {
+    expect([3, 12, 13, 90].map(continueMoves)).toEqual([5, 5, 3, 3]);
   });
 
   it('покупка списывает монеты и кладёт бустер в запас; денег мало — ничего не меняется', () => {
@@ -41,9 +49,9 @@ describe('бустеры', () => {
 
   it('продолжение за монеты', () => {
     const d = fresh(59);
-    expect(payContinue(d)).toBe(false);
+    expect(payContinue(d, 60)).toBe(false);
     d.coins = 75;
-    expect(payContinue(d)).toBe(true);
+    expect(payContinue(d, 60)).toBe(true);
     expect(d.coins).toBe(15);
   });
 });

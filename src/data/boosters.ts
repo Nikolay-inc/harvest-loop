@@ -4,7 +4,8 @@
 // - «Буксир» (tow) — любой поезд со двора вытаскивается краном поверх остальных (это выезд: тратит ход);
 // - «Навес +2» (shed) — навес длиннее на 2 клетки до конца уровня, раз за уровень;
 // - «Разворот» (turn) — поезд на дворе поворачивается на 90° по часовой, если хватает места; открыт с 71-го уровня.
-// Запаса нет — бустер покупается за монеты. Проигрыш: «+5 ходов» или «Расширить навес» за 60 монет или ролик.
+// Запаса нет — бустер покупается за монеты. Проигрыш: «+N ходов» или «Расширить навес» за
+// монеты или ролик; переполнился навес, а «Навес +2» есть в запасе — сначала предлагается он.
 
 import type { SaveData } from '../state/save';
 
@@ -18,9 +19,15 @@ export const BOOSTER_ICON = { tow: 'tow', shed: 'shed_plus', turn: 'turn' } as c
 /** С какого уровня виден «Разворот» (механика поворотов — уровни 71–80). */
 export const TURN_FROM = 71;
 
-/** Цена продолжения после проигрыша (монеты) и сколько ходов оно даёт. */
-export const CONTINUE = { price: 60 };
-export const CONTINUE_MOVES = 5;
+/**
+ * Продолжение после проигрыша: цена по этапам (1–30 / 31–60 / 61–90), во сколько раз дороже второе и третье в той же
+ * попытке, сколько ходов даёт (moves, а с уровня lateFrom — movesLate). Числа меняет Remote Config.
+ */
+export const CONTINUE = { price: [60, 90, 120], mult: [1, 2, 4], moves: 5, movesLate: 3, lateFrom: 13 };
+/** bought — сколько раз уже продолжали в этой попытке (за монеты или ролик). */
+export const continuePrice = (level: number, bought = 0) =>
+  Math.round(CONTINUE.price[level <= 30 ? 0 : level <= 60 ? 1 : 2] * CONTINUE.mult[Math.min(bought, CONTINUE.mult.length - 1)]);
+export const continueMoves = (level: number) => (level >= CONTINUE.lateFrom ? CONTINUE.movesLate : CONTINUE.moves);
 
 /** Бустеры на экране уровня по порядку. */
 export function boostersFor(level: number): BoosterKind[] {
@@ -43,8 +50,8 @@ export function useBooster(d: SaveData, k: BoosterKind): boolean {
 }
 
 /** Заплатить за продолжение; false — не хватает монет. */
-export function payContinue(d: SaveData): boolean {
-  if (d.coins < CONTINUE.price) return false;
-  d.coins -= CONTINUE.price;
+export function payContinue(d: SaveData, price: number): boolean {
+  if (d.coins < price) return false;
+  d.coins -= price;
   return true;
 }

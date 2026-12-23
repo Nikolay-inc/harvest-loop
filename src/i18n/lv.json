@@ -41,6 +41,7 @@
   "booster_turn": "Pagrieziens",
   "booster_turn_note": "Pagriež sastāvu par 90° pulksteņa virzienā, ja ir vieta",
   "buy_for": "Pirkt par {n}",
+  "use_booster": "Izmantot (atlicis: {n})",
   "close": "Aizvērt",
   "continue_moves": "{n, plural, zero {+# gājienu} one {+# gājiens} other {+# gājieni}}",
   "continue_shed": "Pagarināt nojumi",
