@@ -5,7 +5,7 @@
 
 import { BOOSTER_PRICE, CONTINUE } from '../data/boosters';
 import { BUILD, ITEMS, SEEDS, type ItemDef, type ItemType } from '../data/buildings';
-import { PENS, PRICE, RECIPES, type Good } from '../data/goods';
+import { PENS, PRICE, RECIPES, type Good, STALL } from '../data/goods';
 import { CHEST } from '../data/chests';
 import { setMovesExtra } from '../data/levels';
 import { GEMS } from '../data/gems';
@@ -46,6 +46,7 @@ export const REMOTE = {
   farm_coins_mult: [1, 0.1, 10],
   // Стройка: множитель срока (0 — сразу) и на сколько минут её сокращает ролик.
   build_time_mult: [1, 0, 10],
+  stall_daily_mult: [1.5, 1, 3],
   build_ad_minutes: [60, 1, 1440],
   // Сундуки: вероятности.
   chest_second_booster: [0.4, 0, 1],
@@ -156,6 +157,7 @@ export function applyRemote(v: RemoteValues) {
     if (b.price) item.price = coins(b.price, deco ? v.price_decor_mult : v.price_buildings_mult);
     if (b.period) item.period = Math.round(b.period * v.farm_time_mult);
   }
+  STALL.mult = v.stall_daily_mult;
   Object.assign(BUILD, { mult: v.build_time_mult, adMs: v.build_ad_minutes * 60_000 });
   for (const [k, seed] of Object.entries(SEEDS) as [string, { time: number }][]) {
     seed.time = Math.round(baseSeeds[k].time * v.farm_time_mult);

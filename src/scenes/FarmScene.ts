@@ -36,7 +36,7 @@ import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
 import { openChest, type Loot } from '../ui/chestScene';
-import { itemName, openBarn, openCraft, openGemInfo, openItem, openOrders, openRush, openPlotWindow, openShop, openSite, type ItemHooks, type ShopTab } from '../ui/farmWindows';
+import { itemName, openBarn, openStall, openCraft, openGemInfo, openItem, openOrders, openRush, openPlotWindow, openShop, openSite, type ItemHooks, type ShopTab } from '../ui/farmWindows';
 import { addGood, type GoodPic } from '../ui/goodArt';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
@@ -1297,24 +1297,31 @@ export class FarmScene extends Phaser.Scene {
   // ── Цепочки: корм, рецепты, амбар, заказы (задание 2) ─────────────────────────────────────────────────────
 
   private barn(at: 'barn' | 'stall') {
-    const find = () => this.save.buildings.find((b) => b.type === at)!;
-    const barn = this.save.buildings.find((b) => b.type === 'barn');
-    openBarn(this, at, {
-      ...this.buildHooks(barn?.id ?? ''),
+    const find = (type: string) => this.save.buildings.find((b) => b.type === type);
+    const move = () => this.carry(find(at)!.id);
+    if (at === 'barn')
+      return void openBarn(this, {
+        ...this.buildHooks(find('barn')?.id ?? ''),
+        // Окно открыто, новые места видны в нём: тост закрыл бы цену.
+        upgrade: () => ((b) => b && this.upgrade(b.id, true))(find('barn')),
+        move,
+        stall: find('stall') && (() => this.barn('stall')),
+      });
+    openStall(this, {
+      move,
       sell: (g, n) => {
         let coins = 0;
+        const day = dayKey(farmNow());
+        const daily = Ch.dailyGood(this.save, day) === g;
         SaveService.update((d) => {
-          coins = Ch.sell(d, g, n);
+          coins = Ch.sell(d, g, n, day);
           questEvent(d, 'farmcoins', coins);
         });
         if (!coins) return;
         this.got.sold++;
         sfx('coin');
-        track('goods_sell', { good: g, n, coins });
+        track('goods_sell', { good: g, n, coins, daily });
       },
-      // Окно открыто, новые места видны в нём: тост закрыл бы цену.
-      upgrade: () => ((b) => b && this.upgrade(b.id, true))(this.save.buildings.find((b) => b.type === 'barn')),
-      move: () => this.carry(find().id),
     });
   }
 
@@ -2018,7 +2025,8 @@ export class FarmScene extends Phaser.Scene {
     if (d.level >= 3 && beds(false).length && !tutDone('plant')) return { name: 'plant', ...swipe(false, 'plant', 'sow', () => this.got.plant > 0) };
     const at = (type: string) => d.buildings.find((b) => b.type === type);
     const rectOf = (type: string) => () => ((b) => b && this.cellsRect(b.x, b.y, F.sizeOf(b)))(this.save.buildings.find((b) => b.type === type)) ?? null;
-    const sale = () => GOODS.map((g) => this.named(`sell_${g}`)).find((o) => o) ?? null;
+    // Рука — на товар дня: он в лавке первый.
+    const sale = () => [...[Ch.dailyGood(d, dayKey(farmNow()))].flatMap((g) => g ?? []), ...GOODS].map((g) => this.named(`sell_${g}`)).find((o) => o) ?? null;
     // Доска заказов открылась: первый заказ — из того, что уже есть (до лавки: там его могли бы продать).
     if (O.ordersReady(d) && !tutDone('orders'))
       return {

@@ -6,8 +6,9 @@ import { BOOSTER_ICON } from '../data/boosters';
 import { barnBonus, hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradeLock, upgradePrice, waitLeft, whyNot } from '../farm/farm';
 import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
 import { BUILD, canUpgrade, currency, def, MAX_LEVEL, maxLevel, TOP_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
-import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
-import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, recipeLock, slots, workTime } from '../farm/chain';
+import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, RECIPES, recipesOf, STALL, type Good } from '../data/goods';
+import { dayKey } from '../data/quests';
+import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, dailyGood, flowersNear, have, jobsOf, penOf, recipeLock, slots, stallPrice, workTime } from '../farm/chain';
 import { buildDone, buildLeft, buildTime } from '../farm/build';
 import { GEM, rushPrice } from '../data/gems';
 import { farmNow } from '../farm/clock';
@@ -261,7 +262,7 @@ function moveRow(scene: Phaser.Scene, win: Window, type: ItemType, y: number, on
 /** Строка стройки: каска и сколько осталось, под ней — ролик (короче на час) и клевер. y — середина времени. */
 function buildRow(scene: Phaser.Scene, win: Window, c: Phaser.GameObjects.Container, b: Building, y: number, on: Pick<ItemHooks, 'hurryBuild' | 'rushBuild'>, title = t('upgrading')) {
   const left = () => buildLeft(b, farmNow());
-  c.add([addIcon(scene, -250, y + 4, 'helmet', 96), addTimer(scene, 40, y, left, { size: TYPE.body + 4, max: 460, wrap: (time) => `${title} · ${time}`, done: t('build_ready') })]);
+  c.add([addIcon(scene, -250, y + 4, 'helmet', 96), addTimer(scene, 40, y, left, { size: TYPE.body + 4, max: 460, wrap: (time) => `${title} · ${time}`, done: t('build_ready') }).setName('build_row')]);
   if (on.hurryBuild) {
     const go = button(scene, -115, y + 108, '', () => (win.close(), on.hurryBuild!()), 390, 'orange', 108).setName('ad_build');
     pair(scene, go, 0, -4, 'video', left() > BUILD.adMs ? `−${spanText(BUILD.adMs)}` : t('ad_hurry'), TYPE.body + 2, 340, true);
@@ -456,14 +457,19 @@ function need(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y
 
 // ── Амбар и лавка ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Амбар: что лежит и продажа — по одной штуке или всё сразу. Лавка открывает его же (at). */
-export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: Pick<ItemHooks, 'upgrade' | 'move' | 'hurryBuild' | 'rushBuild'> & { sell(g: Good, n: number): void }): Window {
-  // Высота — по числу товаров: от одного до трёх рядов.
-  const h = 1560 - 312 * (3 - Math.min(3, Math.max(1, Math.ceil(GOODS.filter((g) => have(SaveService.load(), g)).length / 3))));
-  const win = openWindow(scene, { w: 1010, h, title: itemName(at) });
+/** Амбар почти полон: пора продавать. */
+const TIGHT = 0.9;
+
+/** Амбар: что лежит, сколько места, улучшение. Продажа — в лавке. */
+export function openBarn(scene: Phaser.Scene, on: Pick<ItemHooks, 'upgrade' | 'move' | 'hurryBuild' | 'rushBuild'> & { stall?: () => void }): Window {
+  const COLS = 4;
+  const [cw, ch, gap] = [222, 214, 12];
+  // Высота — по числу товаров: от одного до четырёх рядов.
+  const rows = Math.ceil(GOODS.filter((g) => have(SaveService.load(), g)).length / COLS);
+  const h = 860 + (ch + gap) * Math.min(4, Math.max(1, rows));
+  const win = openWindow(scene, { w: 1010, h, title: itemName('barn') });
   const top = -h / 2;
-  const [cw, ch] = [298, 300];
-  const list = addScrollList(scene, 0, top + 240, 960, h - 600);
+  const list = addScrollList(scene, 0, top + 240, 960, h - 720);
   win.content.add(list);
   const update = live(
     scene,
@@ -472,36 +478,23 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: Pick<Ite
     (c) => {
       const d = SaveService.load();
       const [used, size] = [barnUsed(d), barnSize(d)];
+      const tight = used >= size * TIGHT;
       const bonus = Math.round(100 * (barnBonus(d) - 1));
       const bx = bonus ? -110 : 0;
       c.add(addProgressBar(scene, bx, top + 130, 580, 66, Math.min(1, used / size)));
       c.add(text(scene, bx, top + 126, `${used}/${size}`, TYPE.number, true).setColor(used > size ? '#ffd0c0' : '#ffffff'));
       if (bonus) pair(scene, c, 330, top + 130, 'harvest', `+${bonus}%`, TYPE.body, 220);
-      c.add(fitText(text(scene, 0, top + 205, t(used ? 'barn_note' : 'barn_empty'), TYPE.caption + 5), 880));
+      if (tight || !used) c.add(fitText(text(scene, 0, top + 205, t(used ? 'barn_tight' : 'barn_empty'), TYPE.caption + 5), 880).setName('barn_hint'));
       const goods = GOODS.filter((g) => have(d, g));
       const make = (g: Good, x: number) => () => {
-        const [y, c] = [0, scene.add.container(0, 0)];
-        const n = have(d, g);
-        c.add([card(scene, x, y, cw, ch), addGood(scene, x - 58, y - 62, g, 124), text(scene, x + 72, y - 72, `×${n}`, TYPE.number)]);
-        c.add(fitText(text(scene, x, y + 26, goodName(g), TYPE.caption + 4), cw - 30));
-        const sale = (dx: number, w: number, k: number, kind: ButtonKind, name: string) => {
-          const b = button(scene, x + dx, y + 92, '', () => {
-            on.sell(g, k);
-            update();
-          }, w, kind, 88).setName(name);
-          pair(scene, b, 0, -3, 'coin', String(PRICE[g] * k), 34, w - 30, kind !== 'cream');
-          c.add(b);
-        };
-        if (n === 1) sale(0, 250, 1, 'orange', `sell_${g}`);
-        else {
-          sale(-74, 126, 1, 'cream', `sell1_${g}`);
-          sale(64, 146, n, 'orange', `sell_${g}`);
-        }
-        return c;
+        const o = scene.add.container(0, 0);
+        o.add([card(scene, x, 0, cw, ch), addGood(scene, x - 52, -30, g, 98), fitText(text(scene, x + 54, -30, `×${have(d, g)}`, TYPE.body + 4), 92)]);
+        o.add(fitText(text(scene, x, 66, goodName(g), TYPE.caption + 3), cw - 26));
+        return o;
       };
       list.reset();
-      goods.forEach((g, i) => list.item(4 + Math.floor(i / 3) * (ch + 12), ch, make(g, ((i % 3) - 1) * (cw + 14)), g));
-      list.finish(Math.ceil(goods.length / 3) * (ch + 12));
+      goods.forEach((g, i) => list.item(4 + Math.floor(i / COLS) * (ch + gap), ch, make(g, ((i % COLS) - (COLS - 1) / 2) * (cw + gap)), g));
+      list.finish(Math.ceil(goods.length / COLS) * (ch + gap));
       const y = h / 2 - 290;
       // Окно остаётся открытым: новые места видно сразу, и можно расширить ещё раз.
       const grow = () => (on.upgrade(), update());
@@ -509,7 +502,80 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: Pick<Ite
       const price = barn ? upgradePrice(barn) : null;
       if (barn?.build) buildRow(scene, win, c, barn, y - 48, on);
       else if (barn && price !== null) upgradeButton(scene, c, d, price, y, 640, grow, t('barn_more', { n: barn.lv < MAX_LEVEL ? BARN.perLevel : BARN.more }));
-      c.add(button(scene, 0, h / 2 - 112, t('move'), () => (win.close(), on.move()), 420, 'cream', 100));
+      const { stall } = on;
+      c.add(button(scene, stall ? 240 : 0, h / 2 - 112, t('move'), () => (win.close(), on.move()), 380, 'cream', 104));
+      if (!stall) return;
+      const go = button(scene, -205, h / 2 - 112, t('sell_in_stall'), () => (win.close(), stall()), 480, tight ? 'orange' : 'cream', 104).setName('to_stall');
+      if (tight && pulse(scene, go, 0.04)) go.once('destroy', () => scene.tweens?.killTweensOf(go));
+      c.add(go);
+    },
+  );
+  return win;
+}
+
+/** Лавка: продажа. Первым — товар дня по повышенной цене. */
+export function openStall(scene: Phaser.Scene, on: { sell(g: Good, n: number): void; move(): void }): Window {
+  const today = () => dayKey(farmNow());
+  const [cw, ch, gap, big] = [298, 300, 12, 250];
+  // Порядок «товар дня — первый, остальные как в амбаре».
+  const order = (d: SaveData) => {
+    const best = dailyGood(d, today());
+    return { best, rest: GOODS.filter((g) => have(d, g) && g !== best) };
+  };
+  const first = order(SaveService.load());
+  const h = 480 + (first.best ? big + gap : 0) + (ch + gap) * Math.min(3, Math.ceil(first.rest.length / 3) || (first.best ? 0 : 1));
+  const win = openWindow(scene, { w: 1010, h, title: itemName('stall') });
+  const top = -h / 2;
+  const list = addScrollList(scene, 0, top + 180, 960, h - 370);
+  win.content.add(list);
+  const update = live(
+    scene,
+    win,
+    () => ((d) => JSON.stringify([d.barn, today(), d.stall]))(SaveService.load()),
+    (c) => {
+      const d = SaveService.load();
+      const { best, rest } = order(d);
+      c.add(fitText(text(scene, 0, top + 128, t('in_barn', { n: `${barnUsed(d)}/${barnSize(d)}` }), TYPE.body), 860).setName('stall_barn'));
+      if (!best && !rest.length) c.add(fitText(text(scene, 0, top + 340, t('stall_empty'), TYPE.body), 860));
+      const sale = (o: Phaser.GameObjects.Container, g: Good, x: number, y: number, w: number, k: number, kind: ButtonKind, name: string) => {
+        const b = button(scene, x, y, '', () => {
+          on.sell(g, k);
+          update();
+        }, w, kind, 88).setName(name);
+        pair(scene, b, 0, -3, 'coin', fmt(stallPrice(d, g, today()) * k), 34, w - 30, kind !== 'cream');
+        o.add(b);
+      };
+      const pay = (o: Phaser.GameObjects.Container, g: Good, x: number, y: number, one: number, all: number, both: number) => {
+        const n = have(d, g);
+        if (n === 1) return sale(o, g, x, y, both, 1, 'orange', `sell_${g}`);
+        sale(o, g, x - (both - one) / 2, y, one, 1, 'cream', `sell1_${g}`);
+        sale(o, g, x + (both - all) / 2, y, all, n, 'orange', `sell_${g}`);
+      };
+      const daily = (g: Good) => () => {
+        const o = scene.add.container(0, 0);
+        const w = 3 * cw + 2 * 14;
+        o.add([card(scene, 0, 0, w, big, false, 0xf0a020), addGood(scene, -345, 0, g, 180)]);
+        const badge = fitText(text(scene, 105, -82, `${t('day_good')} ×${fmt(STALL.mult)}`, TYPE.body, true), 590);
+        const g0 = scene.add.graphics();
+        g0.fillStyle(0xe2571f, 1).fillRoundedRect(105 - badge.displayWidth / 2 - 26, -82 - 30, badge.displayWidth + 52, 60, 30);
+        o.add([g0, badge.setName('day_good')]);
+        o.add(fitText(text(scene, -215, -14, `${goodName(g)} ×${have(d, g)}`, TYPE.body + 4).setOrigin(0, 0.5), 630));
+        pay(o, g, 105, 66, 220, 380, 624);
+        return o;
+      };
+      const make = (g: Good, x: number) => () => {
+        const o = scene.add.container(0, 0);
+        o.add([card(scene, x, 0, cw, ch), addGood(scene, x - 58, -62, g, 124), fitText(text(scene, x + 72, -72, `×${have(d, g)}`, TYPE.number), 120)]);
+        o.add(fitText(text(scene, x, 26, goodName(g), TYPE.caption + 4), cw - 30));
+        pay(o, g, x, 92, 126, 146, 276);
+        return o;
+      };
+      list.reset();
+      const from = best ? big + gap : 0;
+      if (best) list.item(4, big, daily(best), best);
+      rest.forEach((g, i) => list.item(4 + from + Math.floor(i / 3) * (ch + gap), ch, make(g, ((i % 3) - 1) * (cw + 14)), g));
+      list.finish(from + Math.ceil(rest.length / 3) * (ch + gap));
+      c.add(button(scene, 0, h / 2 - 104, t('move'), () => (win.close(), on.move()), 420, 'cream', 100).setName('stall_move'));
     },
   );
   return win;

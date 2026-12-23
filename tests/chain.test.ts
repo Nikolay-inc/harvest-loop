@@ -1,7 +1,7 @@
 // Цепочки производства (задание 2): амбар, корм, рецепты, продажа, заказы.
 import { describe, expect, it } from 'vitest';
 import { BUILD, ITEM_TYPES, def, type Seed } from '../src/data/buildings';
-import { BARN, GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
+import { BARN, GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, STALL, type Good } from '../src/data/goods';
 import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
 import { oldStart } from '../src/farm/legacy';
@@ -10,6 +10,7 @@ import { emptySave, migrate, type SaveData } from '../src/state/save';
 
 const MIN = 60_000;
 const H = 60 * MIN;
+const DAY = '2027-01-05';
 const farm = (over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), plots: Array(36).fill(true), level: 90, harvest: 99_999, barn: {}, flags: { first_coop: true }, ...over });
 /** Поставить постройку в стороне от дорожек; road — у самой дороги. */
 function add(d: SaveData, type: string, lv = 1, road = false) {
@@ -66,11 +67,44 @@ describe('амбар', () => {
     expect(back.buildings.find((b) => b.type === 'house')!.lv).toBe(5);
   });
   it('продажа — сразу по цене лавки, не больше, чем есть', () => {
-    const d = farm({ coins: 0, barn: { egg: 3 } });
-    expect(Ch.sell(d, 'egg', 5)).toBe(3 * PRICE.egg);
+    // Яйца уже не товар дня: сегодня по повышенной цене продавали молоко.
+    const d = farm({ coins: 0, barn: { egg: 3 }, stall: { day: DAY, good: 'milk' } });
+    expect(Ch.sell(d, 'egg', 5, DAY)).toBe(3 * PRICE.egg);
     expect(d.coins).toBe(3 * PRICE.egg);
     expect(d.barn).toEqual({});
-    expect(Ch.sell(d, 'egg', 1)).toBe(0);
+    expect(Ch.sell(d, 'egg', 1, DAY)).toBe(0);
+  });
+  it('товар дня: один на весь день, завтра другой, только из того, что есть', () => {
+    const barn = { egg: 5, milk: 5, wheat: 5, bread: 5, honey: 5 };
+    const d = farm({ barn });
+    const best = Ch.dailyGood(d, DAY)!;
+    expect(Object.keys(barn)).toContain(best);
+    // Перезапуск, другое количество и порядок товаров ничего не меняют.
+    expect(Ch.dailyGood(migrate(JSON.parse(JSON.stringify(d))), DAY)).toBe(best);
+    expect(Ch.dailyGood(farm({ barn: { honey: 1, bread: 9, wheat: 2, milk: 1, egg: 1 } }), DAY)).toBe(best);
+    const month = Array.from({ length: 30 }, (_, k) => Ch.dailyGood(d, `2027-01-${String(k + 1).padStart(2, '0')}`));
+    expect(new Set(month).size).toBe(5);
+    expect(month.some((g, k) => k && g !== month[k - 1])).toBe(true);
+    // Кончился, а его ещё не продавали, — другой.
+    delete d.barn[best];
+    expect(Ch.dailyGood(d, DAY)).not.toBe(best);
+    expect(Ch.dailyGood(d, DAY)).not.toBeNull();
+    expect(Ch.dailyGood(farm(), DAY)).toBeNull();
+  });
+  it('товар дня стоит в полтора раза дороже, остальное — как обычно; распродать всё так нельзя', () => {
+    const d = farm({ coins: 0, barn: { egg: 4, milk: 4, bread: 4 } });
+    const best = Ch.dailyGood(d, DAY)!;
+    const price = Math.round(PRICE[best] * STALL.mult);
+    expect(STALL.mult).toBe(1.5);
+    expect(Ch.sell(d, best, 1, DAY)).toBe(price);
+    expect(Ch.sell(d, best, 9, DAY)).toBe(3 * price);
+    // Продан весь — до завтра по повышенной цене ничего; появился снова — опять он.
+    expect(Ch.dailyGood(d, DAY)).toBeNull();
+    const next = GOODS.find((g) => d.barn[g])!;
+    expect(Ch.sell(d, next, 1, DAY)).toBe(PRICE[next]);
+    d.barn[best] = 1;
+    expect(Ch.dailyGood(migrate(JSON.parse(JSON.stringify(d))), DAY)).toBe(best);
+    expect(Ch.dailyGood(d, '2027-01-06')).not.toBeNull();
   });
   it('уровень кладёт по единице за полный прицеп, не больше 3, поровну культур, и сверх вместимости', () => {
     const d = farm();

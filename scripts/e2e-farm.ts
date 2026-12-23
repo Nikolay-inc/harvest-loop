@@ -2,7 +2,6 @@
 // участок, районы; скриншоты — e2e-out/farm-*.png. Падает при ошибке в консоли или если сохранение не то, что ждали.
 //   --items  только лист всех предметов каталога (картинки или рисунок кодом) → e2e-out/items.png
 //   --skins  только 12 моделей тракторов → e2e-out/skins.png
-import { GOODS } from '../src/data/goods';
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import sharp from 'sharp';
@@ -10,7 +9,8 @@ import { createServer } from 'vite';
 import { solve, type MarketData } from '../src/core/market';
 import { def, ITEM_TYPES } from '../src/data/buildings';
 import { PLOT_LEVELS } from '../src/farm/map';
-import { BARN } from '../src/data/goods';
+import { BARN, GOODS, PRICE, STALL, type Good } from '../src/data/goods';
+import { dailyGood } from '../src/farm/chain';
 import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
 import { LANES, PASS } from '../src/data/pass';
@@ -1054,10 +1054,42 @@ try {
       const cash = d.coins;
       await click(page, await cell(page, 7, 11));
       await shot(page, `stall-${w}`);
+      const seen = (names: string[]) => page.evaluate((names) => names.filter((n) => (window as any).game.scene.getScene('Farm').named(n)), names);
+      const day = dayKey(Date.now());
+      const best = dailyGood(d, day)!;
+      const cost = (g: Good) => Math.round(PRICE[g] * (g === best ? STALL.mult : 1));
+      expect((await seen(['day_good', `sell_${best}`, 'upgrade', 'build_row', 'to_stall'])).join() === `day_good,sell_${best}`, `${w}: лавка — продажа и товар дня (${best}), улучшения амбара нет`);
       await click(page, await ui(page, "s.named('sell1_egg')"));
       await click(page, await ui(page, "s.named('sell_milk')"));
+      const milk = d.barn.milk!;
+      const egg = d.barn.egg!;
       d = await state(page);
-      expect(d.coins === cash + 7 + 11 * 12 && d.barn.egg === 5 && !d.barn.milk, `${w}: яйцо и всё молоко проданы`);
+      expect(milk > 1 && d.coins === cash + cost('egg') + milk * cost('milk') && d.barn.egg === egg - 1 && !d.barn.milk, `${w}: яйцо и всё молоко проданы, ${best} — дороже`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      // Амбар строится: в лавке об этом ни слова, а в амбаре — таймер и ни одной кнопки продажи.
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((q: any) => (q.buildings.find((b: any) => b.type === 'barn').build = { from: Date.now(), end: Date.now() + 28 * 60_000, up: true }));
+      });
+      await click(page, await cell(page, 7, 11));
+      await shot(page, `stall-building-${w}`);
+      expect(!(await seen(['upgrade', 'build_row'])).length && !!(await seen(['stall_barn'])).length, `${w}: амбар строится — в лавке стройки нет`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').barn('barn'));
+      await go(page, 700);
+      await shot(page, `barn-building-${w}`);
+      const sales = GOODS.flatMap((g) => [`sell_${g}`, `sell1_${g}`]);
+      expect((await seen(['build_row', 'to_stall', ...sales])).join() === 'build_row,to_stall', `${w}: в амбаре — стройка, продажи нет`);
+      await click(page, await ui(page, "s.named('to_stall')"), 900);
+      expect((await seen(['stall_barn', 'build_row'])).join() === 'stall_barn', `${w}: «Продать в лавке» открывает лавку`);
+      await page.keyboard.press('Escape');
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((q: any) => delete q.buildings.find((b: any) => b.type === 'barn').build);
+      });
+      await go(page, 400);
       await page.keyboard.press('Escape');
       await go(page, 400);
       // Доска: выполнить, выбросить.
@@ -1219,14 +1251,14 @@ try {
       await shot(page, `scroll-deco-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
-      // Амбар: продаём из нижнего ряда.
-      await page.evaluate(`import('/src/ui/farmWindows.ts').then((m) => void m.openBarn(${f}, 'barn', { sell: (g, n) => (window.hlSold = [g, n]), upgrade() {}, move() {} }))`);
+      // Лавка: продаём из нижнего ряда.
+      await page.evaluate(`import('/src/ui/farmWindows.ts').then((m) => void m.openStall(${f}, { sell: (g, n) => (window.hlSold = [g, n]), move() {} }))`);
       await go(page, 600);
       await shot(page, `scroll-barn-${w}`);
       await flick(-150);
       await go(page, 2500);
       await click(page, await ui(page, named('sell_bread')), 400);
-      expect(String(await page.evaluate('window.hlSold')) === 'bread,5', `${w}: амбар — товар из нижнего ряда продаётся`);
+      expect(String(await page.evaluate('window.hlSold')) === 'bread,5', `${w}: лавка — товар из нижнего ряда продаётся`);
       await shot(page, `scroll-barn-end-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
@@ -2229,7 +2261,7 @@ try {
         await page.evaluate(() => void ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 33));
         await go(page, 400);
         const bad: string[] = [];
-        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`], ...priced.map((b) => [`price-${b.type}`, `${f}.tapItem(${f}.save.buildings.find((b) => b.id === '${b.id}'))`])]) {
+        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`], ['barn', `${f}.barn('barn')`], ['stall', `${f}.barn('stall')`], ...priced.map((b) => [`price-${b.type}`, `${f}.tapItem(${f}.save.buildings.find((b) => b.id === '${b.id}'))`])]) {
           await page.evaluate(open.startsWith('import') ? open : `void ${open}`);
           await go(page, 500);
           bad.push(...(await page.evaluate(outside)), ...(await page.evaluate(onBorder)).map((t) => `на рамке: ${t}`));

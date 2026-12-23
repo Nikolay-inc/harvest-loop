@@ -5,7 +5,7 @@
 // переставленная потом дорожка на начатое не влияет. Рецепты идут по очереди, животных кормят всех сразу.
 
 import { def, MAX_LEVEL, SEEDS, type Seed } from '../data/buildings';
-import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, levelOf, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good } from '../data/goods';
+import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, levelOf, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good, STALL } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { isSite } from './build';
 import { hasAccess, sizeOf, typeOf } from './farm';
@@ -36,13 +36,34 @@ export function take(d: SaveData, g: Good, n: number): boolean {
   return true;
 }
 
-/** Продать через лавку: сразу, по базовой цене. Возвращает монеты. */
-export function sell(d: SaveData, g: Good, n: number): number {
+/** Постоянное для дня случайное число товара: по нему решается, что сегодня товар дня. */
+function luck(day: string, g: Good): number {
+  let h = 2166136261;
+  for (const c of `${day}:${g}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+/**
+ * Товар дня — из того, что лежит в амбаре. Пока его не продавали, он может смениться (кончился — берём другой), а после
+ * первой продажи закреплён до конца дня: иначе по повышенной цене по очереди ушло бы всё.
+ */
+export function dailyGood(d: SaveData, day: string): Good | null {
+  const sold = d.stall.day === day ? (d.stall.good as Good) : null;
+  if (sold) return have(d, sold) ? sold : null;
+  return GOODS.filter((g) => have(d, g)).sort((a, b) => luck(day, a) - luck(day, b))[0] ?? null;
+}
+/** Цена за штуку в лавке сегодня. */
+export const stallPrice = (d: SaveData, g: Good, day: string) => (dailyGood(d, day) === g ? Math.round(PRICE[g] * STALL.mult) : PRICE[g]);
+
+/** Продать в лавке; возвращает монеты (0 — продавать нечего). */
+export function sell(d: SaveData, g: Good, n: number, day: string): number {
   const k = Math.min(Math.max(0, Math.floor(n)), have(d, g));
+  const price = stallPrice(d, g, day);
+  const daily = dailyGood(d, day) === g;
   if (!k || !take(d, g, k)) return 0;
-  const coins = k * PRICE[g];
-  d.coins += coins;
-  return coins;
+  if (daily) d.stall = { day, good: g };
+  d.coins += k * price;
+  return k * price;
 }
 
 /**

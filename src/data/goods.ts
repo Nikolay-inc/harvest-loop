@@ -170,6 +170,8 @@ export const BED_YIELD = { n: 2 };
  * цена coins, каждое следующее дороже на step. max — только защита сохранения от мусора.
  */
 export const BARN = { base: 150, perLevel: 40, more: 50, early: [300, 400], coins: 500, step: 250, max: 999 };
+/** Лавка: товар дня дороже обычного во столько раз. */
+export const STALL = { mult: 1.5 };
 /** Подъезд и клумбы у пасеки ускоряют: доля времени. */
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };

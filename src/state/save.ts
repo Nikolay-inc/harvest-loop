@@ -12,7 +12,7 @@ import type { Reward } from '../data/chests';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 import { knownFlags } from '../farm/newbie';
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -195,6 +195,8 @@ export interface SaveData {
   shop: ShopState;
   daily: DailyState;
   market: MarketState;
+  /** Товар дня в лавке: какой уже продавали и в какой день. */
+  stall: { day: string; good: string };
   pass: PassState;
   offer: OfferState;
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
@@ -236,6 +238,7 @@ export const emptySave = (now = new Date()): SaveData => ({
   shop: emptyShop(),
   daily: { day: '', streak: 0, level: '', stars: 0, note: '' },
   market: { event: -1, stage: 0, beds: 0, help: 0 },
+    stall: { day: '', good: '' },
   pass: emptyPass(),
   offer: emptyOffer(),
   flags: {},
@@ -412,6 +415,7 @@ export function normalize(raw: Raw): SaveData {
     d.daily.streak = Math.min(7, count(raw.daily.streak));
     d.daily.stars = count(raw.daily.stars);
   }
+  if (isObj(raw.stall) && typeof raw.stall.day === 'string' && GOODS.includes(raw.stall.good as Good)) d.stall = { day: raw.stall.day, good: raw.stall.good as Good };
   if (isObj(raw.market)) {
     d.market = { event: raw.market.event === -1 ? -1 : count(raw.market.event), stage: Math.min(15, count(raw.market.stage)), beds: count(raw.market.beds), help: count(raw.market.help) };
   }
@@ -481,6 +485,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   12: toTwoByTwo,
   13: (d) => d,
   14: (d) => ({ ...d, flags: { ...(isObj(d.flags) ? d.flags : {}), ...knownFlags(count(d.level, 1), isObj(d.flags) ? d.flags : {}) } }),
+  15: (d) => ({ ...d, stall: { day: '', good: '' } }),
 };
 
 /**

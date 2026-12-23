@@ -121,8 +121,10 @@ function play(perDay: number, seed = 7, season = false) {
     for (const o of d.orders.list) for (const [g, n] of o.want) add(g, n);
     return need;
   }
+  /** Который день в расчёте: от него зависит товар дня в лавке. */
+  let selling = '';
   function sell(g: Good, n: number) {
-    const got = Ch.sell(d, g, Math.floor(n));
+    const got = Ch.sell(d, g, Math.floor(n), selling);
     week('farmcoins', got);
     earned.sellCoins += got;
   }
@@ -270,6 +272,7 @@ function play(perDay: number, seed = 7, season = false) {
     for (const [i, h] of VISITS.entries()) {
       const now = START + (day * 24 + h) * H;
       const today = dayKey(now);
+      selling = today;
       // «Ярмарка»: сезон и неделя; одно задание из шести игрок не делает.
       const was = d.pass.week;
       const tasks = d.pass.tasks;
