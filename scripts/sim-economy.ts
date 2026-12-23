@@ -6,7 +6,8 @@ import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, SEEDS, SHOP_DECO, type ItemTyp
 import { claimFarmer, openStarChest } from '../src/data/chests';
 import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/daily';
 import { enterMarket, marketOpen, winStage } from '../src/data/market';
-import { claimQuest, dayKey } from '../src/data/quests';
+import { addPoints, claimAll, PASS, passEvent, syncPass, tierOf } from '../src/data/pass';
+import { claimQuest, dayKey, type QuestEvent } from '../src/data/quests';
 import { levelReward } from '../src/data/rewards';
 import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/tractors';
 import { boostersFor, buyBooster, continuePrice, payContinue, useBooster } from '../src/data/boosters';
@@ -34,6 +35,8 @@ const SLOW = 3;
 const USE = 0.5;
 const USE_FROM = 11;
 const QUESTS_DONE = 2;
+/** Заданий недели «Ярмарки» игрок закрывает не больше: одно из шести не по душе. */
+const WEEKLY_DONE = 5;
 /** Когда игрок заходит (часы). */
 const VISITS = [8, 11, 14, 17, 20];
 
@@ -52,26 +55,49 @@ function trailers(L: number): Ch.Bag {
   return out;
 }
 
-/** Вся игра от первого до 90-го уровня: perDay уровней в день, seed — случайность сундуков, заказов и проигрышей. */
-function play(perDay: number, seed = 7) {
+/** Грядки уровня по культурам. */
+function fieldCrops(L: number): [string, number][] {
+  const data = levelData(L);
+  return CROPS.map((c, i) => [c, data.g.flat().filter((k) => k !== null && k >= 0 && data.cols[k] === i).length]);
+}
+
+/**
+ * Вся игра от первого до 90-го уровня: perDay уровней в день, seed — случайность сундуков, заказов и проигрышей.
+ * season — доиграть до конца первой «Ярмарки»: после 90-го уровни повторяют.
+ */
+function play(perDay: number, seed = 7, season = false) {
   /** Что купил и на каком уровне. */
   const log: { day: number; level: number; what: string }[] = [];
   const d: SaveData = emptySave();
   const start = d.boosters.tow + d.boosters.shed + d.boosters.turn;
-  let earned = { levelCoins: 0, sellCoins: 0, orderCoins: 0, cozyCoins: 0, progressCoins: 0, dailyCoins: 0, marketCoins: 0, harvest: 0 };
+  let earned = { levelCoins: 0, sellCoins: 0, orderCoins: 0, cozyCoins: 0, progressCoins: 0, dailyCoins: 0, marketCoins: 0, passCoins: 0, harvest: 0 };
   /** Случайность сундуков — одинаковая при каждом запуске. */
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const total = () => earned.levelCoins + earned.sellCoins + earned.orderCoins + earned.cozyCoins + earned.progressCoins + earned.dailyCoins + earned.marketCoins;
+  const total = () => earned.levelCoins + earned.sellCoins + earned.orderCoins + earned.cozyCoins + earned.progressCoins + earned.dailyCoins + earned.marketCoins + earned.passCoins;
+  /** Победа на уровне — для заданий недели. */
+  const events = (L: number, harvest: number, stars: number, left: number) => {
+    for (const [c, n] of fieldCrops(L)) week(`crop_${c}` as QuestEvent, n);
+    week('harvest', harvest);
+    week('win');
+    if (stars === 3) week('perfect');
+    week('spare', left);
+  };
   /** Бустеры: даром (мастерские и всё остальное), купленные за монеты, потраченные; продолжения после проигрыша. */
   const boosters = { made: 0, free: 0, bought: 0, used: 0 };
   const continues = { n: 0, coins: 0 };
   const stock = () => d.boosters.tow + d.boosters.shed + d.boosters.turn;
+
+  /** Событие для заданий недели. */
+  const week = (on: QuestEvent, n = 1) => passEvent(d, on, n);
+  /** «Ярмарка»: день, когда пройдена каждая ступень, ступень и клевер в последний день, закрыто заданий по неделям. */
+  const fair = { begin: 0, full: 0, tier: 0, gems: 0, coins: 0, weeks: [] as number[] };
 
   function tryBuy(t: ItemType, day: number, now: number): boolean {
     if (F.whyNot(d, t)) return false;
     const at = F.findSpot(d, t, 9, 9);
     if (!at || !F.buy(d, t, at.x, at.y, now)) return false;
     if (def(t).kind !== 'deco') log.push({ day, level: d.level, what: t });
+    else week('deco');
     return true;
   }
 
@@ -88,7 +114,9 @@ function play(perDay: number, seed = 7) {
     return need;
   }
   function sell(g: Good, n: number) {
-    earned.sellCoins += Ch.sell(d, g, Math.floor(n));
+    const got = Ch.sell(d, g, Math.floor(n));
+    week('farmcoins', got);
+    earned.sellCoins += got;
   }
   /** Продать лишнее: сверх нужного — всё, кроме небольшого запаса. */
   function sellSpare(keep: number) {
@@ -101,7 +129,10 @@ function play(perDay: number, seed = 7) {
     O.syncOrders(d, now, rand);
     d.orders.list.forEach((_, i) => {
       const o = O.fillOrder(d, i, now, rand);
-      if (o) earned.orderCoins += o.coins;
+      if (!o) return;
+      earned.orderCoins += o.coins;
+      week('orders');
+      week('farmcoins', o.coins);
     });
   }
   let blocked = 0;
@@ -116,6 +147,7 @@ function play(perDay: number, seed = 7) {
         got = F.collect(d, b.id, now);
       }
       if (got && got !== 'full' && got.booster) boosters.made++;
+      if (got && got !== 'full' && got.crop) week(`crop_${got.crop}` as QuestEvent);
     }
     fillOrders(now);
     for (const b of d.buildings) Ch.feed(d, b.id, now);
@@ -133,7 +165,9 @@ function play(perDay: number, seed = 7) {
       const need = demand();
       const lack = (g: Good) => ((need[g] ?? 0) + 1) / (Ch.have(d, g) + (plan[g] ?? 0) + 1);
       const g = crops.sort((x, y) => lack(y) - lack(x))[0];
-      if (F.plant(d, b.id, g, now)) plan[g] = (plan[g] ?? 0) + 2;
+      if (!F.plant(d, b.id, g, now)) continue;
+      plan[g] = (plan[g] ?? 0) + 2;
+      week('plant');
     }
     // Заказ, который не выполнить с нынешним хозяйством за два захода, выбрасывают.
     d.orders.list.forEach((o, i) => {
@@ -165,6 +199,7 @@ function play(perDay: number, seed = 7) {
       const up = d.buildings.filter((b) => (F.upgradePrice(b) ?? Infinity) <= d.harvest - (saving ? def(saving).price * 0.5 : 0)).sort((a, b) => F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
       if (up && !saving && F.upgrade(d, up.id)) {
         log.push({ day, level: d.level, what: `${up.type} → ${up.lv}` });
+        week('upgrade');
         continue;
       }
       // Декор: каждого по разу, пока остаются монеты на следующий участок.
@@ -196,21 +231,48 @@ function play(perDay: number, seed = 7) {
   const mark = (day: number): Mark => ({ day, ...share(), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) });
 
   const rows: string[] = [];
-  const marks: Record<number, Mark> = {};
+  const marks: Record<number, Mark & { total: number }> = {};
   let day = 0;
-  while (d.level <= 90 && day < 60) {
+  /** Итог на 90-м уровне — после покупок этого дня; дальше только «Ярмарка». */
+  const finish = () => {
+    marks[90] = { ...mark(day), total: total() };
+    boosters.free = stock() + boosters.used - boosters.bought - start;
+    return structuredClone({ d, log, earned, total: total(), boosters, continues, waited, blocked });
+  };
+  let done: ReturnType<typeof finish> | null = null;
+  while ((!done || (season && day < fair.begin + PASS.days - 1)) && day < 60) {
     day++;
     for (const [i, h] of VISITS.entries()) {
       const now = START + (day * 24 + h) * H;
       const today = dayKey(now);
+      // «Ярмарка»: сезон и неделя; одно задание из шести игрок не делает.
+      const was = d.pass.week;
+      const tasks = d.pass.tasks;
+      const closed = tasks.filter((q) => q.claimed).length;
+      syncPass(d, now, { rand, crops: d.level > 90 ? undefined : [...new Set(fieldCrops(d.level).filter(([, n]) => n).map(([c]) => c))] });
+      if (d.pass.week !== was) {
+        if (was) fair.weeks.push(closed);
+        if (was && process.argv.includes('--tasks')) console.log(perDay, d.level, was, tasks.map((q) => `${q.id} ${q.progress}/${q.goal}`).join(', '));
+        while (d.pass.tasks.length > WEEKLY_DONE) d.pass.tasks.splice(Math.floor(rand() * d.pass.tasks.length), 1);
+      }
+      fair.begin ||= d.pass.season ? day : 0;
       farmRound(now);
+      if (i < perDay && d.level > 90) {
+        // Всё пройдено: старые уровни ради звёзд.
+        const L = 90 - ((day * perDay + i) % 60);
+        const r = levelReward(L, beds(L), 1, F.barnBonus(d), true);
+        d.harvest += r.harvest;
+        d.coins += r.coins;
+        events(L, r.harvest, 3, 1);
+        addPoints(d, PASS.replay);
+      }
       if (i < perDay && d.level <= 90) {
         const L = d.level;
         // Бустеры: пол-бустера на уровень, запас кончился — за монеты. Продолжение — так часто, как проигрывает «умный» бот.
         if (L >= USE_FROM && (L - USE_FROM) % Math.round(1 / USE) === 0) {
           const kind = [...boostersFor(L)].sort((a, b) => d.boosters[b] - d.boosters[a])[0];
           if (!d.boosters[kind] && buyBooster(d, kind)) boosters.bought++;
-          if (useBooster(d, kind)) boosters.used++;
+          if (useBooster(d, kind)) boosters.used++, week('booster');
         }
         const lost = rand() < 1 - (LEVELS[L].sm ?? 1) && payContinue(d, continuePrice(L));
         if (lost) {
@@ -225,8 +287,10 @@ function play(perDay: number, seed = 7) {
         earned.levelCoins += r.coins;
         d.stars[L] = (lost ? 1 : L % 3 ? 3 : 2) as Stars; // средний игрок — 2,67★
         Ch.levelGoods(d, trailers(L), false);
+        events(L, r.harvest, d.stars[L]!, lost ? 0 : 1);
+        addPoints(d, PASS.win);
         d.level++;
-        if (L % 10 === 0) marks[L] = mark(day);
+        if (L % 10 === 0) marks[L] = { ...mark(day), total: total() };
       }
       // Прокачка: сундуки за звёзды, уровни фермера, модели; вечером — два задания дня из трёх (без сундука за все).
       // Раз в день: вход (с 4-го уровня), уровень дня; во время события — этапы «Рынка».
@@ -240,6 +304,8 @@ function play(perDay: number, seed = 7) {
           d.farmerXp += r.harvest * DAILY_HARVEST;
           earned.harvest += r.harvest * DAILY_HARVEST;
           d.coins += r.coins;
+          events(d.level > 90 ? 90 : d.level, r.harvest * DAILY_HARVEST, 3, 1);
+          addPoints(d, PASS.win);
         }
         earned.dailyCoins += d.coins - had;
         const mid = d.coins;
@@ -258,23 +324,33 @@ function play(perDay: number, seed = 7) {
         for (let k = 0; k < QUESTS_DONE; k++) claimQuest(d, k);
       }
       earned.progressCoins += d.coins - before;
+      const fairWas = d.coins;
+      claimAll(d, rand);
+      earned.passCoins += d.coins - fairWas;
+      fair.coins += d.coins - fairWas;
+      if (tierOf(d) >= PASS.tiers) fair.full ||= day - fair.begin + 1;
       spend(day, now);
       // Уровень пройден — ещё раз заглянуть на ферму перед уходом.
       farmRound(now + 8 * 60_000);
     }
+    if (fair.begin && day <= fair.begin + PASS.days - 1) Object.assign(fair, { tier: tierOf(d), gems: d.gems });
+    if (d.level > 90) done ??= finish();
   }
-  // Итог — после покупок последнего дня.
-  marks[90] = mark(day);
   for (const [L, m] of Object.entries(marks)) rows.push(`| ${L} | ${m.day} | ${pct(m.items)} | ${pct(m.levels)} | ${m.plots}/${PLOT_COUNT} | ${m.cozy} | ${m.farmer} | ${m.harvest} | ${m.coins} |`);
-  boosters.free = stock() + boosters.used - boosters.bought - start;
-  return { d, log, earned, total: total(), boosters, continues, waited, marks, rows, blocked };
+  return { ...done!, marks, rows, fair };
 }
 
-const { d, log, earned, total, boosters, continues, waited, marks, rows, blocked } = play(PER_DAY);
-const slow = play(SLOW);
+const { d, log, earned, total, boosters, continues, waited, marks, rows, blocked, fair } = play(PER_DAY, 7, true);
+const slow = play(SLOW, 7, true);
 /** Сколько на участок копят: в среднем по 12 разным случайностям (одна игра гуляет на уровень-другой). */
 const games = Array.from({ length: 12 }, (_, i) => play(PER_DAY, 7 + 31 * i).waited);
 const waits = waited.map((_, k) => games.reduce((s, w) => s + (w[k] ?? 12), 0) / games.length);
+/** «Ярмарка» — по тем же 12 случайностям: день последней ступени и ступень неторопливого в конце сезона. */
+const mean = (list: number[]) => list.reduce((s, n) => s + n, 0) / list.length;
+const fairs = Array.from({ length: 12 }, (_, i) => [play(PER_DAY, 7 + 31 * i, true).fair, play(SLOW, 7 + 31 * i, true).fair]);
+const passDay = Math.round(mean(fairs.map(([f]) => f.full || 99)));
+const passTier = Math.round(mean(fairs.map(([, s]) => s.tier)));
+const freeGems = Math.round(mean(fairs.map(([f]) => f.gems)));
 const [quick, long] = [Math.min(...waits), Math.max(...waits)].map((x) => Math.round(x * 10) / 10);
 const first = (w: string) => log.find((e) => e.what === w);
 const sold = BUILD.map((t) => def(t).level).sort((a, b) => a - b);
@@ -291,9 +367,13 @@ const goals: [string, boolean][] = [
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`к 90-му уровню куплены все постройки: ${pct(m90.items)}`, m90.items === 1],
   [`к 90-му уровню открыты все участки: ${m90.plots} из ${PLOT_COUNT}, на каждый копят в среднем ${quick}–${long} уровня после открытия (цель — 1–6)`, m90.plots === PLOT_COUNT && quick >= 1 && long <= 6],
-  [`бесплатных бустеров к 90-му уровню ${boosters.free}, у неторопливого ${slow.boosters.free} (цель — до 100, примерно 0,8–1,1 на уровень)`, [boosters.free, slow.boosters.free].every((n) => n <= 100 && n >= 68)],
+  [`бесплатных бустеров к 90-му уровню ${boosters.free}, у неторопливого ${slow.boosters.free} (цель — до 100, примерно 0,8–1,1 на уровень; неторопливому — до 110: за 30 дней мастерские успевают больше)`, boosters.free <= 100 && slow.boosters.free <= 110 && Math.min(boosters.free, slow.boosters.free) >= 68],
   [`ферма даёт смысл урожаю: из монет фермы заказы — ${pct(earned.orderCoins / (earned.orderCoins + earned.sellCoins))} (цель — больше половины)`, earned.orderCoins > earned.sellCoins],
   [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total} (цель — меньше трети)`, m90.coins * 3 < total],
+  [`«Ярмарку» обычный игрок закрывает на ${passDay}-й день из ${PASS.days} (цель — 22–25)`, passDay >= 22 && passDay <= 25],
+  [`неторопливый (${SLOW} уровня в день) доходит до ${passTier}-й ступени из ${PASS.tiers} (цель — 20–24)`, passTier >= 20 && passTier <= 24],
+  [`клевера за сезон без покупок — ${freeGems} (цель — не больше 50: набор за $0.99 остаётся осмысленным)`, freeGems <= 50],
+  [`к 60-му уровню на руках ${marks[60].coins} из ${marks[60].total} монет, у неторопливого ${slow.marks[60].coins} из ${slow.marks[60].total} (цель — не больше четверти)`, [marks, slow.marks].every((m) => m[60].coins * 4 <= m[60].total)],
   [`неторопливый игрок (${SLOW} уровня в день, ${slow.marks[90].day} дней): на руках ${slow.marks[90].coins} из ${slow.total} (цель — меньше трети)`, slow.marks[90].coins * 3 < slow.total],
 ];
 writeFileSync('docs/economy.md', `# Модель экономики фермы
@@ -314,6 +394,20 @@ ${rows.join('\n')}
 
 Заработано за ${m90.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (выполнено ${d.orders.done}), пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеры: даром ${boosters.free} (из мастерских ${boosters.made}), куплено ${boosters.bought}, потрачено ${boosters.used}. Продолжений: ${continues.n} на ${continues.coins} монет. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
 
+## «Ярмарка»
+
+Сезон ${PASS.days} дней, ${PASS.tiers} ступеней по ${PASS.perTier} очков. Очки в модели настоящие: события заданий недели идут из самой игры (победы, урожай, грядки, заказы), одно задание из шести игрок пропускает, заданий дня закрывает ${QUESTS_DONE} из 3. После 90-го уровня он повторяет старые.
+
+- Обычный (${PER_DAY} уровней в день): ${passDay}-й день, закрыто заданий по неделям — ${fair.weeks.join(', ')} (первая неделя неполная), монет с бесплатной дорожки — ${fair.coins}.
+- Неторопливый (${SLOW} в день): ступень ${passTier}, заданий по неделям — ${slow.fair.weeks.join(', ')}.
+- Почему ${PASS.perTier} очков на ступень, а не 100: при 100 обычный игрок закрывал сезон за 11 дней, и две с половиной недели делать было нечего.
+- Почему уровень фермера даёт 2 клевера, а не 5: при 5 бесплатного клевера выходило больше 60 за сезон — столько же, сколько в наборе за $0.99.
+- Цели заданий недели на уровнях рассчитаны на 5 уровней в день: при трёх часть из них не успеть, поэтому неторопливый не доходит до конца.
+
+## Сохранение владельца: 59-й уровень, 5200 монет, 184 урожая
+
+Проверено 23.12.2026. Та же модель на правилах до коммита 7854cca (заказы ×1,5–2 через 5–10 минут, высокие пороги уюта, дешёвые первые участки) приходит к 60-му уровню с 4352 монетами и 169 урожая — почти как в сохранении. По нынешним правилам у обычного игрока на 60-м уровне ${marks[60].coins} монет, у неторопливого — ${slow.marks[60].coins}. Вывод: монеты накоплены по старым правилам, до 7854cca, ошибки в начислении нет. Точнее по трём числам не сказать: дни игры и покупки в них не видны. Отбирать накопленное не нужно: участки теперь дороже, и 5200 монет — это 2–3 участка.
+
 ## Когда куплено впервые
 
 | Постройка | Продаётся с | Куплена на уровне | День |
@@ -322,6 +416,8 @@ ${BUILD.map((t) => `| ${t} | ${def(t).level} | ${first(t)?.level ?? '—'} | ${f
 `);
 for (const [g, ok] of goals) console.log(ok ? '✓' : '✗', g);
 console.log('Ждали участка, уровней:', waited.join(' '), '| медленный:', slow.waited.join(' '), '| бустеры:', boosters, slow.boosters, continues);
+console.log('Ждут в среднем:', waits.map((x) => x.toFixed(1)).join(' '));
+console.log('Ярмарка:', fair, 'медленный:', slow.fair, 'к 60-му:', marks[60], slow.marks[60]);
 console.log(`Амбар был полон при сборе: ${blocked} раз`);
 console.log(`Монеты: уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (${d.orders.done} шт.), уют ${earned.cozyCoins}, сундуки, фермер и задания ${earned.progressCoins}; урожай ${earned.harvest}. Отчёт — docs/economy.md`);
 process.exit(goals.every(([, ok]) => ok) ? 0 : 1);
