@@ -90,6 +90,13 @@ Reply only with the image.
 | 59 | animals\_new.png | 1248×832 | sprites 3×2 | animals | duck, goat, rabbit, duck\_eat, goat\_eat, rabbit\_eat | 220 |
 | 60 | build\_site.png | 1248×420 | sprites 2×1 | buildings | site\_1, site\_2 | 448 |
 | 61 | icons\_build.png | 1248×412 | sprites 2×1 | icons | levels, helmet | 192 |
+| 62 | farm\_long\_1.png | 1248×832 | sprites 3×2 | buildings | orchard\_1, teahouse\_1, alpacas\_1, candleshop\_1, chocolatery\_1, toyshop\_1 | 416 |
+| 63 | farm\_long\_2.png | 1248×832 | sprites 2×2 | buildings | ostriches\_1, museum\_1, theatre\_1, balloons\_1 | 416 |
+| 64 | crops\_long.png | 1248×832 | sprites 3×3 | crops | cucumber, tea, cotton, cocoa, watermelon, coffee, pineapple | 160 |
+| 65 | goods\_long\_1.png | 1248×832 | sprites 3×3 | goods | apple, alpaca\_wool, big\_egg, apple\_pie, pickles, tea\_cup, honey\_tea, scarf, tshirt | 128 |
+| 66 | goods\_long\_2.png | 1248×832 | sprites 3×3 | goods | candle, soap, chocolate, omelette, smoothie, teddy, coffee\_cup, sorbet | 128 |
+| 67 | animals\_long.png | 1248×832 | sprites 2×2 | animals | alpaca, ostrich, alpaca\_eat, ostrich\_eat | 220 |
+| 68 | decor\_long.png | 1248×832 | sprites 3×3 | decor | birdbath, flowerbike, sundial, hammock, telescope, gramophone, dovecote, treehouse, goldhen | 320 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 

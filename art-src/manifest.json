@@ -1085,6 +1085,204 @@
         "helmet"
       ],
       "size": 192
+    },
+    {
+      "file": "farm_long_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "buildings",
+      "names": [
+        "orchard_1",
+        "teahouse_1",
+        "alpacas_1",
+        "candleshop_1",
+        "chocolatery_1",
+        "toyshop_1"
+      ],
+      "size": 416,
+      "holes": true,
+      "hole": 40,
+      "ground": 0.6,
+      "solid": [
+        "teahouse_1",
+        "candleshop_1",
+        "chocolatery_1",
+        "toyshop_1"
+      ]
+    },
+    {
+      "file": "farm_long_2.png",
+      "kind": "sprites",
+      "grid": [
+        2,
+        2
+      ],
+      "folder": "buildings",
+      "names": [
+        "ostriches_1",
+        "museum_1",
+        "theatre_1",
+        "balloons_1"
+      ],
+      "size": 416,
+      "holes": true,
+      "hole": 40,
+      "ground": 0.6,
+      "solid": [
+        "ostriches_1",
+        "museum_1",
+        "theatre_1"
+      ]
+    },
+    {
+      "file": "crops_long.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "crops",
+      "names": [
+        "cucumber",
+        "tea",
+        "cotton",
+        "cocoa",
+        "watermelon",
+        "coffee",
+        "pineapple"
+      ],
+      "size": 160,
+      "holes": true,
+      "hole": 25,
+      "ground": 0.6,
+      "solid": [
+        "cucumber",
+        "cotton",
+        "cocoa",
+        "watermelon",
+        "pineapple"
+      ]
+    },
+    {
+      "file": "goods_long_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "goods",
+      "names": [
+        "apple",
+        "alpaca_wool",
+        "big_egg",
+        "apple_pie",
+        "pickles",
+        "tea_cup",
+        "honey_tea",
+        "scarf",
+        "tshirt"
+      ],
+      "size": 128,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "apple",
+        "alpaca_wool",
+        "big_egg",
+        "apple_pie",
+        "pickles",
+        "scarf",
+        "tshirt"
+      ]
+    },
+    {
+      "file": "goods_long_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "goods",
+      "names": [
+        "candle",
+        "soap",
+        "chocolate",
+        "omelette",
+        "smoothie",
+        "teddy",
+        "coffee_cup",
+        "sorbet"
+      ],
+      "size": 128,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "candle",
+        "soap",
+        "chocolate",
+        "omelette",
+        "smoothie",
+        "teddy",
+        "sorbet"
+      ]
+    },
+    {
+      "file": "animals_long.png",
+      "kind": "sprites",
+      "grid": [
+        2,
+        2
+      ],
+      "folder": "animals",
+      "names": [
+        "alpaca",
+        "ostrich",
+        "alpaca_eat",
+        "ostrich_eat"
+      ],
+      "size": 220,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "alpaca",
+        "alpaca_eat"
+      ]
+    },
+    {
+      "file": "decor_long.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        3
+      ],
+      "folder": "decor",
+      "names": [
+        "birdbath",
+        "flowerbike",
+        "sundial",
+        "hammock",
+        "telescope",
+        "gramophone",
+        "dovecote",
+        "treehouse",
+        "goldhen"
+      ],
+      "size": 320,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "birdbath",
+        "sundial",
+        "dovecote",
+        "goldhen"
+      ]
     }
   ]
 }

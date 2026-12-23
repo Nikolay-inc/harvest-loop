@@ -35,11 +35,9 @@ export type Crop = (typeof CROPS)[number];
 /** Культура поездов — рисует drawCrop; остальные растут только на ферме и рисуются в goodArt.ts. */
 export const isTrainCrop = (g: string): g is Crop => (CROPS as readonly string[]).includes(g);
 
-/** Животные с листов animals.png и animals_new.png: у каждого поза «стоит» и «ест». */
-export const ANIMALS = ['hen', 'cow', 'sheep', 'pig', 'duck', 'goat', 'rabbit'] as const;
-/** Лист animals_long.png ещё не пришёл (docs/ART-TODO.md). */
-export const ANIMALS_TODO = ['alpaca', 'ostrich'] as const;
-export type Animal = (typeof ANIMALS)[number] | (typeof ANIMALS_TODO)[number];
+/** Животные с листов animals.png, animals_new.png и animals_long.png: у каждого поза «стоит» и «ест». */
+export const ANIMALS = ['hen', 'cow', 'sheep', 'pig', 'duck', 'goat', 'rabbit', 'alpaca', 'ostrich'] as const;
+export type Animal = (typeof ANIMALS)[number];
 
 /** Элементы интерфейса с листа ui.png. */
 export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off', 'hand'] as const;
