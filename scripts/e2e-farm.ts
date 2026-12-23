@@ -399,7 +399,40 @@ try {
       await shot(page, `land-tip-${w}`);
       const tip = await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); const c = s.children.getByName('tip'); return c && { text: c.list.find((o: any) => o.type === 'Text')?.text, in: c.x - c.width / 2 >= s.view.x && c.x + c.width / 2 <= s.view.x + s.view.w }; });
       expect(tip?.text === 'с 12-го уровня' && tip.in, `${w}: тап по закрытому участку — ${tip?.text}`);
-      await go(page, 2200);
+      await go(page, 1500);
+      // Подсказка держится за свой участок: тянем карту — едет вместе с ним, через секунду её нет.
+      const tipPos = () =>
+        page.evaluate(() => {
+          const s = (window as any).game.scene.getScene('Farm');
+          const c = s.children.getByName('tip');
+          return { map: { x: s.world.root.x, y: s.world.root.y }, view: s.view.x, tip: c && { x: c.x, y: c.y, w: c.width / 2 } };
+        });
+      const at = await cell(page, 4.5, 10.5);
+      const px = w / 1080;
+      await click(page, at, 200);
+      const was = await tipPos();
+      await page.mouse.down();
+      for (let i = 1; i <= 5; i++) {
+        await page.mouse.move(at.x + 40 * i * px, at.y + 20 * i * px);
+        await go(page, 33);
+      }
+      const now = await tipPos();
+      const [mx, my] = [now.map.x - was.map.x, now.map.y - was.map.y];
+      expect(mx > 120 && my > 50, `${w}: карта поехала за пальцем: ${Math.round(mx)}, ${Math.round(my)}`);
+      expect(was.tip && now.tip && Math.abs(now.tip.x - was.tip.x - mx) < 3 && Math.abs(now.tip.y - was.tip.y - my) < 3, `${w}: подсказка едет вместе с участком`);
+      await shot(page, `land-tip-drag-${w}`);
+      await page.mouse.up();
+      await go(page, 750);
+      expect(!(await tipPos()).tip, `${w}: через секунду подсказки нет`);
+      // Участок ушёл за край — подсказка уходит с ним, к краю не прилипает.
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(5, 9.5, 540, 960));
+      await go(page, 150);
+      await click(page, await cell(page, 4.5, 10.5), 100);
+      await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); s.world.pan(-1300, 0); });
+      await go(page, 33);
+      const gone = await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); const c = s.children.getByName('tip'); const v = s.view; const p = s.tipAt && s.world.toScreen(s.tipAt.at.x, s.tipAt.at.y); return c && { off: p.x - v.x, tip: c.x - v.x - s.tipAt.w }; });
+      expect(gone && gone.off < 0 && Math.abs(gone.off - gone.tip) < 3, `${w}: участок за краем — подсказка ушла с ним: ${JSON.stringify(gone)}`);
+      await go(page, 1500);
       // Участок к востоку от дома продаётся со 2-го уровня.
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(12, 7.5, 540, 960));
       await go(page, 150);

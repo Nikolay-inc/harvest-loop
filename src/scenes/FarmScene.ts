@@ -73,6 +73,9 @@ type Faded = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Alpha
 
 /** Слой интерфейса над картой. */
 const HUD = 10000;
+/** Подсказка на закрытой земле: сколько видна и сколько гаснет, мс. */
+const TIP_SHOW = 800;
+const TIP_FADE = 200;
 /** Приглашение пса на уровень, секунды: когда выглянет, сколько ждёт, когда придёт снова. */
 const INVITE = { after: 60, stay: 9, again: 180 };
 /** Палец сдвинулся дальше — это прокрутка, а не тап. */
@@ -180,6 +183,8 @@ export class FarmScene extends Phaser.Scene {
   private call: Phaser.Tweens.Tween | null = null;
   private offBack: (() => void) | null = null;
   private toast: Phaser.GameObjects.Container | null = null;
+  /** Подсказка на закрытой земле: точка карты, над которой она стоит, и половина ширины с отступом. */
+  private tipAt: { c: Phaser.GameObjects.Container; at: { x: number; y: number }; w: number } | null = null;
   private toastY = 0;
   private rowY = 0;
   private roadHint: Phaser.GameObjects.Container | null = null;
@@ -195,7 +200,7 @@ export class FarmScene extends Phaser.Scene {
   create(data: { gain?: number; goods?: Ch.Bag; barn?: boolean } = {}) {
     setMusic('farm');
     this.mode = 'play';
-    this.gesture = this.ghost = this.selected = this.toast = null;
+    this.gesture = this.ghost = this.selected = this.toast = this.tipAt = null;
     this.undo = [];
     this.flying = this.held = this.heldGems = this.vx = this.vy = 0;
     this.brief = this.rewarding = false;
@@ -721,18 +726,40 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
-  /** Подсказка внизу. Функция — подпись с таймером: идёт, пока видна. */
-  /** Подсказка над пальцем: почему здесь пока нельзя. */
+  /** Подсказка над участком: почему здесь пока нельзя. Привязана к точке карты — едет вместе с землёй. */
   private tip(x: number, y: number, text: string) {
     this.toast?.destroy();
-    const c = addToast(this, x, y, text, 1500).setName('tip');
-    const [w, h, v] = [c.width / 2 + 20, c.height, this.view];
-    c.setPosition(Phaser.Math.Clamp(x, v.x + w, v.x + v.w - w), Math.max(v.y + 330, y - h));
+    const c = addNote(this, x, y, text).setDepth(20000).setAlpha(0).setName('tip');
+    const fit = Math.min(1, (W - 80) / c.width);
+    c.setScale(0.9 * fit);
+    this.tweens.chain({
+      targets: c,
+      tweens: [
+        { alpha: 1, scale: fit, duration: 160, ease: 'Back.Out' },
+        { alpha: 0, delay: TIP_SHOW - 160, duration: TIP_FADE, onComplete: () => c.destroy() },
+      ],
+    });
     sfx('pop');
     this.toast = c;
-    c.once('destroy', () => this.toast === c && (this.toast = null));
+    this.tipAt = { c, at: this.world.toWorld(x, y), w: (c.width * fit) / 2 + 20 };
+    this.placeTip();
+    c.once('destroy', () => {
+      if (this.toast === c) this.toast = null;
+      if (this.tipAt?.c === c) this.tipAt = null;
+    });
   }
 
+  /** Поставить подсказку над её точкой: пока точка на экране — не под шапкой и не за краем, ушла — уходит вместе с ней. */
+  private placeTip() {
+    if (!this.tipAt) return;
+    const { c, at, w } = this.tipAt;
+    const v = this.view;
+    const p = this.world.toScreen(at.x, at.y);
+    const [x, y] = [Phaser.Math.Clamp(p.x, v.x, v.x + v.w), Phaser.Math.Clamp(p.y, v.y, v.y + v.h)];
+    c.setPosition(Phaser.Math.Clamp(x, v.x + w, v.x + v.w - w) + p.x - x, Math.max(v.y + 330, y - c.height) + p.y - y);
+  }
+
+  /** Подсказка внизу. Функция — подпись с таймером: идёт, пока видна. */
   private say(text: string | (() => string), hold = 1700) {
     this.toast?.destroy();
     const live = typeof text === 'string' ? null : text;
@@ -993,6 +1020,8 @@ export class FarmScene extends Phaser.Scene {
         else this.drag({ worldX: g.lastX, worldY: g.lastY });
       }
     }
+    // Последней: карта в этом кадре уже встала на место.
+    this.placeTip();
   }
 
   private heldId() {
