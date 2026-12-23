@@ -248,6 +248,11 @@ describe('конец уровня', () => {
     expect(starsFor(12, 10, 14)).toBe(2);
     expect(starsFor(13, 10, 14)).toBe(1);
     expect(starsFor(40, 10, Infinity)).toBe(3);
+    // Запас +1: лишний ход — 2★, а не сразу 1★. Нечётный запас округляется в пользу игрока.
+    expect(starsFor(11, 10, 11)).toBe(2);
+    expect(starsFor(12, 10, 13)).toBe(2);
+    expect(starsFor(13, 10, 13)).toBe(1);
+    expect(starsFor(12, 10, 12)).toBe(1);
   });
 });
 

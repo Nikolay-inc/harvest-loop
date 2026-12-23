@@ -708,10 +708,10 @@ export class LevelGame {
   }
 }
 
-/** 3★ — ходов не больше лучшего решения; 2★ — не больше лучшего + половина запаса; иначе 1★. Без лимита — 3★. */
+/** 3★ — ходов не больше лучшего решения; 2★ — ещё половина запаса (вверх, хотя бы один ход); иначе 1★. Без лимита — 3★. */
 export function starsFor(used: number, best: number | undefined, moves: number): 1 | 2 | 3 {
   if (!Number.isFinite(moves) || best === undefined) return 3;
   if (used <= best) return 3;
-  if (used <= best + (moves - best) / 2) return 2;
+  if (used <= best + Math.max(1, Math.ceil((moves - best) / 2))) return 2;
   return 1;
 }
