@@ -52,6 +52,7 @@ function topics(): [Pic, string][] {
     [crop, t('coach_edge')],
     [(s, size) => addUnit(s, 'carrot', 'trailer', size), t('coach_slots')],
     [icon('moves'), t('coach_moves')],
+    [icon('undo'), `${t('coach_undo')}. ${t('coach_restart')}`],
     [icon('star'), `${t('help_stars')}. ${t('stars_continue')}`],
     [icon('shed_plus'), `${t('coach_shed_what')}. ${t('coach_shed_full')}`],
   ];

@@ -342,3 +342,83 @@ describe('генератор и боты', () => {
     expect(typeof sim(lv, botGreedy, 3).win).toBe('boolean');
   });
 });
+
+describe('отмена хода', () => {
+  /** Всё, что видит игрок и считают правила. */
+  const look = (G: LevelGame) => JSON.stringify({
+    g: G.g, occ: G.occ.map((r) => r.map((t) => t?.id ?? 0)), yard: [...G.yard.keys()], shed: G.shed.map((t) => t.id), ring: G.ring.map((t) => [t.id, t.s, t.ln]),
+    entering: G.entering.map((t) => t.id), leaving: G.leaving.map((l) => [l.t.id, l.dist]), used: G.used, left: G.left, cl: G.cl, parts: G.parts, hay: [...G.hay], gate: G.gateOpen, SL: G.SL, MV: G.MV,
+    cars: [...G.yard.values(), ...G.ring, ...G.entering, ...G.shed].map((t) => [t.id, t.a, t.open, t.cars.map((c) => c.n)]),
+  });
+
+  it('на уровнях всех механик возвращает ровно то, что было перед выездом', () => {
+    for (const L of [5, 15, 25, 35, 45, 55, 65, 75, 85]) {
+      const G = new LevelGame(levelData(L));
+      G.undoable = true;
+      const r = rng(L);
+      let checked = 0;
+      for (let step = 0; step < 60 && G.status === 'play'; step++) {
+        for (let k = 0; k < 40 + r() * 80; k++) G.update(1 / 30);
+        if (G.status !== 'play') break;
+        const list = G.freeList().filter((t) => G.room(t));
+        const was = look(G);
+        const go = () => (G.shed.length && r() < 0.3 && G.launchShed(0)) || (list.length > 0 && G.launchTrain(list[0]));
+        if (!go()) continue;
+        for (let k = 0; k < 20 + r() * 200 && G.status === 'play'; k++) G.update(1 / 30);
+        if (!G.canUndo()) break;
+        expect(G.undo()).toBe(true);
+        expect(look(G)).toBe(was);
+        expect(G.canUndo()).toBe(false); // только один шаг назад
+        checked++;
+        go();
+      }
+      expect(checked, `уровень ${L}`).toBeGreaterThan(2);
+    }
+  });
+
+  it('после отмены уровень проходится как обычно и звёзды не страдают', () => {
+    const data = levelData(12);
+    const G = new LevelGame(data);
+    G.undoable = true;
+    G.launchTrain(G.freeList()[0]);
+    for (let k = 0; k < 60; k++) G.update(1 / 30);
+    G.undo();
+    const [st, end] = [{ i: 0, r: rng(1), thr: 0 }, 9000];
+    for (let k = 0; k < end && G.status === 'play'; k++) {
+      botPlan(G, data.E, st);
+      G.update(1 / 30);
+    }
+    const clean = sim(data, botPlan);
+    expect([G.status === 'win', G.used]).toEqual([clean.win, clean.used]);
+  });
+
+  it('бустер, продолжение и конец уровня отменить нельзя', () => {
+    const start = () => {
+      const G = new LevelGame(levelData(5));
+      G.undoable = true;
+      return G;
+    };
+    let G = start();
+    expect(G.undo()).toBe(false); // ещё не ходили
+    G.launchTrain(G.freeList()[0]);
+    expect(G.canUndo()).toBe(true);
+    G.boostShed();
+    expect(G.canUndo()).toBe(false);
+    G = start();
+    G.launchTrain(G.freeList()[0]);
+    G.launchTrain([...G.yard.values()][0], true);
+    expect(G.canUndo()).toBe(false);
+    G = new LevelGame(level({ moves: 1, g: [[0, 0], [1, 1]] }));
+    G.undoable = true;
+    G.launchTrain(G.headOf(1)!);
+    run(G, 30);
+    expect(G.status).not.toBe('play');
+    expect(G.canUndo()).toBe(false);
+  });
+
+  it('ботам положение не запоминается', () => {
+    const G = new LevelGame(levelData(5));
+    G.launchTrain(G.freeList()[0]);
+    expect(G.canUndo()).toBe(false);
+  });
+});

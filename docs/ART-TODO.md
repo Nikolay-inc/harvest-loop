@@ -11,6 +11,7 @@
 | `icons/build` | icons.png | 128 | wooden mallet / hammer with a chunky wooden handle and a steel head, tilted 45° |
 | `icons/store` | icons.png | 128 | small closed wooden storage crate with metal corners |
 | `icons/undo` | icons.png | 128 | thick curved yellow arrow pointing back (counter-clockwise), like an undo symbol |
+| `icons/restart` | icons.png | 128 | thick yellow circular arrow making almost a full clockwise circle, like a restart symbol, same style as the undo arrow |
 | `icons/check` | icons.png | 128 | bold white check mark with a dark brown outline |
 | `icons/video` | icons.png | 128 | chunky blue rounded video screen with a big white play triangle |
 | `icons/noads` | icons.png | 128 | the same blue video screen crossed out by a thick glossy red diagonal bar |

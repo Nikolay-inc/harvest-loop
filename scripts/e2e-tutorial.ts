@@ -158,6 +158,17 @@ try {
         await page.context().close();
       }
     }),
+    ...only('levels', SIZES).map(async (size) => {
+      // Кнопки «Отменить ход» и «Начать заново»: пёс ждёт первого выезда.
+      const w = String(size.width);
+      const page = await open(size, done(5, { flags: { tut_stars: true, tut_shed: true } }), '&level=5', 'Level', size.width === 375 ? 'qps' : 'ru');
+      const none = await follow(page, w, 200);
+      await page.evaluate(() => (window as any).hlGo(300));
+      await rush(page, 20);
+      const ids = await follow(page, w, 600);
+      expect(!none.length && ids.join() === 'undo,restart', `${w}: отмена хода — ${none}|${ids}`);
+      await page.context().close();
+    }),
     ...only('farm', SIZES).map(async (size) => {
       const w = String(size.width);
       const page = await open(size, done(2, { flags: flags('l1'), harvest: 156, barn: { wheat: 6 } }), '', 'Farm');

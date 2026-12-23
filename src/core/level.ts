@@ -262,6 +262,25 @@ export function ringGeometry(N: number) {
   return { CSZ, RW, RH, P, lanes };
 }
 
+/** Всё, что меняет выезд и дорога после него; поезда остаются теми же объектами, запоминаются их поля. */
+interface Snapshot {
+  trains: { t: Train; a: number; n: number[]; open: boolean; s: number; ln: number; dead?: boolean }[];
+  g: (number | null)[][];
+  occ: (Train | null)[][];
+  yard: [number, Train][];
+  ring: Train[];
+  entering: Train[];
+  leaving: Leaving[];
+  shed: Train[];
+  used: number;
+  left: number;
+  launched: number;
+  cl: Record<number, number>;
+  parts: number[];
+  hay: number[];
+  gateOpen: boolean;
+}
+
 export class LevelGame {
   readonly data: LevelData;
   readonly N: number;
@@ -300,6 +319,9 @@ export class LevelGame {
   launched = 0;
   shedBoosted = false;
   private pending: Train | null = null;
+  /** Запоминать положение перед выездом для «Отменить ход» (нужно только экрану, не ботам). */
+  undoable = false;
+  private before: Snapshot | null = null;
   private readonly geo: ReturnType<typeof ringGeometry>;
   private listeners: ((e: LevelEvent) => void)[] = [];
 
@@ -462,6 +484,7 @@ export class LevelGame {
   /** Поезд со двора (tow — буксиром, поверх остальных). Ход тратится. */
   launchTrain(t: Train, tow = false): boolean {
     if (this.status !== 'play' || !this.yard.has(t.id) || !this.room(t) || this.used >= this.MV || (!tow && !this.pathFree(t))) return false;
+    this.remember(!tow);
     this.used++;
     const { cells, out } = this.path(t);
     const trail = [...this.cells(t).reverse(), ...cells];
@@ -480,6 +503,63 @@ export class LevelGame {
       this.emit({ type: 'gate' });
     }
     this.reveal();
+    return true;
+  }
+
+  /** Перед выездом. Буксиром (ok = false) отменить нельзя: бустер уже потрачен. */
+  private remember(ok = true) {
+    this.before = null;
+    if (!this.undoable || !ok) return;
+    const all = [...this.yard.values(), ...this.ring, ...this.entering, ...this.leaving.map((l) => l.t), ...this.shed];
+    this.before = {
+      trains: all.map((t) => ({ t, a: t.a, n: t.cars.map((c) => c.n), open: t.open, s: t.s, ln: t.ln, dead: t.dead })),
+      g: this.g.map((r) => r.slice()),
+      occ: this.occ.map((r) => r.slice()),
+      yard: [...this.yard],
+      ring: this.ring.slice(),
+      entering: this.entering.slice(),
+      leaving: this.leaving.map((l) => ({ ...l })),
+      shed: this.shed.slice(),
+      used: this.used,
+      left: this.left,
+      launched: this.launched,
+      cl: { ...this.cl },
+      parts: this.parts.slice(),
+      hay: [...this.hay],
+      gateOpen: this.gateOpen,
+    };
+  }
+
+  /** Можно ли вернуть последний выезд: один шаг назад, пока уровень идёт и после выезда не тратили бустер. */
+  canUndo() {
+    return this.status === 'play' && !!this.before;
+  }
+
+  /** Вернуть всё, как было перед последним выездом, вместе с ходом. */
+  undo(): boolean {
+    const b = this.before;
+    if (!b || !this.canUndo()) return false;
+    this.before = null;
+    for (const { t, a, n, open, s, ln, dead } of b.trains) {
+      Object.assign(t, { a, open, s, ln, dead });
+      t.cars.forEach((c, i) => (c.n = n[i]));
+    }
+    b.g.forEach((r, y) => r.forEach((c, x) => (this.g[y][x] = c)));
+    b.occ.forEach((r, y) => r.forEach((t, x) => (this.occ[y][x] = t)));
+    this.yard.clear();
+    for (const [id, t] of b.yard) this.yard.set(id, t);
+    this.ring = b.ring;
+    this.entering = b.entering;
+    this.leaving = b.leaving;
+    this.shed = b.shed;
+    this.used = b.used;
+    this.left = b.left;
+    this.launched = b.launched;
+    Object.assign(this.cl, b.cl);
+    b.parts.forEach((n, i) => (this.parts[i] = n));
+    this.hay.clear();
+    for (const k of b.hay) this.hay.add(k);
+    this.gateOpen = b.gateOpen;
     return true;
   }
 
@@ -508,6 +588,7 @@ export class LevelGame {
   launchShed(i: number): boolean {
     const t = this.shed[i];
     if (this.status !== 'play' || !t || !this.room(t) || this.used >= this.MV) return false;
+    this.remember();
     this.used++;
     this.shed.splice(i, 1);
     this.entering.push(t);
@@ -658,6 +739,7 @@ export class LevelGame {
   cont(moves: number, booster = false) {
     if (this.status !== 'pause' || this.why === 'stuck') return;
     this.continues++;
+    this.before = null;
     if (this.why === 'moves') this.MV += moves;
     else if (this.pending) {
       this.SL += booster ? Math.max(2, this.pending.len - this.shedRoomLeft()) : this.pending.len;
@@ -676,6 +758,7 @@ export class LevelGame {
   boostShed(): boolean {
     if (this.shedBoosted) return false;
     this.shedBoosted = true;
+    this.before = null;
     this.SL += 2;
     return true;
   }
@@ -698,6 +781,7 @@ export class LevelGame {
   turn(t: Train): boolean {
     const turned = this.canTurn(t);
     if (!turned) return false;
+    this.before = null;
     this.cells(t).forEach(([x, y]) => (this.occ[y][x] = null));
     t.d = turned.d;
     this.cells(t).forEach(([x, y]) => (this.occ[y][x] = t));

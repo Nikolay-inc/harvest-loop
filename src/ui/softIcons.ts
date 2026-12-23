@@ -3,7 +3,7 @@
 
 import type Phaser from 'phaser';
 
-export const SOFT_ICONS = ['cozy', 'xp'] as const;
+export const SOFT_ICONS = ['cozy', 'xp', 'undo', 'restart'] as const;
 export type SoftIcon = (typeof SOFT_ICONS)[number];
 
 const SIZE = 192;
@@ -25,6 +25,25 @@ const shape = (c: C, path: Path2D, fill: string | CanvasGradient, line = 10) => 
   c.fill(path);
 };
 
+/** Жёлтая стрелка в стиле «назад»: дуга и наконечник одним контуром, сверху блик. */
+const arrow = (c: C, arc: Path2D, tip: Path2D, shine: Path2D) => {
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = LINE;
+  c.lineWidth = 54;
+  c.stroke(arc);
+  c.lineWidth = 20;
+  c.stroke(tip);
+  const fill = grad(c, 20, 172, '#ffe14a', '#ffb81f', '#f08a12');
+  c.strokeStyle = fill;
+  c.lineWidth = 34;
+  c.stroke(arc);
+  c.fillStyle = fill;
+  c.fill(tip);
+  c.strokeStyle = 'rgba(255,255,255,.75)';
+  c.lineWidth = 7;
+  c.stroke(shine);
+};
+
 const DRAW: Record<SoftIcon, (c: C) => void> = {
   // Домик с сердцем на стене: уют фермы.
   cozy: (c) => {
@@ -38,6 +57,10 @@ const DRAW: Record<SoftIcon, (c: C) => void> = {
     c.fillStyle = 'rgba(255,255,255,.8)';
     c.fill(new Path2D('M68 108 q3 -9 12 -8 q-1 7 -8 14 q-5 1 -4 -6 z'));
   },
+  // Дугой назад, против часовой: отменить.
+  undo: (c) => arrow(c, new Path2D('M66 72 H112 A42 42 0 0 1 112 156 H70'), new Path2D('M74 24 V120 L16 72 Z'), new Path2D('M84 65 H114 A46 46 0 0 1 140 76')),
+  // Почти полный круг по часовой: начать заново.
+  restart: (c) => arrow(c, new Path2D('M146 74 A58 58 0 1 1 96 44'), new Path2D('M92 4 V86 L142 45 Z'), new Path2D('M44 92 A54 54 0 0 1 74 53')),
   // Соломенная шляпа с красной лентой, как у пса: опыт фермера.
   xp: (c) => {
     c.translate(96, 100);

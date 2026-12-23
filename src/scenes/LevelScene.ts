@@ -23,7 +23,7 @@ import { barnRoom, levelGoods, type Bag } from '../farm/chain';
 import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
-import { button, fitText, pair } from '../ui/farmWindows';
+import { button, fitText, openWindow, pair } from '../ui/farmWindows';
 import { addRewardRow, gainsOfBag } from '../ui/rewardRow';
 import { bounce, countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
@@ -77,6 +77,11 @@ type Pos = { x: number; y: number };
 
 type HintStep = '' | 'tow' | 'turn';
 
+/** «Отменить ход» и «Начать заново» — со 2-го уровня: на первом игрок только учится выпускать поезда. */
+const UNDO_FROM = 2;
+/** Урок про них: на 2–4-м уровнях пёс рассказывает про навес, ходы, звёзды и буксир. */
+const UNDO_LESSON = 5;
+
 /** Событие игры «на уровне впервые встретилась механика» ({ mechanic, level }) — для обучения (этап 7). */
 export const MECHANIC_INTRO = 'mechanicIntro';
 
@@ -107,6 +112,18 @@ export class LevelScene extends Phaser.Scene {
   private delivered = 0;
   /** Полных прицепов уехало по культурам — столько единиц ляжет в амбар. */
   private full: Bag = {};
+  /** Урожай на счётчике перед последним выездом — «Отменить ход» возвращает и его (поле и поезда хранит сама логика). */
+  private before: { haul: Map<number, Map<FieldItem, number>>; loads: Map<number, Load[]>; full: Bag; sent: number } | null = null;
+  /** Что поезда собрали на самом деле (shownFill отстаёт на время полёта грядки) и сколько урожая уже увезли. */
+  private loads = new Map<number, Load[]>();
+  private sent = 0;
+  /** Летящие грядки и урожай: при отмене хода они исчезают. */
+  private flying = new Set<Phaser.GameObjects.GameObject>();
+  private tools: { undo: RoundButton; restart: RoundButton } | null = null;
+  /** Открыт вопрос «Начать заново?» — уровень стоит. */
+  private asking = false;
+  /** В этой попытке тратили бустер — «Заново» предупреждает, что он не вернётся. */
+  private boosted = false;
   private hud!: { moves: Phaser.GameObjects.Text; shed: Phaser.GameObjects.Text; road: Phaser.GameObjects.Text; last: string };
   /** Звёзды под счётчиком ходов: сколько дадут, если больше ходов не тратить. Без лимита ходов их нет. */
   private starRow: Phaser.GameObjects.Container[] = [];
@@ -153,6 +170,12 @@ export class LevelScene extends Phaser.Scene {
     this.shedDirty = true;
     this.delivered = 0;
     this.full = {};
+    this.before = null;
+    this.loads = new Map();
+    this.sent = 0;
+    this.flying = new Set();
+    this.tools = null;
+    this.asking = this.boosted = false;
     this.over = false;
     this.hint = null;
     this.coach = null;
@@ -166,6 +189,7 @@ export class LevelScene extends Phaser.Scene {
   create() {
     this.lv = this.daily ? fromJson(DAILY[dailyIndex(this.daily)]) : levelData(this.level);
     this.G = new LevelGame(this.lv);
+    this.G.undoable = true;
     setTractorModel(SaveService.load().tractorSkin);
     const bounds = stretchLayout(this, 320, { restartData: () => this.again() });
     const { topY, rowY } = edgeRows(bounds);
@@ -194,14 +218,7 @@ export class LevelScene extends Phaser.Scene {
     const L = (this.L = levelLayout(hudY + 64, rowY - 100, this.lv.N, this.G.yc, this.lv.rows));
     this.track = makeTrack(L);
     setDepth(addRoad(this, L), Z.road);
-    const grid = this.lv.g.map((row, y) => row.map((c, x): FieldItem | null => {
-      if (c === null) return null;
-      if (c === WEED) return 'weed';
-      if (c === PUMPKIN) return this.lv.big!.some(([bx, by]) => bx === x && by === y) ? 'pumpkin' : null;
-      return CROPS[this.lv.cols[c]];
-    }));
-    this.field = addField(this, L, grid, this.lv.hay);
-    this.field.box.setDepth(Z.field);
+    this.drawField();
     setDepth(addYard(this, L), Z.yard);
     for (const [x, y, d] of this.lv.turns ?? []) addTurnArrow(this, L, x, y, d).setDepth(Z.yard + 0.1);
     if (this.lv.gate) this.gateArt = addGate(this, L, this.lv.gate.cells).setDepth(Z.yard + 0.2);
@@ -218,6 +235,14 @@ export class LevelScene extends Phaser.Scene {
       this.boosterUi.set(k, { btn, badge: null, x, y: rowY + 5, pulse: null });
       this.syncBadge(k);
     });
+
+    // По углам — отменить последний выезд и начать уровень заново.
+    if (this.level >= UNDO_FROM || this.daily) {
+      this.tools = {
+        undo: addRoundButton(this, 40 + 62, rowY + 5, 'undo', () => this.undoMove(), 62).setDepth(Z.hud).setName('undo') as RoundButton,
+        restart: addRoundButton(this, W - 40 - 62, rowY + 5, 'restart', () => this.askRestart(), 62).setDepth(Z.hud).setName('restart') as RoundButton,
+      };
+    }
 
     // Боту и снимкам (npm run e2e) кнопка не нужна.
     if (import.meta.env.DEV && !navigator.webdriver) addButton(this, W - 40 - 120, rowY - 120, 'DEV: win', () => this.showWin(), { kind: 'orange', w: 240, h: 96, size: TYPE.caption }).setDepth(Z.hud);
@@ -254,13 +279,89 @@ export class LevelScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const dt = Math.min(delta / 1000, 0.1);
     if (!this.over) this.coach?.update();
-    if (!this.over && !this.coach?.active) {
+    if (!this.over && !this.asking && !this.coach?.active) {
       for (let left = dt; left > 1e-6; left -= 1 / 30) this.G.update(Math.min(left, 1 / 30));
     }
     this.syncMoving();
     this.syncGhosts(dt);
     if (this.shedDirty) this.syncShed();
     this.syncHud();
+    const undo = !this.over && !!this.before && this.G.canUndo();
+    if (this.tools && undo === !!this.tools.undo.getData('disabled')) this.tools.undo.setEnabled(undo);
+    const moved = !this.over && this.G.status === 'play' && this.G.used > 0;
+    if (this.tools && moved === !!this.tools.restart.getData('disabled')) this.tools.restart.setEnabled(moved);
+  }
+
+  // ---------- отмена хода и «Начать заново» ----------
+
+  /** Поле по логике: грядки, сорняки, стога и начатые тыквы. */
+  private drawField() {
+    const { G, lv } = this;
+    const grid = G.g.map((row, y) => row.map((c, x): FieldItem | null => {
+      if (c === null) return null;
+      if (c === WEED) return 'weed';
+      if (c === PUMPKIN) return lv.big!.some(([bx, by]) => bx === x && by === y) ? 'pumpkin' : null;
+      return CROPS[lv.cols[c]];
+    }));
+    this.field = addField(this, this.L, grid, [...G.hay].map((k): [number, number] => [k % lv.N, Math.floor(k / lv.N)]));
+    this.field.box.setDepth(Z.field);
+    G.parts.forEach((n, i) => n > 0 && n < PUMPKIN_PARTS && this.cut(...lv.big![i], n));
+  }
+
+  /** Последний выезд не считается: поезд, поле, навес и ход возвращаются. Бесплатно, на один шаг. */
+  private undoMove() {
+    const was = this.before;
+    if (this.over || this.coach?.active || !was || !this.G.undo()) return;
+    this.before = null;
+    this.endPicking();
+    sfx('place');
+    track('level_undo', { level: this.level, moves_left: Number.isFinite(this.G.MV) ? this.G.movesLeft() : -1 });
+    for (const o of this.flying) {
+      this.tweens.killTweensOf(o);
+      o.destroy();
+    }
+    this.flying.clear();
+    for (const m of this.moving.values()) m.units.forEach((u) => u.destroy());
+    this.moving.clear();
+    for (const g of this.ghosts) g.units.forEach((u) => u.destroy());
+    this.ghosts = [];
+    this.haul = was.haul;
+    this.loads = was.loads;
+    this.shownFill = new Map([...was.loads].map(([id, l]) => [id, l.map((q) => ({ ...q }))]));
+    this.full = was.full;
+    this.sent = this.delivered = was.sent;
+    this.harvest.setValue(this.delivered);
+    this.field.box.destroy();
+    this.drawField();
+    const had = new Set(this.yardViews.keys());
+    for (const v of this.yardViews.values()) v.destroy();
+    this.yardViews.clear();
+    for (const tr of this.G.yard.values()) this.addYardTrain(tr);
+    // Вернувшийся поезд заметен: подпрыгивает на своём месте.
+    for (const [id, v] of this.yardViews) if (!had.has(id)) {
+      pop(this, v);
+      dust(this, v.x, v.y);
+    }
+    if (!this.G.gateOpen && !this.gateArt) this.gateArt = addGate(this, this.L, this.lv.gate!.cells).setDepth(Z.yard + 0.2);
+    this.shedDirty = true;
+  }
+
+  /** «Начать заново?» — случайный тап не должен стоить всего уровня. */
+  private askRestart() {
+    if (this.over || this.asking || this.coach?.active || this.G.status !== 'play') return;
+    this.endPicking();
+    this.asking = true;
+    const win = openWindow(this, { w: 820, h: this.boosted ? 640 : 560, title: t('retry'), onClose: () => (this.asking = false) });
+    const c = win.content;
+    const y = this.boosted ? -40 : 0;
+    c.add(this.add.text(0, y - 90, t('restart_q'), labelStyle(TYPE.body + 4, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(700));
+    if (this.boosted) c.add(this.add.text(0, 50, t('restart_note'), labelStyle(TYPE.caption + 4, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(700));
+    const low = this.boosted ? 190 : 110;
+    c.add(button(this, -190, low, t('cancel'), () => win.close(), 340, 'cream', 124).setName('restart_no'));
+    c.add(button(this, 190, low, t('retry'), () => {
+      track('level_restart', { level: this.level, moves_used: this.G.used });
+      this.scene.restart(this.again());
+    }, 340, 'green', 124).setName('restart_yes'));
   }
 
   // ---------- двор ----------
@@ -299,6 +400,12 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private onLaunch(tr: Train, from: 'yard' | 'shed') {
+    this.before = {
+      haul: new Map([...this.haul].map(([id, m]) => [id, new Map(m)])),
+      loads: new Map([...this.loads].map(([id, l]) => [id, l.map((q) => ({ ...q }))])),
+      full: { ...this.full },
+      sent: this.sent,
+    };
     sfx('launch');
     if (from === 'shed') {
       this.shedSent++;
@@ -454,8 +561,16 @@ export class LevelScene extends Phaser.Scene {
     return obj.setDepth(Z.flying);
   }
 
-  /** От тыквы увезли часть: она меньше, на ней — сколько долек осталось; в прицеп летит долька. */
+  /** От тыквы увезли часть: в прицеп летит долька. */
   private slice(x: number, y: number, rest: number): FieldObject | null {
+    const big = this.cut(x, y, rest);
+    if (!big) return null;
+    bounce(this, big);
+    return addCropIcon(this, 'pumpkin', big.x, big.y, this.L.field.cell * 0.9).setDepth(Z.flying);
+  }
+
+  /** Начатая тыква меньше, на ней — сколько долек осталось. */
+  private cut(x: number, y: number, rest: number): FieldObject | null {
     const big = this.field.crops[y]?.[x];
     if (!big) return null;
     const s0 = (big.getData('scale') as number | undefined) ?? big.scaleX;
@@ -467,8 +582,7 @@ export class LevelScene extends Phaser.Scene {
       big.setData('label', label).once('destroy', () => label?.destroy());
     }
     label.setText(fmt(rest));
-    bounce(this, big);
-    return addCropIcon(this, 'pumpkin', big.x, big.y, this.L.field.cell * 0.9).setDepth(Z.flying);
+    return big;
   }
 
   private onCollect({ train: tr, x, y, car, what, n, rest }: Extract<LevelEvent, { type: 'collect' }>) {
@@ -477,6 +591,10 @@ export class LevelScene extends Phaser.Scene {
     const haul = this.haul.get(tr.id) ?? new Map<FieldItem, number>();
     haul.set(kind, (haul.get(kind) ?? 0) + n + (what === 'pumpkin' && !rest ? 1 : 0));
     this.haul.set(tr.id, haul);
+    let loads = this.loads.get(tr.id);
+    if (!loads) this.loads.set(tr.id, (loads = tr.cars.map(() => ({ n: 0 }))));
+    loads[car].n += n;
+    if (what === 'pumpkin') loads[car].pumpkin = (loads[car].pumpkin ?? 0) + n;
     if (what === 'pumpkin' && !rest) (this.field.crops[y]?.[x]?.getData('label') as Phaser.GameObjects.Text | undefined)?.destroy();
     const obj = rest ? this.slice(x, y, rest) : this.lift(x, y);
     if (!obj) return;
@@ -502,6 +620,7 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
     // Грядка подпрыгивает и летит в прицеп.
+    this.flying.add(obj);
     const from = { x: obj.x, y: obj.y };
     const s0 = obj.scaleX;
     const k = { t: 0 };
@@ -511,17 +630,19 @@ export class LevelScene extends Phaser.Scene {
       duration: 110,
       ease: 'Quad.Out',
       onComplete: () =>
-        void this.tweens.add({
+        obj.active && void this.tweens.add({
           targets: k,
           t: 1,
           duration: 320,
           ease: 'Sine.In',
           onUpdate: () => {
+            if (!obj.active) return;
             const p = target();
             const lift = 1 - Math.abs(2 * k.t - 1);
             obj.setPosition(from.x + (p.x - from.x) * k.t, from.y + (p.y - from.y) * k.t - lift * 40).setScale(s0 * (1.3 - 0.6 * k.t));
           },
           onComplete: () => {
+            if (!this.flying.delete(obj)) return;
             obj.destroy();
             land();
           },
@@ -553,14 +674,17 @@ export class LevelScene extends Phaser.Scene {
     });
     const loads = [...(this.haul.get(tr.id) ?? [])].flatMap(([crop, n]) => Array.from({ length: Math.ceil(n / TR) }, (_, i) => ({ crop, add: Math.min(TR, n - TR * i) })));
     if (!loads.length) return;
+    this.sent += loads.reduce((s, l) => s + l.add, 0);
     sparkles(this, at.x, at.y, Z.flying);
     for (const [i, { crop, add }] of loads.entries()) {
       const ico = addCropIcon(this, crop, at.x, at.y, 76).setDepth(Z.hud + 2);
+      this.flying.add(ico);
       flyTo(
         this,
         ico,
         this.harvest.iconPoint(),
         () => {
+          if (!this.flying.delete(ico)) return;
           this.delivered += add;
           this.harvest.setValue(this.delivered, true);
           sfx('coin');
@@ -671,6 +795,7 @@ export class LevelScene extends Phaser.Scene {
       if (k !== 'turn') questEvent(d, k);
     });
     this.syncBadge(k);
+    this.boosted = true;
     track('booster_use', { level: this.level, booster: k });
   }
 
@@ -873,6 +998,15 @@ export class LevelScene extends Phaser.Scene {
       ], () => this.towed > 0 || SaveService.load().boosters.tow < 1);
     }
     this.introMechanic();
+    // Кнопки по углам: после первого выезда, когда отменять уже есть что.
+    if (this.tools && this.level >= UNDO_LESSON && !tutDone('undo')) {
+      const { undo, restart } = this.tools;
+      const c = () => this.coach!;
+      make('undo', [
+        { id: 'undo', text: say('undo'), tap: true, when: () => G.canUndo(), hole: () => box(undo.x, undo.y, 150) },
+        { id: 'restart', text: say('restart'), tap: true, when: () => c().did('undo'), hole: () => box(restart.x, restart.y, 150) },
+      ], () => c().did('restart'));
+    }
     // Последним: он ждёт первого поезда под навесом, остальные — с самого начала.
     if (this.level >= 2 && save.level <= 10 && !tutDone('shed')) {
       const c = () => this.coach!;

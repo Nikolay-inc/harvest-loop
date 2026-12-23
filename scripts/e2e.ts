@@ -2,6 +2,7 @@
 // «терпеливым»), снимает ферму и уровни, падает при любой ошибке в консоли или непройденном уровне.
 //   --skin=<модель>  вместе с --mid: поезда выбранной модели тракторов
 //   --mid    только снимок середины уровня (бот играет 6 с) в e2e-out/mid-NNN.png
+//   --undo   «Отменить ход» и «Начать заново»: после отмены экран такой же, как до выезда, и уровень проходится
 //   --shots  только скриншоты уровней в docs/levels/NNN.webp (без прохождения)
 // Браузер — установленный Google Chrome (playwright-core ничего не скачивает). Скриншоты проверки — e2e-out/ (не в git).
 import { mkdirSync } from 'node:fs';
@@ -129,6 +130,50 @@ const play = (page: Page, L: number, seconds = 0) =>
     return { win: false, over: false, used: 0, moves: 0, level };
   }, { plans: plansFor(L), seconds });
 
+/** Ходы с отменой прямо в сцене: что видно на экране до выезда и после отмены, должно совпасть. */
+const undoRun = (page: Page, L: number) =>
+  page.evaluate(async (L) => {
+    const game = (window as any).game;
+    const { rng } = await (0, eval)(`import('/src/core/bots.ts')`);
+    game.loop.sleep();
+    const s = game.scene.getScene('Level');
+    let t = performance.now();
+    (window as any).hlDelta = 1000 / 15;
+    const step = (n: number) => { for (let k = 0; k < n; k++) s.sys.step((t += 1000 / 15), 1000 / 15); };
+    const r = rng(L);
+    // Экран по правилам обязан совпасть с логикой: грядки, стога, дольки, двор, груз под навесом, ходы, урожай.
+    const look = () => JSON.stringify({
+      crops: s.field.crops.map((row: any[]) => row.map((o) => (o ? 1 : 0)).join('')), hay: s.field.hay.map((row: any[]) => row.map((o) => (o ? 1 : 0)).join('')),
+      cut: s.field.crops.flat().filter((o: any) => o?.getData('label')).map((o: any) => o.getData('label').text),
+      yard: [...s.yardViews.keys()].sort(), shed: [...s.shedUnits.keys()], gate: !!s.gateArt, moves: s.hud.moves.text, shedText: s.hud.shed.text, road: s.hud.road.text,
+      fill: [...s.G.yard.values(), ...s.G.ring, ...s.G.shed].map((q: any) => [q.id, s.fills(q).map((l: any) => [l.n, l.pumpkin ?? 0])]).sort(),
+      left: s.G.left, stars: s.G.stars(), harvest: s.harvest.label?.text ?? s.delivered,
+    });
+    const bad: string[] = [];
+    let checked = 0;
+    for (let k = 0; k < 40 && s.G.status === 'play' && checked < 8; k++) {
+      // Перед сравнением всё долетело: ждём, пока на дороге пусто.
+      for (let q = 0; q < 60 && !s.G.idle() && s.G.status === 'play'; q++) step(5);
+      step(30);
+      if (s.G.status !== 'play') break;
+      const was = look();
+      const list = s.G.freeList().filter((q: any) => s.G.room(q));
+      if (s.G.shed.length && (r() < 0.4 || !list.length)) s.G.launchShed(0);
+      else if (list.length) s.G.launchTrain(list[Math.floor(r() * list.length)]);
+      else break;
+      step(4 + Math.floor(r() * 60));
+      if (s.G.status !== 'play') break;
+      s.undoMove();
+      step(20);
+      const now = look();
+      if (now !== was) bad.push(`${was} → ${now}`);
+      checked++;
+      const again = s.G.freeList().filter((q: any) => s.G.room(q))[0];
+      if (again) s.G.launchTrain(again);
+    }
+    return { checked, bad };
+  }, L);
+
 try {
   if (shotsOnly) {
     mkdirSync('docs/levels', { recursive: true });
@@ -137,6 +182,64 @@ try {
       await sharp(await page.screenshot()).webp({ quality: 72 }).toFile(`docs/levels/${pad(L)}.webp`);
     });
     console.log(`Скриншоты уровней: ${wanted.length} → docs/levels/`);
+  } else if (args.includes('--undo')) {
+    mkdirSync(OUT, { recursive: true });
+    await pool(wanted, SIZES, async (page, L, size) => {
+      const r = await undoRun(page, L);
+      const ok = r.checked > 1 && !r.bad.length;
+      if (!ok) failed++;
+      console.log(`L${L} ${size.width}×${size.height}: отмен ${r.checked}${r.bad.length ? `, не совпало: ${r.bad[0]}` : ''}`);
+      const w = await play(page, L);
+      if (!w.win) failed++;
+    });
+    // Кнопки — настоящей мышью.
+    for (const size of SIZES) {
+      const page = await open('level=12', size);
+      await ready(page, 'Level');
+      const at = (name: string) => page.evaluate((n) => {
+        const s = (window as any).game.scene.getScene('Level');
+        const find = (list: any[]): any => { for (const o of list) { if (o.name === n) return o; const q = o.list && find(o.list); if (q) return q; } return null; };
+        const o = find(s.children.list);
+        const m = o.getWorldTransformMatrix();
+        const c = s.cameras.main;
+        const k = s.game.canvas.getBoundingClientRect().width / s.scale.width;
+        return { x: ((m.tx - c.worldView.x) * c.zoom + c.x) * k, y: ((m.ty - c.worldView.y) * c.zoom + c.y) * k };
+      }, name);
+      // Кнопка появляется вместе с окном: ждём её и конца анимации, а не время — машина бывает занята.
+      const tap = async (name: string) => {
+        await page.waitForFunction((n) => {
+          const s = (window as any).game.scene.getScene('Level');
+          const has = (list: any[]): boolean => list.some((o) => o.name === n || (o.list && has(o.list)));
+          return s?.sys.isActive() && has(s.children.list);
+        }, name, { timeout: 15000 });
+        await page.waitForTimeout(500);
+        const p = await at(name);
+        await page.mouse.click(p.x, p.y);
+        await page.waitForTimeout(700);
+      };
+      const used = () => page.evaluate(() => (window as any).game.scene.getScene('Level').G.used as number);
+      await page.evaluate(() => { const s = (window as any).game.scene.getScene('Level'); s.G.launchTrain(s.G.freeList()[0]); });
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: `${OUT}/undo-before-${size.width}.png` });
+      const one = await used();
+      await tap('undo');
+      const zero = await used();
+      await page.screenshot({ path: `${OUT}/undo-after-${size.width}.png` });
+      await page.evaluate(() => { const s = (window as any).game.scene.getScene('Level'); s.G.launchTrain(s.G.freeList()[0]); s.boosted = true; });
+      await page.waitForTimeout(400);
+      await tap('restart');
+      await page.screenshot({ path: `${OUT}/restart-${size.width}.png` });
+      await tap('restart_no');
+      const kept = await used();
+      await tap('restart');
+      await tap('restart_yes');
+      await page.waitForFunction(() => (window as any).game.scene.getScene('Level').G?.used === 0, null, { timeout: 15000 });
+      const fresh = await used();
+      const ok = one === 1 && zero === 0 && kept === 1 && fresh === 0;
+      if (!ok) failed++;
+      console.log(`${size.width}: кнопки — ${ok ? 'ок' : [one, zero, kept, fresh]}`);
+      await page.context().close();
+    }
   } else if (args.includes('--mid')) {
     mkdirSync(OUT, { recursive: true });
     await pool(wanted, [SIZES[0]], async (page, L) => {

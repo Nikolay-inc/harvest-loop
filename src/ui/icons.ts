@@ -237,18 +237,6 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: Exclude<IconName,
       g.lineStyle(r * 0.16, 0xa8642c, 1).lineBetween(x - w / 2 + r * 0.12, y + h / 2 - r * 0.05, x + w / 2 - r * 0.12, y - h / 2 + r * 0.4);
       return void line().strokeRoundedRect(x - w / 2, y - h / 2 + r * 0.1, w, h, r * 0.1);
     }
-    case 'undo': {
-      // Стрелка дугой назад: дуга по часовой сверху, наконечник слева.
-      g.lineStyle(r * 0.36, OUTLINE, 1).beginPath().arc(x + r * 0.05, y + r * 0.12, r * 0.55, Math.PI * 1.05, Math.PI * 2.25, false).strokePath();
-      g.lineStyle(r * 0.22, 0xfff8ec, 1).beginPath().arc(x + r * 0.05, y + r * 0.12, r * 0.55, Math.PI * 1.05, Math.PI * 2.25, false).strokePath();
-      const tip = [
-        new Phaser.Math.Vector2(x - r * 0.95, y + r * 0.02),
-        new Phaser.Math.Vector2(x - r * 0.2, y - r * 0.05),
-        new Phaser.Math.Vector2(x - r * 0.55, y + r * 0.6),
-      ];
-      g.fillStyle(0xfff8ec, 1).fillPoints(tip, true);
-      return void line().strokePoints(tip, true);
-    }
     case 'check': {
       const pts = [
         new Phaser.Math.Vector2(x - r * 0.75, y + r * 0.02),
