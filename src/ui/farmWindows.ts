@@ -216,7 +216,7 @@ export interface ItemHooks {
   hurry?: () => void;
 }
 
-/** Зелёная кнопка «Улучшить» с ценой; не хватает — серая, под ней — сколько ещё нужно. */
+/** Зелёная кнопка «Улучшить» с ценой; не хватает — серая, под ней — сколько есть из скольких и где взять ещё. */
 function upgradeButton(scene: Phaser.Scene, c: Phaser.GameObjects.Container, d: SaveData, price: number, y: number, w: number, onClick: () => void, name = t('upgrade')) {
   const up = button(scene, 0, y, '', onClick, w, 'green', 116).setName('upgrade');
   up.add(fitText(scene.add.text(-w / 2 + 40, -6, name, labelStyle(TYPE.body)).setOrigin(0, 0.5), w * 0.52));
@@ -224,7 +224,7 @@ function upgradeButton(scene: Phaser.Scene, c: Phaser.GameObjects.Container, d: 
   c.add(up);
   if (d.harvest >= price) return;
   up.setEnabled(false);
-  c.add(fitText(text(scene, 0, y + 98, t('need_harvest', { n: price - d.harvest }), TYPE.caption + 3), w));
+  pair(scene, c, 0, y + 96, 'harvest', `${d.harvest} / ${price} · ${t('harvest_from')}`, TYPE.caption + 5, 760);
 }
 
 /** Нижний ряд: переместить и, если можно, убрать на склад. */
@@ -248,7 +248,8 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   const type = typeOf(b);
   const it = def(type);
   const price = upgradePrice(b);
-  const h = 1080;
+  // Кнопке «Готово сейчас» — своё место, чтобы не легла на строку под «Улучшить».
+  const h = ready(b, now) || (on.hurry && waitLeft(b, now)) ? 1190 : 1080;
   const win = openWindow(scene, { w: 900, h, title: itemName(type) });
   const c = win.content;
   const g = scene.add.graphics();
@@ -526,6 +527,6 @@ export function openPlotWindow(scene: Phaser.Scene, d: SaveData, p: number, onBu
   pair(scene, b, 0, -4, 'coin', String(o.price), TYPE.number, 500, true);
   c.add(b);
   if (why) b.setEnabled(false);
-  if (why === 'money') c.add(fitText(text(scene, 0, h / 2 - 290, t('need_coins', { n: o.price - d.coins }), TYPE.caption + 3), 740));
+  if (why === 'money') pair(scene, c, 0, h / 2 - 290, 'coin', `${d.coins} / ${o.price}`, TYPE.body, 740);
   return win;
 }

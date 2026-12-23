@@ -83,6 +83,16 @@ describe('животные', () => {
     expect(d.barn).toEqual({});
     expect(Ch.canFeed(farm(), b)).toBe(0);
   });
+  it('кормить нечем — видно чем: не едят и корма нет; пасеке корм не нужен', () => {
+    const d = farm();
+    const b = add(d, 'pigsty');
+    expect(Ch.hungryFor(d, b)).toBe('tomato');
+    d.barn = { eggplant: 1 };
+    expect(Ch.hungryFor(d, b)).toBeNull();
+    Ch.feed(d, b.id, 0);
+    expect(Ch.hungryFor(d, b)).toBeNull();
+    expect(Ch.hungryFor(d, add(d, 'apiary'))).toBeNull();
+  });
   it('первый курятник накормлен — готово через 30 секунд', () => {
     const d = farm({ flags: {}, barn: { wheat: 6 } });
     const b = add(d, 'coop');

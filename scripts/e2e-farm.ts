@@ -655,6 +655,28 @@ try {
       await shot(page, `pen-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
+      // Кормить нечем: над загоном — корм с восклицательным знаком, а не пустота.
+      const barn = await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        const s = (window as any).game.scene.getScene('Farm');
+        const was = { ...SaveService.load().barn };
+        SaveService.update((q: any) => void ((q.barn = {}), (q.harvest = 128)));
+        s.refresh();
+        return was;
+      });
+      await go(page, 400);
+      const lack = await page.evaluate(() => [...(window as any).game.scene.getScene('Farm').world.bubbles.values()].filter((c: any) => String(c.getData('sig')).endsWith(':2')).length);
+      expect(lack > 0, `${w}: голодные животные без корма отмечены (${lack})`);
+      await shot(page, `hungry-${w}`);
+      await click(page, await cell(page, 13, 4));
+      await shot(page, `short-${w}`);
+      await page.keyboard.press('Escape');
+      await page.evaluate(async (b) => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((q: any) => void (q.barn = b));
+        (window as any).game.scene.getScene('Farm').refresh();
+      }, barn);
+      await go(page, 400);
       // Мельница: готовая мука — в амбар, потом рецепт в свободное место очереди.
       await click(page, await cell(page, 13, 10), 1300);
       await click(page, await cell(page, 13, 10));

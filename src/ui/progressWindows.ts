@@ -280,7 +280,8 @@ function openTractor(scene: Phaser.Scene, id: TractorId, price: number, coins: n
     const x = (i - 1) * 215;
     c.add([addSkin(scene, id, crop, 'trailer', 215).setPosition(x, 35), addSkin(scene, id, crop, 'tractor', 235).setPosition(x, -195)]);
   });
-  c.add(fitText(text(scene, 0, 225, coins < price ? t('need_coins', { n: price - coins }) : t('tractor_note'), TYPE.caption + 4), 740));
+  if (coins < price) pair(scene, c, 0, 225, 'coin', `${coins} / ${price}`, TYPE.body, 740);
+  else c.add(fitText(text(scene, 0, 225, t('tractor_note'), TYPE.caption + 4), 740));
   const b = button(scene, 0, 335, '', () => (win.close(), onBuy()), 520, 'green', 130);
   pair(scene, b, 0, -4, 'coin', String(price), TYPE.number, 460, true);
   if (coins < price) b.setEnabled(false);

@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { def, isSeed, SEEDS, type ItemType } from '../data/buildings';
 import { recipesOf } from '../data/goods';
-import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, jobsOf, penOf } from '../farm/chain';
+import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, hungryFor, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
 import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plotOffer, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
@@ -18,7 +18,7 @@ import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
 import { CELL, itemLook, MOUTH, mouthKey, tileKey } from './itemArt';
-import { addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
+import { addBadge, addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
@@ -591,9 +591,9 @@ export class FarmWorld {
 
   /**
    * Что показать в пузыре над предметом: готовый товар или бустер; амбар полон — полный амбар; голодным животным есть
-   * корм — сам корм; на доске есть выполнимый заказ — галочка.
+   * корм — сам корм, а кормить нечем — нужный корм с восклицательным знаком; на доске есть выполнимый заказ — галочка.
    */
-  private bubbleOf(d: SaveData, b: Building, now: number): { good?: GoodPic; icon?: IconName; feed?: boolean } | null {
+  private bubbleOf(d: SaveData, b: Building, now: number): { good?: GoodPic; icon?: IconName; feed?: boolean; lack?: boolean } | null {
     if (b.type === 'orders') return ordersReady(d) ? { icon: 'check' } : null;
     if (ready(b, now)) {
       const booster = def(typeOf(b)).booster;
@@ -603,6 +603,8 @@ export class FarmWorld {
     }
     const feed = canFeed(d, b) > 0 && penOf(b)!.feed.find((g) => have(d, g));
     if (feed) return { good: feed, feed: true };
+    const lack = hungryFor(d, b);
+    if (lack) return { good: lack, feed: true, lack: true };
     // Переработка стоит, а сырьё есть — что можно сделать.
     const make = def(typeOf(b)).kind === 'craft' && !jobsOf(b).length && recipesOf(b.type).find((g) => !craftWhyNot(d, b, g));
     return make ? { good: make, feed: true } : null;
@@ -614,7 +616,7 @@ export class FarmWorld {
       const what = this.bubbleOf(d, b, now);
       if (what) want.set(b.id, { b, what });
     }
-    const sig = (w: { good?: string; icon?: string; feed?: boolean }) => `${w.good ?? w.icon}:${w.feed ? 1 : 0}`;
+    const sig = (w: { good?: string; icon?: string; feed?: boolean; lack?: boolean }) => `${w.good ?? w.icon}:${w.lack ? 2 : w.feed ? 1 : 0}`;
     for (const [id, c] of this.bubbles) {
       const w = want.get(id);
       if (w && c.getData('sig') === sig(w.what)) continue;
@@ -632,10 +634,14 @@ export class FarmWorld {
         const r = small ? 27 : what.feed || n === 1 ? 42 : 54;
         const g = this.scene.add.graphics();
         g.fillStyle(0x000000, 0.18).fillCircle(0, 6, r + 3);
-        g.fillStyle(what.feed ? 0x3d7a2a : OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
-        g.fillStyle(what.feed ? 0xe4f6cf : what.icon === 'check' ? 0x6fd13a : 0xfff6e4, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
+        g.fillStyle(what.lack ? 0xb4531a : what.feed ? 0x3d7a2a : OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
+        g.fillStyle(what.lack ? 0xffe2ae : what.feed ? 0xe4f6cf : what.icon === 'check' ? 0x6fd13a : 0xfff6e4, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
         const pic = what.icon ? addIcon(this.scene, 0, 0, what.icon, r * 1.45) : addGood(this.scene, 0, 0, what.good!, r * 1.4);
         const body = this.scene.add.container(0, 0, [g, pic]);
+        if (what.lack) {
+          pic.setAlpha(0.8);
+          body.add(addBadge(this.scene, r * 0.78, -r * 0.72, '!', 22));
+        }
         c.add(body);
         if (motionOn()) this.scene.tweens.add({ targets: body, y: -10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: (b.x * 90 + b.y * 50) % 600 });
         this.bubbles.set(id, c);

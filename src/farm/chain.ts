@@ -91,6 +91,12 @@ export function canFeed(d: SaveData, b: Building): number {
   return pen.feed.length ? Math.min(animals(b), pen.feed.reduce((s, g) => s + have(d, g), 0)) : animals(b);
 }
 
+/** Голодны, а в амбаре ничего из их корма: чем их кормить. */
+export function hungryFor(d: SaveData, b: Building): Good | null {
+  const pen = penOf(b);
+  return pen?.feed.length && !jobsOf(b).length && !canFeed(d, b) ? pen.feed[0] : null;
+}
+
 /** Покормить всех, на кого хватает корма. Первый корм курам — готово через 30 с (обучение). Возвращает, сколько накормлено. */
 export function feed(d: SaveData, id: string, now: number): number {
   const b = d.buildings.find((q) => q.id === id);
