@@ -63,8 +63,8 @@ describe('формат сохранения', () => {
     expect(d.level).toBe(4);
     expect(d.stars).toEqual({ 1: 3, 3: 1 });
     expect(d.boosters).toEqual({ tow: 2, shed: 0, turn: 0 });
-    expect(d.buildings).toEqual([{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 3, t0: 100 }]);
-    expect(d.plots).toHaveLength(36);
+    expect(d.buildings).toEqual([{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 5, t0: 100 }]);
+    expect(d.plots).toHaveLength(48);
     expect(d.plots.filter(Boolean)).toHaveLength(1);
     expect(d.inventory).toEqual([{ type: 'mill', lv: 2 }]);
     expect(d.tractorsOwned).toEqual(['classic', 'retro']);
@@ -123,7 +123,8 @@ describe('формат сохранения', () => {
     const d = migrate({ version: 7, level: 80, plots: Array(36).fill(true), buildings: old, inventory: [] });
     const at = (id: string) => ((b) => b && [b.x, b.y])(d.buildings.find((b) => b.id === id));
     expect([at('h'), at('mill'), at('bakery')]).toEqual([[7, 6], [12, 3], [9, 17]]);
-    expect(d.plots.every(Boolean)).toBe(true);
+    // Вся старая земля открыта; южные ряды (со 147-го уровня) — ещё впереди.
+    expect(d.plots.map(Boolean)).toEqual(Array.from({ length: 48 }, (_, p) => p < 36));
     // Часы и забор стояли на одном участке — и остались рядом.
     const [clock, fence] = [at('clock')!, at('fence')!];
     expect([clock[0] - fence[0], clock[1] - fence[1]]).toEqual([2, 2]);
@@ -132,6 +133,14 @@ describe('формат сохранения', () => {
     // Половина карты открыта — столько же участков и после переноса, все у открытой земли.
     const half = migrate({ version: 7, level: 65, plots: Array.from({ length: 36 }, (_, i) => i < 16 || i === 25 || i === 28), buildings: old.slice(0, 2) });
     expect(half.plots.filter(Boolean)).toHaveLength(18);
+  });
+
+  it('v13 → v14: участков стало 48, открытые остаются, 4-й и 5-й уровень построек переживают загрузку', () => {
+    const d = migrate({ version: 13, level: 170, plots: Array(36).fill(true), buildings: [{ id: 'b', type: 'coop', x: 0, y: 0, lv: 5, t0: 0 }, { id: 'g', type: 'garage', x: 3, y: 0, lv: 5, t0: 0 }], inventory: [{ type: 'mill', lv: 4 }] });
+    expect(d.plots.filter(Boolean)).toHaveLength(36);
+    expect(d.plots).toHaveLength(48);
+    expect(d.buildings.map((b) => b.lv)).toEqual([5, 3]);
+    expect(d.inventory[0].lv).toBe(4);
   });
 
   it('нет шага миграции — ошибка, а не тихая потеря данных', () => {

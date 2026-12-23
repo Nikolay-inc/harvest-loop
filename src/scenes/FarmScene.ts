@@ -1128,7 +1128,7 @@ export class FarmScene extends Phaser.Scene {
   /** Открыли окно с улучшением, на которое хватает: точка на карте уходит к следующему. */
   private lookUpgrade(b: Building) {
     const price = F.upgradePrice(b);
-    if (price !== null && b.lv < MAX_LEVEL && price <= this.save.coins) A.lookAt([A.SEEN.upgrade(b)]);
+    if (price !== null && (b.type !== 'barn' || b.lv < MAX_LEVEL) && price <= this.save.coins && !F.upgradeLock(this.save, b)) A.lookAt([A.SEEN.upgrade(b)]);
   }
 
   // ── Грядки: посадка и сбор жестом ─────────────────────────────────────────────────────────────────────────

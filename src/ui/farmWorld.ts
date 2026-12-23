@@ -597,7 +597,8 @@ export class FarmWorld {
       g.fillStyle(OUTLINE, 1).fillRect(-5, -78, 10, 80);
       g.fillStyle(0xf0c080, 1).fillRect(-2, -75, 5, 74);
       g.fillStyle(OUTLINE, 1).fillTriangle(3, -80, 48, -62, 3, -42);
-      g.fillStyle(0xffc928, 1).fillTriangle(5, -74, 39, -62, 5, -49);
+      // 4-й и 5-й уровень — те же флажки, но красные.
+      g.fillStyle(b.type !== 'barn' && b.lv > MAX_LEVEL - 1 + i ? 0xe8423f : 0xffc928, 1).fillTriangle(5, -74, 39, -62, 5, -49);
       root.add(g);
     }
     if (t === 'house') this.smoke(root, look.key.startsWith('item:') ? houseChimney(-CELL, -2 * CELL, 2 * CELL) : { x: -img.displayWidth * 0.22, y: -img.displayHeight * 0.82 });
@@ -1017,9 +1018,9 @@ export class FarmWorld {
 }
 
 /** Кто живёт в загоне. */
-const HERDS: Partial<Record<ItemType, Animal>> = { coop: 'hen', cowshed: 'cow', sheepfold: 'sheep', pigsty: 'pig', duckpond: 'duck', goatshed: 'goat', rabbitry: 'rabbit' };
+const HERDS: Partial<Record<ItemType, Animal>> = { coop: 'hen', cowshed: 'cow', sheepfold: 'sheep', pigsty: 'pig', duckpond: 'duck', goatshed: 'goat', rabbitry: 'rabbit', alpacas: 'alpaca', ostriches: 'ostrich' };
 /** Ширина животного в клетках. */
-const HERD: Record<Animal, number> = { hen: 0.36, cow: 0.86, sheep: 0.66, pig: 0.66, duck: 0.4, goat: 0.62, rabbit: 0.36 };
+const HERD: Record<Animal, number> = { hen: 0.36, cow: 0.86, sheep: 0.66, pig: 0.66, duck: 0.4, goat: 0.62, rabbit: 0.36, alpaca: 0.62, ostrich: 0.6 };
 
 /** Животные кодом — пока нет картинки: 76×66, носом вправо. Остальных без картинки просто не видно. */
 const BEAST: Partial<Record<Animal, (g: Phaser.GameObjects.Graphics) => void>> = {
@@ -1045,6 +1046,20 @@ const BEAST: Partial<Record<Animal, (g: Phaser.GameObjects.Graphics) => void>> =
     g.fillStyle(0xfff6e4, 1).fillEllipse(30, 40, 26, 11);
     g.fillStyle(0xc9b390, 1).fillTriangle(48, 13, 53, 13, 46, 4);
     g.fillStyle(OUTLINE, 1).fillCircle(62, 19, 2.6).fillEllipse(70, 23, 4, 3);
+  },
+  alpaca: (g) => {
+    g.fillStyle(OUTLINE, 1).fillRect(12, 44, 9, 22).fillRect(24, 44, 9, 22).fillRect(36, 44, 9, 22).fillEllipse(29, 40, 50, 30).fillRoundedRect(42, 8, 16, 34, 8).fillEllipse(56, 13, 26, 18).fillTriangle(46, 8, 52, 8, 47, -2);
+    g.fillStyle(0xf6e4c8, 1).fillRect(15, 46, 4, 17).fillRect(27, 46, 4, 17).fillRect(39, 46, 4, 17).fillEllipse(29, 40, 43, 23).fillRoundedRect(45, 11, 10, 30, 5).fillEllipse(56, 13, 19.5, 11.5);
+    g.fillStyle(0xfffaf0, 1).fillCircle(18, 36, 6).fillCircle(29, 33, 7).fillCircle(39, 37, 6).fillCircle(49, 8, 5);
+    g.fillStyle(OUTLINE, 1).fillCircle(56, 11, 2.4).fillEllipse(65, 14, 4, 3);
+  },
+  ostrich: (g) => {
+    g.fillStyle(OUTLINE, 1).fillRect(25, 44, 6, 22).fillRect(37, 44, 6, 22).fillEllipse(32, 34, 50, 32).fillRect(49, 8, 9, 28).fillCircle(56, 9, 8.5).fillTriangle(61, 5, 76, 10, 61, 14);
+    g.fillStyle(0xf3b7a0, 1).fillRect(27, 48, 2.6, 16).fillRect(39, 48, 2.6, 16).fillRect(51.5, 10, 4, 25).fillCircle(56, 9, 5.4);
+    g.fillStyle(0x4a4450, 1).fillEllipse(33, 34, 43, 25);
+    g.fillStyle(0xffffff, 1).fillEllipse(13, 34, 13, 15).fillEllipse(30, 42, 20, 7);
+    g.fillStyle(0xf59a1f, 1).fillTriangle(63, 7, 72, 10, 63, 12);
+    g.fillStyle(OUTLINE, 1).fillCircle(57, 7, 2.2);
   },
   rabbit: (g) => {
     g.fillStyle(OUTLINE, 1).fillEllipse(32, 46, 46, 34).fillCircle(54, 34, 15).fillEllipse(47, 14, 12, 30).fillEllipse(57, 13, 12, 30).fillCircle(10, 46, 9).fillEllipse(48, 60, 22, 10).fillEllipse(24, 61, 24, 9);

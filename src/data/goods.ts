@@ -2,7 +2,7 @@
 // Чистые данные; правила — src/farm/chain.ts и src/farm/orders.ts. Числа проверяет `npm run sim-economy`.
 // Название товара — ключ i18n `crop_<культура>` или `good_<товар>`, рисунок — src/ui/goodArt.ts.
 
-import { SEEDS, type ItemType, type Seed } from './buildings';
+import { ITEMS, SEEDS, type ItemType, type Seed } from './buildings';
 
 const MIN = 60;
 const HOUR = 3600;
@@ -24,6 +24,13 @@ export const PRICE = {
   pepper: 13,
   rose: 19,
   lavender: 24,
+  cucumber: 14,
+  tea: 17,
+  cotton: 22,
+  cocoa: 28,
+  watermelon: 24,
+  coffee: 32,
+  pineapple: 38,
   egg: 7,
   milk: 12,
   wool: 15,
@@ -55,6 +62,23 @@ export const PRICE = {
   pizza: 155,
   bouquet: 112,
   perfume: 170,
+  apple: 26,
+  alpaca_wool: 40,
+  big_egg: 52,
+  apple_pie: 106,
+  pickles: 74,
+  tea_cup: 78,
+  honey_tea: 118,
+  scarf: 142,
+  tshirt: 104,
+  candle: 142,
+  soap: 98,
+  chocolate: 112,
+  omelette: 196,
+  smoothie: 104,
+  teddy: 152,
+  coffee_cup: 158,
+  sorbet: 142,
 };
 export type Good = keyof typeof PRICE;
 export const GOODS = Object.keys(PRICE) as Good[];
@@ -79,6 +103,10 @@ export const PENS: Partial<Record<ItemType, Pen>> = {
   fishpond: { animals: 3, feed: ['wheat', 'corn'], out: 'fish', time: 2 * HOUR },
   // Пчёлам корм не нужен — мёд собирается сам, рядом с клумбами быстрее.
   apiary: { animals: 1, feed: [], out: 'honey', time: 3 * HOUR },
+  // Сад — без корма, как пасека.
+  orchard: { animals: 3, feed: [], out: 'apple', time: 3 * HOUR },
+  alpacas: { animals: 2, feed: ['corn', 'cabbage'], out: 'alpaca_wool', time: 3 * HOUR },
+  ostriches: { animals: 2, feed: ['corn', 'wheat'], out: 'big_egg', time: 4 * HOUR },
 };
 
 /** Рецепт: что берёт из амбара, где делается и сколько. Ключ — сам товар. */
@@ -110,7 +138,29 @@ export const RECIPES: Partial<Record<Good, Recipe>> = {
   pizza: { at: 'restaurant', need: [['flour', 1], ['tomato', 2], ['cheese', 1]], time: 1.25 * HOUR },
   bouquet: { at: 'florist', need: [['rose', 3], ['sunflower', 2]], time: HOUR },
   perfume: { at: 'florist', need: [['lavender', 3], ['oil', 1]], time: 3 * HOUR },
+  apple_pie: { at: 'bakery', need: [['flour', 1], ['apple', 2], ['egg', 1]], time: 1.25 * HOUR },
+  pickles: { at: 'jamhouse', need: [['cucumber', 3]], time: HOUR },
+  tea_cup: { at: 'teahouse', need: [['tea', 3]], time: 45 * MIN },
+  honey_tea: { at: 'teahouse', need: [['tea', 2], ['honey', 1]], time: 1.25 * HOUR },
+  scarf: { at: 'weaving', need: [['alpaca_wool', 2], ['wool', 1]], time: 2 * HOUR },
+  tshirt: { at: 'tailor', need: [['cotton', 3]], time: 1.5 * HOUR },
+  candle: { at: 'candleshop', need: [['honey', 1], ['lavender', 2]], time: 2 * HOUR },
+  soap: { at: 'candleshop', need: [['goat_milk', 1], ['rose', 2]], time: 1.25 * HOUR },
+  chocolate: { at: 'chocolatery', need: [['cocoa', 2], ['milk', 1]], time: 1.5 * HOUR },
+  omelette: { at: 'restaurant', need: [['big_egg', 1], ['tomato', 2], ['cheese', 1]], time: 1.25 * HOUR },
+  smoothie: { at: 'juicebar', need: [['watermelon', 2], ['strawberry', 2]], time: 45 * MIN },
+  teddy: { at: 'toyshop', need: [['fluff', 2], ['cotton', 2]], time: 2.5 * HOUR },
+  coffee_cup: { at: 'teahouse', need: [['coffee', 3], ['milk', 1]], time: HOUR },
+  sorbet: { at: 'icecream', need: [['pineapple', 2], ['grape', 1]], time: 1.25 * HOUR },
 };
+/** С какого уровня товар можно получить: грядка, загон или рецепт — вместе со всем сырьём. */
+export function levelOf(g: Good): number {
+  if (isCrop(g)) return SEEDS[g].level;
+  const pen = (Object.keys(PENS) as ItemType[]).find((t) => PENS[t]!.out === g);
+  if (pen) return Math.max(ITEMS[pen].level, PENS[pen]!.feed.length ? Math.min(...PENS[pen]!.feed.map(levelOf)) : 1);
+  const r = RECIPES[g]!;
+  return Math.max(ITEMS[r.at].level, ...r.need.map(([k]) => levelOf(k)));
+}
 export const recipesOf = (t: string) => GOODS.filter((g) => RECIPES[g]?.at === t);
 
 /** Грядка даёт столько единиц культуры. */
@@ -124,14 +174,16 @@ export const BARN = { base: 150, perLevel: 40, more: 50, early: [300, 400], coin
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
 
-/** Доска заказов: с какого уровня, мест до 30-го, до 60-го уровня и дальше, награда к цене лавки, когда приходит новый заказ (мс). */
+/** Доска заказов: с какого уровня, мест до 30-го, до 60-го, до 150-го уровня и дальше, награда к цене лавки, когда приходит новый заказ (мс). */
 export const ORDERS = {
   from: 6,
-  slots: [3, 4, 5] as readonly number[],
+  slots: [3, 4, 5, 7] as readonly number[],
   bonus: [1.3, 1.6] as readonly [number, number],
   next: [15 * MIN * 1000, 25 * MIN * 1000] as readonly [number, number],
   dropped: 30 * MIN * 1000,
   cozy: 1,
+  /** Большая ферма — большие заказы: с какого уровня игрока во сколько раз больше просят. */
+  grow: [[1, 1], [90, 1.3], [150, 1.6], [220, 2]] as readonly (readonly [number, number])[],
 };
 
 /** Победа на уровне: единица культуры за каждый полный прицеп, не больше стольких; за повтор — меньше. */

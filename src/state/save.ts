@@ -4,15 +4,14 @@
 // Логика без Phaser — покрыта тестами (tests/save.test.ts).
 
 import { isLang, type Lang } from '../i18n';
-import { isSeed, type Seed } from '../data/buildings';
+import { isItem, isSeed, maxLevel, type Seed } from '../data/buildings';
 import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, toTwoByTwo, withTrade } from '../farm/legacy';
 import type { Reward } from '../data/chests';
-import { isItem } from '../data/buildings';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -263,13 +262,16 @@ function normalizeStars(raw: unknown): Record<number, Stars> {
   return out;
 }
 
+/** Выше какого уровня сохранение не верит. */
+const topLevel = (type: string) => (type === 'barn' ? BARN.max : isItem(type) ? maxLevel(type) : 1);
+
 function normalizeBuilding(raw: unknown): Building | null {
   if (!isObj(raw)) return null;
   const id = str(raw.id);
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.filter((j): j is Raw => isObj(j) && isGood(j.g) && count(j.n) > 0).map((j) => ({ g: j.g as Good, n: count(j.n), end: count(j.end) })) : [];
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(type === 'barn' ? BARN.max : 3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}), ...(isObj(raw.build) && count(raw.build.end) ? { build: { from: count(raw.build.from), end: count(raw.build.end), ...(raw.build.up === true ? { up: true as const } : {}) } } : {}) };
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(topLevel(type), Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}), ...(isObj(raw.build) && count(raw.build.end) ? { build: { from: count(raw.build.from), end: count(raw.build.end), ...(raw.build.up === true ? { up: true as const } : {}) } } : {}) };
 }
 
 function normalizeOrder(raw: unknown): Order {
@@ -386,7 +388,7 @@ export function normalize(raw: Raw): SaveData {
   if (Array.isArray(raw.inventory)) {
     for (const it of raw.inventory) {
       const type = isObj(it) ? str(it.type) : null;
-      if (type) d.inventory.push({ type, lv: Math.min(3, Math.max(1, count((it as Raw).lv, 1))) });
+      if (type) d.inventory.push({ type, lv: Math.min(topLevel(type), Math.max(1, count((it as Raw).lv, 1))) });
     }
   }
   d.barn = {};
@@ -442,6 +444,7 @@ export type Migration = (data: Raw) => Raw;
  *   первые дни в игре уже позади.
  * v12 — стройка по времени: `build` у построек.
  * v13 — все постройки 2×2: бывшие 3×3 встают у переднего края своего места.
+ * v14 — 48 участков и 5-й уровень построек: формат прежний, но старая версия игры обрезала бы и то и другое.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -474,6 +477,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
   11: (d) => d,
   12: toTwoByTwo,
+  13: (d) => d,
 };
 
 /**

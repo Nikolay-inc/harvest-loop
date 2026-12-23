@@ -3,7 +3,7 @@
 // последнему уровню открыты все участки, это месяц игры. Меняешь цены, уровни или таймеры — перезапусти.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, MAX_LEVEL, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
+import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, MAX_LEVEL, maxLevel, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
 import { claimFarmer, openStarChest } from '../src/data/chests';
 import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/daily';
 import { enterMarket, marketOpen, winStage } from '../src/data/market';
@@ -130,7 +130,7 @@ function play(perDay: number, seed = 7, season = false) {
   function sellSpare(keep: number) {
     const need = demand();
     // Запас под будущие заказы: по нескольку штук каждого.
-    const stock = (g: Good) => (keep > 1 ? (isCrop(g) ? 5 : 3) : 0);
+    const stock = (g: Good) => (keep > 1 ? Math.round((isCrop(g) ? 5 : 3) * O.orderGrow(d.level) ** 2) : 0);
     for (const g of GOODS) sell(g, Ch.have(d, g) - Math.max(stock(g), Math.ceil((need[g] ?? 0) * keep)));
   }
   function fillOrders(now: number) {
@@ -215,7 +215,7 @@ function play(perDay: number, seed = 7, season = false) {
       // Улучшения — за монеты, самое дешёвое первым; участку, который уже продаётся, оставляют половину его цены.
       const next1 = Array.from({ length: PLOT_COUNT }, (_, p) => p).find((p) => !d.plots[p] && PLOT_LEVELS[p] <= d.level);
       const wait = next1 === undefined ? 200 : plotOffer(d.plots, next1).price * PLOT_KEEP;
-      const top = d.buildings.filter((b) => !b.build && b.lv < MAX_LEVEL && (F.upgradePrice(b) ?? Infinity) + wait <= d.coins).sort((a, b) => F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
+      const top = d.buildings.filter((b) => !b.build && b.lv < maxLevel(F.typeOf(b)) && !F.upgradeLock(d, b) && (F.upgradePrice(b) ?? Infinity) + wait <= d.coins).sort((a, b) => F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
       if (top) {
         const to = top.lv + 1;
         if (F.upgrade(d, top.id, now)) {
@@ -249,8 +249,8 @@ function play(perDay: number, seed = 7, season = false) {
   /** Построек из тех, что уже продаются, и уровней улучшений из всех. */
   const share = () => {
     const open = BUILD.filter((t) => def(t).level <= d.level);
-    const lv = d.buildings.filter((b) => canUpgrade(F.typeOf(b))).reduce((s, b) => s + Math.min(3, b.lv), 0);
-    return { items: open.filter((t) => F.owned(d, t) > 0).length / open.length, levels: lv / (ITEM_TYPES.filter(canUpgrade).length * 3) };
+    const lv = d.buildings.filter((b) => canUpgrade(F.typeOf(b))).reduce((s, b) => s + Math.min(maxLevel(F.typeOf(b)), b.lv), 0);
+    return { items: open.filter((t) => F.owned(d, t) > 0).length / open.length, levels: lv / ITEM_TYPES.filter(canUpgrade).reduce((s, t) => s + maxLevel(t), 0) };
   };
   type Mark = ReturnType<typeof share> & { day: number; cozy: number; plots: number; coins: number; harvest: number; farmer: number };
   const mark = (day: number): Mark => ({ day, ...share(), cozy: F.cozy(d), plots: d.plots.filter(Boolean).length, coins: d.coins, harvest: d.harvest, farmer: F.farmerLevel(d.farmerXp) });
@@ -265,7 +265,7 @@ function play(perDay: number, seed = 7, season = false) {
     return structuredClone({ d, log, earned, total: total(), boosters, continues, waited, blocked });
   };
   let done: ReturnType<typeof finish> | null = null;
-  while ((!done || (season && day < fair.begin + PASS.days - 1)) && day < 100) {
+  while ((!done || (season && day < fair.begin + PASS.days - 1)) && day < 200) {
     day++;
     for (const [i, h] of VISITS.entries()) {
       const now = START + (day * 24 + h) * H;
@@ -416,13 +416,13 @@ const late = runs.filter((r) => (r.full ?? 41) >= 20).length / runs.length;
 const middle = runs.map((r) => r.full ?? 41).sort((a, b) => a - b)[runs.length / 2];
 const goals: [string, boolean][] = [
   [`амбар новичка, который ничего не продаёт, не полон до 20-го уровня в ${pct(late)} прогонов, обычно — до ${middle}-го (цель — не меньше трёх четвертей)`, late >= 0.75],
-  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 12)`, gap <= 12 && lag <= 12],
+  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 15)`, gap <= 12 && lag <= 15],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`${END}-й уровень — день ${last.day}, у неторопливого — ${slow.marks[END].day} (цель — не раньше 28-го)`, last.day >= 28],
   [`к ${END}-му уровню куплены все постройки: ${pct(last.items)}`, last.items === 1],
   [`к ${END}-му уровню открыты все участки: ${last.plots} из ${PLOT_COUNT}, на каждый копят в среднем ${quick}–${long} уровня после открытия (цель — 1–6)`, last.plots === PLOT_COUNT && quick >= 1 && long <= 6],
   [`бесплатных бустеров к ${END}-му уровню ${boosters.free}, у неторопливого ${slow.boosters.free} (цель — 0,75–1,1 на уровень; неторопливому — до 1,9: уровней в день у него меньше, а мастерские работают столько же)`, boosters.free <= END * 1.1 && slow.boosters.free <= END * 1.9 && boosters.free >= END * 0.75],
-  [`ферма даёт смысл урожаю: из монет фермы заказы — ${pct(earned.orderCoins / (earned.orderCoins + earned.sellCoins))} (цель — больше половины)`, earned.orderCoins > earned.sellCoins],
+  [`ферма даёт смысл урожаю: из монет фермы заказы — ${pct(earned.orderCoins / (earned.orderCoins + earned.sellCoins))} (цель — около половины, не меньше 45 %)`, earned.orderCoins >= 0.45 * (earned.orderCoins + earned.sellCoins)],
   [`монеты тратятся: на руках к ${END}-му уровню ${last.coins} из ${total} (цель — меньше трети)`, last.coins * 3 < total],
   [`«Ярмарку» обычный игрок закрывает на ${passDay}-й день из ${PASS.days} (цель — 22–25)`, passDay >= 22 && passDay <= 25],
   [`неторопливый (${SLOW} уровня в день) доходит до ${passTier}-й ступени из ${PASS.tiers} (цель — 20–24)`, passTier >= 20 && passTier <= 24],

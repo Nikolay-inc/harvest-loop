@@ -4,7 +4,7 @@
 
 import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, maxLevel, UPGRADE_FROM, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed } from '../data/buildings';
 import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
@@ -112,8 +112,8 @@ export function flip(d: SaveData, id: string): boolean {
 /** Сколько таких предметов есть — на карте и на складе. */
 export const owned = (d: SaveData, t: ItemType) => d.buildings.filter((b) => b.type === t).length + d.inventory.filter((b) => b.type === t).length;
 
-/** Уровень фермера по опыту: 10 · n · (n − 1) до уровня n, всего 30 уровней. */
-export const FARMER_MAX = 30;
+/** Уровень фермера по опыту: 10 · n · (n − 1) до уровня n, всего 80 уровней. */
+export const FARMER_MAX = 80;
 export const xpFor = (n: number) => 10 * n * (n - 1);
 export function farmerLevel(xp: number): number {
   let n = 1;
@@ -122,7 +122,7 @@ export function farmerLevel(xp: number): number {
 }
 
 /** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
-export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(20, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
+export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(30, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
 
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
 export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? def(t).price);
@@ -196,8 +196,8 @@ export const totalStars = (d: SaveData) => Object.values(d.stars).reduce<number>
 
 // ── Производство ─────────────────────────────────────────────────────────────
 
-/** Цикл мастерской, мс: короче в 1,5 раза за уровень. */
-export const period = (b: Pick<Building, 'type' | 'lv'>) => ((def(typeOf(b)).period ?? 0) * 1000) / 1.5 ** (b.lv - 1);
+/** Цикл мастерской, мс: короче в 1,3 раза за уровень. */
+export const period = (b: Pick<Building, 'type' | 'lv'>) => ((def(typeOf(b)).period ?? 0) * 1000) / 1.3 ** (b.lv - 1);
 
 const isWork = (b: { type: string }) => def(typeOf(b)).kind === 'work';
 
@@ -308,7 +308,13 @@ export function upgradePrice(b: Pick<Building, 'type' | 'lv'>): number | null {
   const t = typeOf(b);
   if (!canUpgrade(t)) return null;
   if (t === 'barn') return b.lv >= BARN.max ? null : (BARN.early[b.lv - 1] ?? BARN.coins + BARN.step * (b.lv - MAX_LEVEL));
-  return b.lv < MAX_LEVEL ? def(t).price * UPGRADE_COINS[b.lv - 1] : null;
+  return b.lv < maxLevel(t) ? def(t).price * UPGRADE_COINS[b.lv - 1] : null;
+}
+
+/** С какого уровня игрока откроется следующее улучшение; null — уже открыто (или улучшать некуда). */
+export function upgradeLock(d: Pick<SaveData, 'level'>, b: Pick<Building, 'type' | 'lv'>): number | null {
+  const from = b.type === 'barn' || upgradePrice(b) === null ? 1 : UPGRADE_FROM[b.lv - 1];
+  return d.level < from ? from : null;
 }
 
 /** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). Пока идёт стройка — второй раз нельзя. */
@@ -316,10 +322,10 @@ export function upgrade(d: SaveData, id: string, now: number): boolean {
   const b = d.buildings.find((q) => q.id === id);
   if (b?.build) return false;
   const price = b && upgradePrice(b);
-  if (!b || !price || d.coins < price) return false;
+  if (!b || !price || d.coins < price || upgradeLock(d, b)) return false;
   d.coins -= price;
   // Новые места в большом амбаре — сразу и без опыта: конца у них нет. Остальное строится.
-  if (b.lv >= MAX_LEVEL) b.lv++;
+  if (b.type === 'barn' && b.lv >= MAX_LEVEL) b.lv++;
   else {
     d.farmerXp += Math.round((def(typeOf(b)).price * b.lv) / 10);
     startBuild(d, b, now, true);

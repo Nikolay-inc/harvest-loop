@@ -5,7 +5,7 @@
 import { SEEDS, type Seed } from './buildings';
 import { grant, rollChest, type Reward } from './chests';
 import { addPoints, PASS, passEvent } from './pass';
-import { upgradePrice } from '../farm/farm';
+import { upgradeLock, upgradePrice } from '../farm/farm';
 import type { SaveData } from '../state/save';
 
 /** Что считает задание. */
@@ -42,7 +42,7 @@ export const QUESTS: Record<string, QuestDef> = {
   booster: { on: 'booster', goal: () => 1, from: 4, group: 'booster' },
   tow: { on: 'tow', goal: () => 1, from: 4, group: 'booster' },
   shed: { on: 'shed', goal: () => 1, from: 5, group: 'booster' },
-  upgrade: { on: 'upgrade', goal: () => 1, from: 4, group: 'farm', can: (d) => d.buildings.some((b) => (upgradePrice(b) ?? Infinity) <= d.coins + 150) },
+  upgrade: { on: 'upgrade', goal: () => 1, from: 4, group: 'farm', can: (d) => d.buildings.some((b) => !upgradeLock(d, b) && (upgradePrice(b) ?? Infinity) <= d.coins + 150) },
   farmcoins: { on: 'farmcoins', goal: (L) => (L < 11 ? 40 : L < 31 ? 90 : 200), from: 2, group: 'coins', can: (d) => d.buildings.some((b) => b.type === 'coop') },
   orders: { on: 'orders', goal: () => 2, from: 7, group: 'coins' },
   bed: { on: 'bed', goal: () => 6, from: 2, group: 'bed' },

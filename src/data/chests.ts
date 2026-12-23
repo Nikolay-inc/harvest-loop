@@ -129,9 +129,9 @@ export function openStarChest(d: SaveData, rand?: () => number): Reward | null {
 
 // ── Уровень фермера ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Награда за уровень фермера n (со 2-го): монеты, каждый третий — бустер, каждый пятый — клевер. */
+/** Награда за уровень фермера n (со 2-го): монеты, каждый третий — бустер, каждый пятый (с 30-го — двадцать пятый) — клевер. */
 export function farmerReward(n: number): Reward {
-  return { coins: 15 + 5 * n, boosters: n % 3 === 0 ? [n % 6 === 0 ? 'shed' : 'tow'] : [], ...(n % GEMS.farmerEvery === 0 && GEMS.farmer ? { gems: GEMS.farmer } : {}) };
+  return { coins: 15 + 5 * n, boosters: n % 3 === 0 ? [n % 6 === 0 ? 'shed' : 'tow'] : [], ...(n % (GEMS.farmerEvery * (n > 30 ? 5 : 1)) === 0 && GEMS.farmer ? { gems: GEMS.farmer } : {}) };
 }
 
 /** Выдать награды за все новые уровни фермера разом; null — новых нет. */

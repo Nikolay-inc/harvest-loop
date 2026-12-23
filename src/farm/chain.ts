@@ -4,8 +4,8 @@
 // Работа постройки — `Building.jobs`: что получится, сколько и когда готово. Срок считается один раз, при запуске:
 // переставленная потом дорожка на начатое не влияет. Рецепты идут по очереди, животных кормят всех сразу.
 
-import { def, MAX_LEVEL, type Seed } from '../data/buildings';
-import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good } from '../data/goods';
+import { def, MAX_LEVEL, SEEDS, type Seed } from '../data/buildings';
+import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, levelOf, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { isSite } from './build';
 import { hasAccess, sizeOf, typeOf } from './farm';
@@ -129,6 +129,18 @@ export function craftWhyNot(d: SaveData, b: Building, g: Good): CraftRefusal | n
   if (isSite(b)) return 'site';
   if (jobsOf(b).length >= slots(b)) return 'busy';
   return RECIPES[g]!.need.some(([k, n]) => have(d, k) < n) ? 'need' : null;
+}
+
+/**
+ * С какого уровня откроется рецепт стоящей постройки; null — уже открыт. Уровень самой постройки не важен: раз она
+ * стоит, она работает (в старых сохранениях постройки открывались раньше). Сырьё в амбаре или своё — тоже не помеха.
+ */
+export function recipeLock(d: SaveData, g: Good): number | null {
+  const need = RECIPES[g]!.need;
+  if (need.every(([k, n]) => have(d, k) >= n)) return null;
+  const own = known(d, (s) => SEEDS[s].level <= d.level);
+  const from = Math.max(...need.map(([k]) => (own.includes(k) ? 1 : levelOf(k))));
+  return from > d.level ? from : null;
 }
 
 /** Поставить рецепт в очередь: начнётся, когда закончится предыдущий. */

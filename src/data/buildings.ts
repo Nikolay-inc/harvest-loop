@@ -74,6 +74,17 @@ export const ITEMS = {
   florist: { kind: 'craft', size: 2, price: 640, level: 112, build: 10 * HOUR, max: 2 },
   observatory: { kind: 'civic', size: 2, price: 760, level: 124, build: 10 * HOUR, cozy: 50, max: 1 },
   ferris: { kind: 'civic', size: 2, price: 960, level: 136, build: 12 * HOUR, cozy: 60, max: 1 },
+  // Долгая дорога (уровни 151–300): по одной — места на карте уже немного
+  orchard: { kind: 'pen', size: 2, price: 700, level: 144, build: 10 * HOUR, max: 1 },
+  teahouse: { kind: 'craft', size: 2, price: 740, level: 166, build: 10 * HOUR, max: 1 },
+  alpacas: { kind: 'pen', size: 2, price: 780, level: 176, build: 12 * HOUR, max: 1 },
+  candleshop: { kind: 'craft', size: 2, price: 820, level: 196, build: 12 * HOUR, max: 1 },
+  chocolatery: { kind: 'craft', size: 2, price: 860, level: 208, build: 12 * HOUR, max: 1 },
+  museum: { kind: 'civic', size: 2, price: 1100, level: 218, build: 14 * HOUR, cozy: 70, max: 1 },
+  ostriches: { kind: 'pen', size: 2, price: 920, level: 228, build: 14 * HOUR, max: 1 },
+  toyshop: { kind: 'craft', size: 2, price: 980, level: 248, build: 14 * HOUR, max: 1 },
+  theatre: { kind: 'civic', size: 2, price: 1300, level: 268, build: 16 * HOUR, cozy: 80, max: 1 },
+  balloons: { kind: 'civic', size: 2, price: 1600, level: 290, build: 18 * HOUR, cozy: 100, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, price: 5, level: 1 },
@@ -121,6 +132,16 @@ export const ITEMS = {
   kiosk: deco(240, 13, 75),
   balloon: deco(280, 15, 80),
   bigfountain: deco(300, 16, 84, 2),
+  // Долгая дорога: дорогие украшения на одну клетку.
+  birdbath: deco(320, 12, 152),
+  flowerbike: deco(360, 13, 170),
+  sundial: deco(400, 14, 182),
+  hammock: deco(450, 15, 200),
+  telescope: deco(500, 16, 212),
+  gramophone: deco(550, 17, 222),
+  dovecote: deco(650, 19, 242),
+  treehouse: deco(800, 22, 262),
+  goldhen: deco(1200, 28, 284),
   // Награды события «Рынок»
   fairtent: { ...deco(300, 15, 1), event: true },
   garland: { ...deco(300, 15, 1), event: true },
@@ -145,9 +166,15 @@ export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t)
 /** Стройка: общий множитель срока (сервер), доля срока на улучшение, первый курятник (с) и на сколько сокращает ролик (мс). */
 export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000 };
 
+/** До какого уровня растут мастерские бустеров, а у амбара — цены `BARN.early` и бонус к урожаю. */
 export const MAX_LEVEL = 3;
-/** Строим за урожай, улучшаем за монеты: цена постройки × столько за 2-й и за 3-й уровень. */
-export const UPGRADE_COINS: readonly number[] = [4, 10];
+/** Остальные постройки — до 5-го: два последних уровня открываются на долгой дороге (UPGRADE_FROM). */
+export const TOP_LEVEL = 5;
+export const maxLevel = (t: ItemType) => (def(t).kind === 'work' || t === 'barn' ? MAX_LEVEL : TOP_LEVEL);
+/** Строим за урожай, улучшаем за монеты: цена постройки × столько за 2-й, 3-й, 4-й и 5-й уровень. */
+export const UPGRADE_COINS: readonly number[] = [4, 10, 18, 30];
+/** С какого уровня игрока доступно улучшение до 2-го, 3-го, 4-го и 5-го уровня. */
+export const UPGRADE_FROM: readonly number[] = [1, 1, 100, 160];
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */
 export const canUpgrade = (t: ItemType) => ['home', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind);
 /** Постройки — за урожай, декор сезона — за клевер, остальное — за монеты. */
@@ -171,6 +198,13 @@ export const SEEDS = {
   pepper: { time: 1.5 * HOUR, xp: 4, level: 88 },
   rose: { time: 3 * HOUR, xp: 5, level: 98 },
   lavender: { time: 4 * HOUR, xp: 6, level: 118 },
+  cucumber: { time: 1.5 * HOUR, xp: 5, level: 154 },
+  tea: { time: 2 * HOUR, xp: 6, level: 164 },
+  cotton: { time: 3 * HOUR, xp: 7, level: 186 },
+  cocoa: { time: 4 * HOUR, xp: 8, level: 206 },
+  watermelon: { time: 3 * HOUR, xp: 8, level: 238 },
+  coffee: { time: 4 * HOUR, xp: 9, level: 258 },
+  pineapple: { time: 5 * HOUR, xp: 10, level: 278 },
 };
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);
@@ -181,6 +215,7 @@ export const COZY_STEPS: readonly (readonly [number, number])[] = [
   [170, 130], [200, 145], [235, 155], [270, 170], [310, 180], [350, 190], [390, 210], [430, 240],
   [480, 250], [530, 265], [580, 275], [630, 290], [680, 300], [730, 330], [780, 360], [840, 480],
   [920, 500], [1010, 520], [1110, 540], [1220, 560], [1340, 600], [1470, 650],
+  [1620, 700], [1780, 750], [1950, 800], [2130, 850], [2320, 900], [2520, 950], [2730, 1000], [2950, 1050],
 ];
 
 /** Этап игры по номеру уровня, 1–3: щедрость сундуков и места на доске заказов. */

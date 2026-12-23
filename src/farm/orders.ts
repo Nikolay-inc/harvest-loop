@@ -7,15 +7,19 @@ import type { Order, SaveData } from '../state/save';
 import { have, known, take } from './chain';
 
 export const ordersOpen = (d: SaveData) => d.level >= ORDERS.from && d.buildings.some((b) => b.type === 'orders');
-export const orderSlots = (d: SaveData) => ORDERS.slots[stageOf(d.level) - 1];
+export const orderSlots = (d: SaveData) => ORDERS.slots[d.level > 150 ? 3 : stageOf(d.level) - 1];
 
 const PEN_GOODS = new Set(Object.values(PENS).map((p) => p!.out));
 export const orderValue = (want: Order['want']) => want.reduce((s, [g, n]) => s + PRICE[g] * n, 0);
+
+/** Во сколько раз больше просят заказы на этом уровне. */
+export const orderGrow = (level: number) => ORDERS.grow.filter(([l]) => level >= l).at(-1)![1];
 
 /** Новый заказ. Самый первый — из того, что уже лежит в амбаре: его можно выполнить сразу. */
 function makeOrder(d: SaveData, rand: () => number): Order {
   const pool = known(d, (s) => SEEDS[s].level <= d.level);
   const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  const grow = orderGrow(d.level);
   const want: Order['want'] = [];
   const easy = pool.filter((g) => isCrop(g) && have(d, g) >= 2).sort((a, b) => have(d, b) - have(d, a))[0];
   if (!d.orders.done && !d.orders.list.some((o) => o.want.length) && easy) want.push([easy, Math.min(3, have(d, easy))]);
@@ -26,7 +30,7 @@ function makeOrder(d: SaveData, rand: () => number): Order {
       // И чаще то, что уже лежит в амбаре: заказ, который можно выполнить, ищут глазами по всей доске.
       const left = pool.filter((g) => !want.some(([k]) => k === g)).flatMap((g) => Array<Good>((isCrop(g) ? 1 : 3) * (have(d, g) ? 6 : 1)).fill(g));
       const g = left[Math.floor(rand() * left.length)];
-      want.push([g, isCrop(g) ? int(3, 6) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)]);
+      want.push([g, Math.round((isCrop(g) ? int(3, 6) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)) * grow)]);
     }
   }
   const value = orderValue(want);

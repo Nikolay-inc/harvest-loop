@@ -1,7 +1,7 @@
 // Правила фермы (этап 5): карта, расстановка, покупки, склад, участки, звания, производство, грядки, уют, часы.
 
 import { describe, expect, it } from 'vitest';
-import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, UPGRADE_COINS } from '../src/data/buildings';
+import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, maxLevel, UPGRADE_COINS, UPGRADE_FROM } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
 import { BRIDGE_X, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
@@ -119,8 +119,9 @@ describe('каталог', () => {
   it('всё, кроме стартовых построек, есть в магазине; новое открывается без долгих пауз', () => {
     expect([...SHOP_BUILD, ...SHOP_DECO, 'house', 'barn', 'stall', 'orders'].sort()).toEqual(ITEM_TYPES.filter((t) => !def(t).event).sort());
     for (const list of [SHOP_BUILD, SHOP_DECO]) {
+      // Дальше 90-го новинки идут вперемешку (tests/content.test.ts), в одном списке пауза длиннее.
       const at = [...list.map((t) => def(t).level), 90].sort((a, b) => a - b);
-      for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1], `после ${at[i - 1]}-го`).toBeLessThanOrEqual(12);
+      for (let i = 1; at[i] <= 90; i++) expect(at[i] - at[i - 1], `после ${at[i - 1]}-го`).toBeLessThanOrEqual(12);
     }
   });
 });
@@ -192,14 +193,14 @@ describe('участки', () => {
 });
 
 describe('производство', () => {
-  it('мастерская быстрее в 1,5 раза за уровень и копит один бустер', () => {
+  it('мастерская быстрее в 1,3 раза за уровень и копит один бустер', () => {
     const g = { id: 'g', type: 'garage', x: 0, y: 0, lv: 2, t0: 0 };
-    expect(F.period(g)).toBe(16 * H);
+    expect(F.period(g)).toBeCloseTo((24 * H) / 1.3);
     const d = rich({ buildings: [g] });
     const before = d.boosters.tow;
     expect(F.collect(d, 'g', 50 * H)).toMatchObject({ booster: 'tow' });
     expect(d.boosters.tow).toBe(before + 1);
-    expect(F.waitLeft(d.buildings[0], 50 * H)).toBe(16 * H);
+    expect(F.waitLeft(d.buildings[0], 50 * H)).toBeCloseTo((24 * H) / 1.3);
   });
   it('грядка: посадить, дождаться, собрать в амбар — без монет, с опытом', () => {
     const d = rich({ coins: 0, level: 1 });
@@ -227,20 +228,25 @@ describe('производство', () => {
     // Порядок всегда один — по уровню открытия; закрытых — только две ближайшие.
     expect(F.seedOrder(1)).toEqual(['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant']);
     expect(F.seedOrder(14)).toEqual(['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry', 'corn']);
-    expect(F.seedOrder(118)).toEqual(Object.keys(SEEDS));
+    expect(F.seedOrder(280)).toEqual(Object.keys(SEEDS));
   });
 });
 
 describe('улучшения и уют', () => {
-  it('улучшения — за монеты: 2-й и 3-й уровень, дальше некуда; урожай не тратится', () => {
-    const d = rich({ harvest: 500, coins: 5000 });
+  it('улучшения — за монеты: до 5-го уровня, дальше некуда; 4-й и 5-й — с уровнем игрока; урожай не тратится', () => {
+    const d = rich({ harvest: 500, coins: 50_000 });
     d.buildings.push({ id: 'c', type: 'coop', x: 9, y: 9, lv: 1, t0: 0 });
     const b = d.buildings.at(-1)!;
-    let left = 5000;
+    let left = 50_000;
     for (const [i, k] of UPGRADE_COINS.entries()) {
       expect(F.upgradePrice(b)).toBe(def('coop').price * k);
+      if (UPGRADE_FROM[i] > 1) {
+        d.level = UPGRADE_FROM[i] - 1;
+        expect([F.upgradeLock(d, b), F.upgrade(d, b.id, 0)]).toEqual([UPGRADE_FROM[i], false]);
+        d.level++;
+      }
       const xp = d.farmerXp;
-      expect(F.upgrade(d, b.id, 0)).toBe(true);
+      expect([F.upgradeLock(d, b), F.upgrade(d, b.id, 0)]).toEqual([null, true]);
       expect([d.harvest, d.coins, d.farmerXp > xp]).toEqual([500, (left -= def('coop').price * k), true]);
       b.build = undefined;
       b.lv = i + 2;
@@ -278,7 +284,7 @@ describe('улучшения и уют', () => {
     expect(F.claimCozy(d)!.coins).toBeGreaterThan(0);
   });
   it('декора каталога хватает на все пороги', () => {
-    const sum = ITEM_TYPES.reduce((s, t) => s + (def(t).cozy ?? 0) * (def(t).kind === 'deco' ? 2 : 3 * (def(t).max ?? 1)), 0);
+    const sum = ITEM_TYPES.reduce((s, t) => s + (def(t).cozy ?? 0) * (def(t).kind === 'deco' ? 2 : maxLevel(t) * (def(t).max ?? 1)), 0);
     expect(sum).toBeGreaterThanOrEqual(COZY_STEPS.at(-1)![0]);
   });
 });

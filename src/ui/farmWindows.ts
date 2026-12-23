@@ -3,11 +3,11 @@
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { barnBonus, hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { barnBonus, hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradeLock, upgradePrice, waitLeft, whyNot } from '../farm/farm';
 import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
-import { BUILD, canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
-import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
-import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, slots, workTime } from '../farm/chain';
+import { BUILD, canUpgrade, currency, def, MAX_LEVEL, maxLevel, TOP_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
+import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
+import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, flowersNear, have, jobsOf, penOf, recipeLock, slots, workTime } from '../farm/chain';
 import { buildDone, buildLeft, buildTime } from '../farm/build';
 import { GEM, rushPrice } from '../data/gems';
 import { farmNow } from '../farm/clock';
@@ -361,10 +361,14 @@ export function openGemInfo(scene: Phaser.Scene): Window {
   return win;
 }
 
+/** Сколько звёзд уровня показать: 4-я и 5-я появляются, когда до них дошло дело. */
+const starsShown = (d: SaveData, b: Building) => (maxLevel(typeOf(b)) > MAX_LEVEL && (b.lv > MAX_LEVEL || (b.lv === MAX_LEVEL && !upgradeLock(d, b))) ? TOP_LEVEL : MAX_LEVEL);
+
 export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: number, on: ItemHooks): Window {
   const type = typeOf(b);
   const it = def(type);
   const price = upgradePrice(b);
+  const lock = upgradeLock(d, b);
   // Кнопке «Готово сейчас» — своё место, чтобы не легла на строку под «Улучшить».
   const h = (ready(b, now) || (!b.build && waitLeft(b, now)) ? 1190 : 1080) + (needsRoad(type) ? ROAD_ROW : 0);
   const win = openWindow(scene, { w: 900, h, title: itemName(type) });
@@ -373,7 +377,8 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   const g = scene.add.graphics();
   g.fillStyle(0xa8d86c, 0.75).fillEllipse(-190, -170, 340, 120);
   c.add([g, addItemImage(scene, -190, -265, type, 330)]);
-  for (let i = 0; i < MAX_LEVEL; i++) c.add(addStar(scene, 190 + (i - 1) * 100, -350, 90, i < b.lv));
+  const stars = starsShown(d, b);
+  for (let i = 0; i < stars; i++) c.add(addStar(scene, 190 + (i - (stars - 1) / 2) * (stars > MAX_LEVEL ? 74 : 100), -350, stars > MAX_LEVEL ? 70 : 90, i < b.lv));
   const flow = flowOf(b);
   const now1 = effect(b);
   if (flow) c.add(addFlow(scene, 190, -240, flow.ins, flow.out, 84, 380));
@@ -407,7 +412,8 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
       const o = text(scene, 44, 10, `×${flow.out[1]} → ×${flowOf(up)!.out[1]}`, TYPE.number);
       c.add([addGood(scene, o.x - o.width / 2 - 50, 12, flow.out[0], 76), o]);
     } else if (next) pair(scene, c, 0, 12, next.icon, `${now1?.text ?? ''} → ${next.text}`, TYPE.body, 720);
-    upgradeButton(scene, c, d, price, 115, 620, () => (win.close(), on.upgrade()));
+    if (lock) pair(scene, c, 0, 115, 'lock', t('from_level', { n: lock }), TYPE.body, 620);
+    else upgradeButton(scene, c, d, price, 115, 620, () => (win.close(), on.upgrade()));
   }
   const y = h / 2 - 175;
   if (!b.build || ready(b, now)) finishButton(scene, win, c, b, now, y - 125, on);
@@ -512,8 +518,12 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: Pick<Ite
 export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { craft(g: Good): void }): Window {
   const find = () => SaveService.load().buildings.find((q) => q.id === id)!;
   const type = typeOf(find());
-  const list = recipesOf(type);
-  const h = 870 + list.length * 200 + ROAD_ROW;
+  // Рецепты по порядку открытия: все, что уже есть из чего делать, и один ближайший — с замком.
+  const all = recipesOf(type).sort((a, b) => levelOf(a) - levelOf(b));
+  const shut = all.filter((g) => recipeLock(SaveService.load(), g));
+  const list = all.filter((g) => !shut.includes(g) || g === shut[0]);
+  const ROW = Math.min(200, (currentView(scene).h - 240 - 870 - ROAD_ROW) / list.length);
+  const h = 870 + list.length * ROW + ROAD_ROW;
   const win = openWindow(scene, { w: 980, h, title: itemName(type) });
   const top = -h / 2 + ROAD_ROW;
   const update = live(
@@ -529,25 +539,32 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
       roadRow(scene, win, c, d, b, -h / 2 + 124, on);
       // Очередь: место на уровень постройки, закрытые — со звездой.
       const jobs = jobsOf(b);
-      for (let i = 0; i < MAX_LEVEL; i++) {
-        const [x, y] = [(i - 1) * 250, top + 190];
+      const places = starsShown(d, b);
+      const wide = places > MAX_LEVEL ? 164 : 226;
+      for (let i = 0; i < places; i++) {
+        const [x, y] = [(i - (places - 1) / 2) * (wide + (places > MAX_LEVEL ? 14 : 24)), top + 190];
         const j = jobs[i];
-        c.add(card(scene, x, y, 226, 190, i >= slots(b), j && j.end <= now ? 0x6fbf3a : undefined));
+        c.add(card(scene, x, y, wide, 190, i >= slots(b), j && j.end <= now ? 0x6fbf3a : undefined));
         if (j) {
           const done = j.end <= now;
-          c.add([addGood(scene, x, y - 24, j.g, 108), done ? fitText(text(scene, x, y + 60, t('collect'), TYPE.caption + 3), 200) : addTimer(scene, x, y + 60, () => j.end - farmNow(), { size: TYPE.caption + 3, max: 200 })]);
-          if (done) c.add(scene.add.zone(x, y, 226, 190).setInteractive({ useHandCursor: true }).on('pointerup', () => (win.close(), on.collect())));
+          c.add([addGood(scene, x, y - 24, j.g, 108), done ? fitText(text(scene, x, y + 60, t('collect'), TYPE.caption + 3), wide - 26) : addTimer(scene, x, y + 60, () => j.end - farmNow(), { size: TYPE.caption + 3, max: wide - 26 })]);
+          if (done) c.add(scene.add.zone(x, y, wide, 190).setInteractive({ useHandCursor: true }).on('pointerup', () => (win.close(), on.collect())));
         } else if (i >= slots(b)) c.add([addIcon(scene, x, y - 18, 'lock', 84), addStar(scene, x - 24, y + 58, 48, true), text(scene, x + 24, y + 56, String(i + 1), TYPE.body)]);
-        else c.add(fitText(text(scene, x, y, t('slot_free'), TYPE.caption + 4), 200));
+        else c.add(fitText(text(scene, x, y, t('slot_free'), TYPE.caption + 4), wide - 26));
       }
+      const body = c;
       list.forEach((g, i) => {
-        const y = top + 400 + i * 200;
+        const y = 0;
+        const c = scene.add.container(0, top + 300 + (i + 0.5) * ROW).setScale(ROW / 200);
+        body.add(c);
         const r = RECIPES[g]!;
+        const locked = recipeLock(d, g);
         const why = craftWhyNot(d, b, g);
-        c.add(card(scene, 0, y, 880, 186));
+        c.add(card(scene, 0, y, 880, 186, !!locked));
         r.need.forEach(([k, n], q) => need(scene, c, -375 + q * 116, y - 22, k, n, have(d, k), 88));
         c.add([addArrow(scene, -34, y - 18, 56), addGood(scene, 60, y - 26, g, 116)]);
         c.add(fitText(text(scene, 60, y + 56, spanText(workTime(d, b, r.time)), TYPE.caption + 3), 180));
+        if (locked) return void pair(scene, c, 290, y, 'lock', t('from_level', { n: locked }), TYPE.body, 260);
         c.add(fitText(text(scene, 296, y + 58, t('in_barn', { n: have(d, g) }), TYPE.caption + 3), 250).setName(`in_barn_${g}`));
         const go = button(scene, 290, y - 28, t('craft'), () => {
           on.craft(g);
@@ -560,6 +577,7 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
       const price = upgradePrice(b);
       if (b.build) buildRow(scene, win, c, b, y - 188, on);
       else if (price === null) c.add(text(scene, 0, y - 145, t('max_level')));
+      else if (upgradeLock(d, b)) pair(scene, c, 0, y - 145, 'lock', t('from_level', { n: upgradeLock(d, b)! }), TYPE.body, 620);
       else upgradeButton(scene, c, d, price, y - 150, 620, () => (win.close(), on.upgrade()));
       if (!b.build || ready(b, now)) finishButton(scene, win, c, b, now, y - 280, on);
     },

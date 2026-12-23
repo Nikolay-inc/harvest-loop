@@ -165,7 +165,7 @@ try {
         const v = s.view;
         const o = s.add.container(0, 0).setDepth(99999);
         o.add(s.add.rectangle(v.x + v.w / 2, v.y + v.h / 2, v.w, v.h, 0x8cc84b));
-        const cols = 9;
+        const cols = 11;
         const k = v.w / cols;
         types.forEach((t: string, i: number) => {
           const [x, y] = [v.x + k * ((i % cols) + 0.5), v.y + k * 1.05 * (Math.floor(i / cols) + 0.55)];
@@ -524,12 +524,12 @@ try {
     // Новые растения, загоны и рецепты: пузырь на разных уровнях целиком на экране, закрытых — не больше двух.
     const fresh = only('new').map(async (size) => {
       const w = size.width;
-      for (const [L, open_, shut] of [[14, 5, 2], [45, 9, 2], [150, 15, 0]] as const) {
+      for (const [L, open_, shut] of [[14, 5, 2], [45, 9, 2], [150, 15, 2], [300, 22, 0]] as const) {
         const save: SaveData = { ...emptySave(), level: L, harvest: 5000, coins: 5000, gems: 60, farmerSeen: 99, flags: { first_coop: true }, barn: Object.fromEntries(GOODS.map((g, i) => [g, i < 30 ? 3 : 1])) };
         save.plots = save.plots.map(() => true);
         save.buildings = save.buildings.filter((b) => b.type !== 'bed');
         for (const [i, [x, y]] of [[9, 9], [0, 0], [17, 5], [9, 17]].entries()) save.buildings.push({ id: `b${i + 1}`, type: 'bed', x, y, lv: 1, t0: 0 });
-        if (L === 150) (['corn', 'sunflower', 'potato', 'strawberry', 'pumpkin', 'grape', 'pepper', 'rose', 'lavender'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 10 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
+        if (L === 300) (['cucumber', 'tea', 'cotton', 'cocoa', 'watermelon', 'coffee', 'pineapple', 'grape', 'pepper'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 10 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
         const page = await open(size, save);
         for (const id of ['b1', 'b2', 'b3', 'b4']) {
           const r = await page.evaluate((id) => {
@@ -550,35 +550,45 @@ try {
             return { open, shut: cells.length - open, fit: !!q && q.x >= s.view.x && q.x + q.w <= s.view.x + s.view.w && q.y >= s.view.y && q.y + q.h <= s.view.y + s.view.h, scale: s.bubble?.scale };
           });
           expect(got.open === open_ && got.shut === shut && got.fit, `${w}, уровень ${L}, ${id}: в пузыре ${got.open} открытых и ${got.shut} закрытых, на экране целиком (масштаб ${got.scale?.toFixed(2)})`);
-          if (id === 'b1' || L === 150) await shot(page, `new-seeds-${L}-${id}-${w}`);
+          if (id === 'b1' || L === 300) await shot(page, `new-seeds-${L}-${id}-${w}`);
           await page.evaluate(() => (window as any).game.scene.getScene('Farm').closeBubble?.());
           await go(page, 200);
         }
-        if (L === 150) {
+        if (L === 300) {
           // Все новые постройки разом — и окна загона, ресторана, магазин.
           await page.evaluate(async (types) => {
             const s = (window as any).game.scene.getScene('Farm');
             const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
             const F = await (0, eval)(`import('/src/farm/farm.ts')`);
             SaveService.update((d: any) => {
-              d.harvest = 99999;
+              d.harvest = d.coins = 99999;
               for (const t of types) {
                 const at = F.findSpot(d, t, 9, 5);
                 if (at) F.buy(d, t, at.x, at.y, Date.now());
               }
             });
+            SaveService.update((d: any) => d.buildings.forEach((b: any) => ['teahouse', 'alpacas'].includes(b.type) && (b.lv = 5)));
             s.world.centerOn(9, 5, 540, 900);
-          }, ['duckpond', 'goatshed', 'rabbitry', 'fishpond', 'snackbar', 'oilmill', 'jamhouse', 'juicebar', 'icecream', 'tailor', 'restaurant', 'florist', 'school', 'observatory', 'ferris']);
+          }, ['duckpond', 'goatshed', 'rabbitry', 'fishpond', 'snackbar', 'oilmill', 'jamhouse', 'juicebar', 'icecream', 'tailor', 'restaurant', 'florist', 'school', 'observatory', 'ferris',
+            'orchard', 'teahouse', 'alpacas', 'candleshop', 'chocolatery', 'museum', 'ostriches', 'toyshop', 'theatre', 'balloons', 'birdbath', 'flowerbike', 'sundial', 'hammock', 'telescope', 'gramophone', 'dovecote', 'treehouse', 'goldhen']);
           await go(page, 2500);
           const d = await state(page);
-          expect(['duckpond', 'restaurant', 'ferris', 'florist'].every((t) => d.buildings.some((b) => b.type === t && !b.build)), `${w}: новые постройки стоят`);
+          expect(['duckpond', 'restaurant', 'ferris', 'florist', 'orchard', 'balloons', 'goldhen'].every((t) => d.buildings.some((b) => b.type === t && !b.build)), `${w}: новые постройки стоят`);
           await shot(page, `new-farm-${w}`);
-          for (const t of ['goatshed', 'restaurant'] as const) {
+          for (const [i, x, y] of [[1, 9, 2], [2, 3, 9], [3, 14, 23], [4, 3, 23], [5, 15, 9]] as const) {
+            await page.evaluate(([x, y]) => (window as any).game.scene.getScene('Farm').world.centerOn(x, y, 540, 960), [x, y] as const);
+            await go(page, 300);
+            await shot(page, `new-farm${i}-${w}`);
+          }
+          for (const t of ['goatshed', 'restaurant', 'teahouse', 'alpacas'] as const) {
             const id = d.buildings.find((b) => b.type === t)!.id;
-            await page.evaluate((id) => {
+            await page.evaluate(({ id, t }) => {
               const s = (window as any).game.scene.getScene('Farm');
-              s.tapItem(s.save.buildings.find((b: any) => b.id === id));
-            }, id);
+              const tap = () => s.tapItem(s.save.buildings.find((b: any) => b.id === id));
+              tap();
+              // Первое нажатие на загон кормит, второе — открывает окно.
+              if (t === 'alpacas') tap();
+            }, { id, t });
             await go(page, 700);
             await shot(page, `new-${t}-${w}`);
             await page.keyboard.press('Escape');

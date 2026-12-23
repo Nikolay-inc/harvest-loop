@@ -9,7 +9,7 @@ import { claimable } from '../data/pass';
 import { questsReady } from '../data/quests';
 import { COLLECTION, wayOf, type TractorId } from '../data/tractors';
 import { SaveService, type Building, type SaveData } from '../state/save';
-import { owned, plotWhyNot, priceOf, upgradePrice, whyNot } from './farm';
+import { owned, plotWhyNot, priceOf, upgradeLock, upgradePrice, whyNot } from './farm';
 import { ordersReady } from './orders';
 
 /** Отметки «уже посмотрел» в save.flags. Участок — один на все: цена у них общая и меняется, только когда один куплен. */
@@ -63,7 +63,7 @@ export function nextUpgrade(d: SaveData): Building | null {
   let least = Infinity;
   for (const b of d.buildings) {
     const price = upgradePrice(b);
-    if (b.build || b.lv >= MAX_LEVEL || price === null || price > d.coins || price >= least || d.flags[SEEN.upgrade(b)]) continue;
+    if (b.build || (b.type === 'barn' && b.lv >= MAX_LEVEL) || price === null || upgradeLock(d, b) || price > d.coins || price >= least || d.flags[SEEN.upgrade(b)]) continue;
     [best, least] = [b, price];
   }
   return best;

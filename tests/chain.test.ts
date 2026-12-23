@@ -63,7 +63,7 @@ describe('амбар', () => {
     d.buildings.find((b) => b.type === 'house')!.lv = 60;
     const back = migrate(JSON.parse(JSON.stringify(d)));
     expect(back.buildings.find((b) => b.type === 'barn')!.lv).toBe(60);
-    expect(back.buildings.find((b) => b.type === 'house')!.lv).toBe(3);
+    expect(back.buildings.find((b) => b.type === 'house')!.lv).toBe(5);
   });
   it('продажа — сразу по цене лавки, не больше, чем есть', () => {
     const d = farm({ coins: 0, barn: { egg: 3 } });
@@ -181,6 +181,22 @@ describe('рецепты', () => {
   });
 });
 
+describe('закрытые рецепты', () => {
+  const at = (type: string) => ({ id: type, type, x: 0, y: 0, lv: 1, t0: 0 });
+  it('постройка уже стоит — рецепт из доступного сырья открыт, даже если уровень игрока ниже её уровня', () => {
+    expect(Ch.recipeLock(farm({ level: 8, buildings: [at('mill')] }), 'flour')).toBeNull();
+  });
+  it('замок — по уровню недостающего сырья; своё сырьё или запас в амбаре его снимают', () => {
+    const house = [at('teahouse')];
+    expect(Ch.recipeLock(farm({ level: 170, buildings: house }), 'coffee_cup')).toBe(258);
+    expect(Ch.recipeLock(farm({ level: 170, buildings: house, barn: { coffee: 3, milk: 1 } }), 'coffee_cup')).toBeNull();
+    expect(Ch.recipeLock(farm({ level: 170, buildings: house }), 'tea_cup')).toBeNull();
+    // Овчарня куплена раньше своего уровня: шерсть уже есть откуда взять.
+    expect(Ch.recipeLock(farm({ level: 10, buildings: [at('weaving')] }), 'sweater')).toBe(18);
+    expect(Ch.recipeLock(farm({ level: 10, buildings: [at('weaving'), at('sheepfold')] }), 'sweater')).toBeNull();
+  });
+});
+
 describe('заказы', () => {
   const seedOpen = (_: Seed) => true;
   it('доска открывается с 6-го уровня; мест 3, с 31-го — 4, с 61-го — 5', () => {
@@ -188,7 +204,7 @@ describe('заказы', () => {
     const d = farm({ level: 30 });
     O.syncOrders(d, 0);
     expect(d.orders.list).toHaveLength(3);
-    expect([31, 60, 61].map((level) => O.orderSlots(farm({ level })))).toEqual([4, 4, 5]);
+    expect([31, 60, 61, 150, 151].map((level) => O.orderSlots(farm({ level })))).toEqual([4, 4, 5, 5, 7]);
   });
   it('просят только то, что игрок умеет получать; награда — ×1,3–1,6 от лавки', () => {
     const d = farm({ level: 12, plots: emptySave().plots });

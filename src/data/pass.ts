@@ -4,7 +4,7 @@
 // Время не идёт назад (pass.seen): перевод часов не продлит и не повторит сезон. Чистые функции — тест tests/pass.test.ts.
 
 import { track } from '../analytics';
-import { owned, upgradePrice } from '../farm/farm';
+import { owned, upgradeLock, upgradePrice } from '../farm/farm';
 import type { PassState, SaveData } from '../state/save';
 import { boostersFor, type BoosterKind } from './boosters';
 import { def, ITEM_TYPES, type ItemType, type Seed } from './buildings';
@@ -237,7 +237,7 @@ export const WEEKLY: Record<string, WeekTask> = {
   blueberry: crop('blueberry'),
   orders: { on: 'orders', side: 'farm', goal: by(15, 25, 30), points: 150, from: 7 },
   farmcoins: { on: 'farmcoins', side: 'farm', goal: by(1200, 5000, 9000), points: 150 },
-  upgrade: { on: 'upgrade', side: 'farm', goal: by(2, 3, 3), points: 150, can: (d) => d.buildings.filter((b) => upgradePrice(b) !== null).length >= 3 },
+  upgrade: { on: 'upgrade', side: 'farm', goal: by(2, 3, 3), points: 150, can: (d) => d.buildings.filter((b) => upgradePrice(b) !== null && !upgradeLock(d, b)).length >= 3 },
   plant: { on: 'plant', side: 'farm', goal: by(60, 120, 160), points: 150 },
   deco: { on: 'deco', side: 'farm', goal: by(3, 4, 5), points: 150 },
 };
