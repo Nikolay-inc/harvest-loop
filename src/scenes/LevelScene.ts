@@ -12,6 +12,7 @@ import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, buyBoosterGems, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
+import { Moment } from '../monetization/offers';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, starSteps, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
 import { GEM, GEMS } from '../data/gems';
@@ -1139,6 +1140,7 @@ export class LevelScene extends Phaser.Scene {
       this.questProgress(d, harvest, left, stars);
       addPoints(d, again ? PASS.replay : PASS.win);
     });
+    Moment.won(this.daily ? -1 : n, stars, !again, G.continues);
     const earned = SaveService.load().pass.points - points;
     track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left, moves_used: G.used, continues: G.continues });
     sfx('win');
@@ -1243,6 +1245,7 @@ export class LevelScene extends Phaser.Scene {
     this.over = true;
     this.endPicking();
     this.setHint('');
+    Moment.lost();
     track(this.daily ? 'daily_fail' : 'level_fail', { level: this.level, reason: why });
     sfx('lose');
     const coins = SaveService.load().coins;

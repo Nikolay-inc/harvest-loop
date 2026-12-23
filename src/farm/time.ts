@@ -21,5 +21,10 @@ const join = (parts: [Unit, number][]) => parts.map(([u, n], i) => t(LABEL[u], {
 
 /** Сколько осталось. */
 export const timeText = (ms: number) => join(splitTime(ms));
+/** Часы предложения: «01:59:07». */
+export const clockText = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+};
 /** Сколько длится: «15м», а не «15м 00с». */
 export const spanText = (ms: number) => join(splitTime(ms).filter(([, n], i) => !i || n > 0));

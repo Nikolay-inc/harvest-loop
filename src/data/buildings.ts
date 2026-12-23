@@ -111,6 +111,8 @@ export const ITEMS = {
   scarecrow_gold: { ...deco(0, 14, 1), event: true, gems: 120, max: 1 },
   fair_arch: { ...deco(0, 18, 1), event: true, gems: 160, max: 1 },
   carousel: { ...deco(0, 24, 1, 2), event: true, gems: 200, max: 1 },
+  // Только в большом персональном предложении (src/monetization/offers.ts)
+  giftstall: { ...deco(0, 24, 1, 2), event: true, max: 1 },
 } satisfies Record<string, ItemDef>;
 
 export type ItemType = keyof typeof ITEMS;

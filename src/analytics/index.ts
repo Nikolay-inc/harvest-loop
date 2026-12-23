@@ -27,6 +27,8 @@ export const EVENTS = [
   'iap_start', 'iap_done', 'iap_fail', 'iap_restore',
   // Клевер и пропуск «Ярмарка»
   'gems_earn', 'gems_spend', 'pass_open', 'pass_tier', 'pass_claim', 'pass_premium_buy',
+  // Персональные предложения
+  'offer_show', 'offer_open', 'offer_buy', 'offer_dismiss', 'offer_expire',
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 

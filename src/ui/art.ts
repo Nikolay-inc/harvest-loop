@@ -89,6 +89,7 @@ const ITEM_NAMES: Partial<Record<ItemType, string>> = {
   rock: ART.map('rock'),
   sign: ART.map('sign_wood'),
   bed: ART.bed(false, false),
+  giftstall: ART.offer('offer_header'),
 };
 /** Картинка предмета фермы: buildings/<тип>_1 или decor/<тип>; нет файла — рисунок кодом (src/ui/itemArt.ts). */
 export const itemArtName = (t: ItemType) => ITEM_NAMES[t] ?? (def(t).kind === 'deco' ? `decor/${t}` : `buildings/${t}_1`);

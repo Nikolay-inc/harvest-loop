@@ -5,9 +5,10 @@
 import { track } from '../analytics';
 import type { Reward } from '../data/chests';
 import { SaveService } from '../state/save';
-import { applyPending, applyPurchase, applyRestore, PRODUCTS, setNoAdsRight, type StoreTx } from './rules';
+import { isOffer, shownReward } from './offers';
+import { applyPending, applyPurchase, applyRestore, PRODUCTS, setNoAdsRight, type Arrived, type StoreTx } from './rules';
 
-export const PRODUCT_KEYS = ['starter', 'noads', 'gems_s', 'gems_m', 'gems_l'] as const;
+export const PRODUCT_KEYS = ['starter', 'noads', 'gems_s', 'gems_m', 'gems_l', 'offer_s', 'offer_m', 'offer_l'] as const;
 export type ProductKey = (typeof PRODUCT_KEYS)[number];
 
 export const productId = (key: ProductKey) => `com.severgames.harvestloop.${key}`;
@@ -44,7 +45,7 @@ export type PurchaseResult = { ok: true; reward: Reward } | { ok: false; reason:
 let busy = false;
 const listeners = new Set<() => void>();
 /** Выдано не сразу после оплаты — ферма ещё покажет это игроку. */
-const arrived: ProductKey[] = [];
+const arrived: Arrived[] = [];
 const keysOf = (ids: string[]) => PRODUCT_KEYS.filter((k) => ids.includes(productId(k)));
 
 export const Store = {
@@ -78,8 +79,11 @@ export const Store = {
     busy = true;
     track('iap_start', { product: key });
     // Отметка на случай, если приложение закроют во время оплаты или её подтвердят позже.
+    // Состав предложения запоминается: таймер может кончиться, пока открыта оплата.
     const at = Date.now();
-    SaveService.update((d) => void (d.shop.pending = [...d.shop.pending.filter((p) => p.key !== key), { key, at }]));
+    const saved = SaveService.load();
+    const promised = isOffer(key) ? shownReward(saved, key) : undefined;
+    SaveService.update((d) => void (d.shop.pending = [...d.shop.pending.filter((p) => p.key !== key), { key, at, ...(promised ? { reward: promised } : {}) }]));
     const settle = () => SaveService.update((d) => void (d.shop.pending = d.shop.pending.filter((p) => p.key !== key || p.at !== at)));
     try {
       const r = await provider.purchase(productId(key));
@@ -93,7 +97,7 @@ export const Store = {
         if (r.old) {
           applyRestore(d, [key]);
           reward = { coins: 0, boosters: [], tractor: PRODUCTS[key].reward.tractor };
-        } else reward = applyPurchase(d, key, r.tx);
+        } else reward = applyPurchase(d, key, r.tx, promised);
       });
       settle();
       track(r.old ? 'iap_restore' : 'iap_done', r.old ? { restored: 1 } : { product: key });

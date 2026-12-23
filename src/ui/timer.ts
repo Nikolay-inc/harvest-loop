@@ -1,7 +1,7 @@
 // Отсчёт на экране (задание 3, пункт 3). Слова — src/farm/time.ts.
 
 import type Phaser from 'phaser';
-import { timeText } from '../farm/time';
+import { clockText, timeText } from '../farm/time';
 import { labelStyle } from './kit';
 
 export interface TimerOptions {
@@ -11,6 +11,8 @@ export interface TimerOptions {
   max?: number;
   /** Подпись вокруг времени: «Новый заказ через …». */
   wrap?: (time: string) => string;
+  /** «01:59:07» вместо «1ч 59м»: короткое предложение, важна каждая секунда. */
+  clock?: boolean;
   /** Что показать, когда время вышло; без него — «0с». */
   done?: string;
 }
@@ -24,7 +26,7 @@ export function addTimer(scene: Phaser.Scene, x: number, y: number, left: () => 
   let shape = '';
   const tick = () => {
     const ms = left();
-    const s = ms <= 0 && o.done !== undefined ? o.done : (o.wrap ?? String)(timeText(ms));
+    const s = ms <= 0 && o.done !== undefined ? o.done : (o.wrap ?? String)((o.clock ? clockText : timeText)(ms));
     if (s === label.text) return;
     const wide = s.replace(/\d/g, '0');
     if (wide !== shape) {

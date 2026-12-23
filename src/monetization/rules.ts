@@ -4,6 +4,7 @@
 import { grant, type Reward } from '../data/chests';
 import { GEMS } from '../data/gems';
 import type { TractorId } from '../data/tractors';
+import { farmNow } from '../farm/clock';
 import type { SaveData } from '../state/save';
 import type { ProductKey } from './iap';
 
@@ -92,6 +93,10 @@ export const PRODUCTS: Record<ProductKey, { price: string; once: boolean; reward
   gems_s: { price: '$0.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_s } },
   gems_m: { price: '$2.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_m } },
   gems_l: { price: '$6.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_l } },
+  // Персональные предложения: здесь — состав по умолчанию, настоящий приходит из offers.ts.
+  offer_s: { price: '$0.99', once: false, reward: { coins: 500, boosters: [], gems: 100 } },
+  offer_m: { price: '$2.99', once: false, reward: { coins: 1500, boosters: [], gems: 300 } },
+  offer_l: { price: '$3.99', once: false, reward: { coins: 2500, boosters: [], gems: 450 } },
 };
 
 const owns = (d: SaveData, key: ProductKey) => (key === 'starter' ? d.shop.starter : key === 'noads' ? d.shop.noAds : false);
@@ -100,20 +105,24 @@ const owns = (d: SaveData, key: ProductKey) => (key === 'starter' ? d.shop.start
 export function onSale(d: SaveData, key: ProductKey, now: number): boolean {
   if (key === 'starter') return !d.shop.starter && d.shop.starterUntil > now;
   if (key === 'noads') return !adsRemoved(d);
+  if (key.startsWith('offer_')) return d.offer.key === key && d.offer.expiresAt > now;
   return true;
 }
 
 /**
  * Выдать подтверждённую магазином покупку. Одна и та же операция (tx) выдаётся один раз — даже если подтверждение
- * пришло дважды или на другом устройстве. null — уже выдана.
+ * пришло дважды или на другом устройстве. null — уже выдана. promised — состав, который видел игрок (предложение).
  */
-export function applyPurchase(d: SaveData, key: ProductKey, tx: string): Reward | null {
+export function applyPurchase(d: SaveData, key: ProductKey, tx: string, promised?: Reward, now = farmNow()): Reward | null {
   // «Без рекламы» после возврата денег можно купить снова, поэтому её отметка не мешает.
   if (d.shop.tx.includes(tx) || (key === 'starter' && d.shop.starter)) return null;
   d.shop.tx = [...d.shop.tx, tx].slice(-100);
   // Товар из старой версии (набор монет, оплаченный до обновления): выдавать нечего, но и падать нельзя.
   if (!PRODUCTS[key]) return null;
-  const { reward } = PRODUCTS[key];
+  const reward = promised ?? PRODUCTS[key].reward;
+  // Любая покупка — пауза в предложениях; куплено само предложение — оно снято.
+  Object.assign(d.offer, { lastPurchaseAt: now, spent: d.offer.spent + Math.round(Number(PRODUCTS[key].price.slice(1)) * 100), dismissStreak: 0 });
+  if (d.offer.key === key) Object.assign(d.offer, { key: '', reward: null });
   if (key === 'starter') d.shop.starter = true;
   if (key === 'noads') d.shop.noAds = true;
   grant(d, reward, 'iap');
@@ -126,6 +135,10 @@ export interface StoreTx {
   tx: string;
   at: number;
 }
+export interface Arrived {
+  key: ProductKey;
+  reward: Reward;
+}
 /** Столько ждём подтверждения отложенной оплаты. */
 const PENDING_MS = 30 * 24 * HOUR;
 
@@ -133,11 +146,12 @@ const PENDING_MS = 30 * 24 * HOUR;
  * Начатые покупки, итога которых игра не увидела: приложение закрыли во время оплаты или её подтвердили позже. Выдаём то,
  * что магазин записал после нажатия «Купить». Возвращает, что выдано.
  */
-export function applyPending(d: SaveData, list: StoreTx[], now: number): ProductKey[] {
-  const got: ProductKey[] = [];
-  d.shop.pending = d.shop.pending.filter(({ key, at }) => {
+export function applyPending(d: SaveData, list: StoreTx[], now: number): Arrived[] {
+  const got: Arrived[] = [];
+  d.shop.pending = d.shop.pending.filter(({ key, at, reward }) => {
     const x = list.find((x) => x.id.endsWith(`.${key}`) && x.at >= at - 2 * MIN && !d.shop.tx.includes(x.tx));
-    if (x && applyPurchase(d, key as ProductKey, x.tx)) got.push(key as ProductKey);
+    const r = x && applyPurchase(d, key as ProductKey, x.tx, reward);
+    if (r) got.push({ key: key as ProductKey, reward: r });
     return !x && now - at < PENDING_MS;
   });
   return got;

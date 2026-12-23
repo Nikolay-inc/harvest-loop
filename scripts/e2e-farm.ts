@@ -1323,6 +1323,66 @@ try {
     });
     await Promise.all(store);
     if (part === 'store') throw 0;
+    // ── Персональные предложения ──
+    const deals = only('offer').map(async (size) => {
+      const w = size.width;
+      const day = (n: number) => dayKey(Date.now() - n * 86_400_000);
+      const base = (over: Partial<SaveData['offer']>, more: Partial<SaveData> = {}): SaveData => {
+        const s: SaveData = { ...emptySave(), level: 24, coins: 300, gems: 20, farmerSeen: 99, chests: 9, boosters: { tow: 3, shed: 2, turn: 0 }, ...more };
+        s.shop.starterUntil = 1;
+        s.daily.day = day(0);
+        Object.assign(s.offer, { firstDay: day(20), lastDay: day(1) }, over);
+        return s;
+      };
+      const has = (page: Page, name: string) => page.evaluate((n) => !!((s) => s.named(n) ?? s.children.getByName(n))((window as any).game.scene.getScene('Farm')), name);
+      const page = await open(size, base({}), 'ru', '&coach=off&store=fake');
+      await go(page, 3500);
+      expect(await has(page, 'offer'), `${w}: предложение открылось само`);
+      await shot(page, `offer-s-${w}`);
+      const shown = (await state(page)).offer;
+      expect(shown.key === 'offer_s' && shown.reward!.gems === 100 && shown.expiresAt - shown.shownAt === 7_200_000, `${w}: набор для того, кто не платил, на два часа`);
+      await click(page, await ui(page, "s.named('offer_later')"), 600);
+      await go(page, 4000);
+      expect(!(await has(page, 'offer')) && (await has(page, 'offer_btn')), `${w}: закрыли — осталась только кнопка с таймером`);
+      await shot(page, `offer-farm-${w}`);
+      await click(page, await ui(page, "s.children.getByName('offer_btn')"), 700);
+      await click(page, await ui(page, "s.named('iap_offer')"), 900);
+      await shot(page, `offer-bought-${w}`);
+      const d = await state(page);
+      expect(d.gems === 120 && d.coins === 800 && d.boosters.tow + d.boosters.shed === 8 && !d.offer.key && d.offer.spent === 99, `${w}: выдано то, что показано`);
+      await click(page, await label(page, 'Забрать'), 1500);
+      expect(!(await has(page, 'offer_btn')), `${w}: куплено — кнопки нет`);
+      await page.context().close();
+      // Кто платил больше — большой набор с украшением; вернулся после перерыва — другой заголовок; длинный язык.
+      const big = await open(size, base({ spent: 900 }, { boosters: { tow: 1, shed: 0, turn: 0 } }), 'ru', '&coach=off&store=fake');
+      await go(big, 3500);
+      expect((await state(big)).offer.reward?.item === 'giftstall', `${w}: в большом наборе украшение`);
+      await shot(big, `offer-l-${w}`);
+      await click(big, await ui(big, "s.named('iap_offer')"), 900);
+      await shot(big, `offer-l-bought-${w}`);
+      await big.context().close();
+      const back = await open(size, base({ spent: 900, lastDay: day(5) }), 'hu', '&coach=off&store=fake');
+      await go(back, 3500);
+      expect((await state(back)).offer.segment === 'back', `${w}: вернулся после перерыва`);
+      await shot(back, `offer-back-${w}`);
+      await back.context().close();
+      // Время вышло, пока окно открыто: закрывается и окно, и кнопка. Без магазина предложений нет.
+      const late = await open(size, base({ key: 'offer_m', segment: 'small', reward: { coins: 1500, gems: 300, boosters: ['tow', 'shed'] }, shownAt: Date.now() - 7_190_000, expiresAt: Date.now() + 9000, lastDay: day(0), lastAutoShowDay: day(0), seen: Date.now() }), 'ru', '&coach=off&store=fake');
+      await go(late, 1500);
+      expect(!(await has(late, 'offer')), `${w}: второй раз само не открывается`);
+      await click(late, await ui(late, "s.children.getByName('offer_btn')"), 700);
+      await shot(late, `offer-m-${w}`);
+      await late.waitForTimeout(Math.max(0, (await state(late)).offer.expiresAt - Date.now()) + 200);
+      await go(late, 2500);
+      expect(!(await has(late, 'offer')) && !(await has(late, 'offer_btn')) && (await state(late)).offer.dismissStreak === 1, `${w}: время вышло — предложение снято`);
+      await late.context().close();
+      const web = await open(size, base({}), 'ru', '&coach=off');
+      await go(web, 3500);
+      expect(!(await has(web, 'offer')) && !(await state(web)).offer.key, `${w}: без магазина предложений нет`);
+      await web.context().close();
+    });
+    await Promise.all(deals);
+    if (part === 'offer') throw 0;
     // ── «Ярмарка» и клевер ──
     const fair = only('pass').map(async (size) => {
       const w = size.width;

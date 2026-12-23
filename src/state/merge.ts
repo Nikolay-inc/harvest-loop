@@ -64,6 +64,7 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
     daily: mergeDaily(local, remote),
     market: mergeMarket(local, remote, base),
     pass: mergePass(base, other),
+    offer: mergeOffer(base, other),
     flags: { ...remote.flags, ...local.flags },
     settings: { ...local.settings },
   };
@@ -77,6 +78,16 @@ function mergeDaily(a: SaveData, b: SaveData): SaveData['daily'] {
 function mergeMarket(a: SaveData, b: SaveData, base: SaveData): SaveData['market'] {
   if (a.market.event !== b.market.event) return { ...(a.market.event > b.market.event ? a.market : b.market) };
   return { ...base.market, stage: Math.max(a.market.stage, b.market.stage) };
+}
+
+/** Предложение — то, что показано позже: пауза между ними общая. Куплено на другом устройстве — здесь его уже нет. */
+function mergeOffer(base: SaveData, other: SaveData): SaveData['offer'] {
+  const [a, b] = [base.offer, other.offer];
+  const last = b.shownAt > a.shownAt ? b : a;
+  const max = <K extends 'lastPurchaseAt' | 'spent' | 'id'>(k: K) => Math.max(a[k], b[k]);
+  const late = (k: 'lastAutoShowDay' | 'lastDay') => (a[k] > b[k] ? a[k] : b[k]);
+  const out = { ...structuredClone(last), id: max('id'), lastPurchaseAt: max('lastPurchaseAt'), spent: max('spent'), firstDay: [a.firstDay, b.firstDay].filter(Boolean).sort()[0] ?? '', lastDay: late('lastDay'), lastAutoShowDay: late('lastAutoShowDay'), seen: a.seen };
+  return out.lastPurchaseAt >= last.shownAt && out.lastPurchaseAt ? { ...out, key: '', reward: null, dismissStreak: 0 } : out;
 }
 
 /** Один сезон — очки по максимуму, забранное и платная дорожка объединяются; разные — более поздний. */

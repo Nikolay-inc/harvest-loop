@@ -191,7 +191,7 @@ describe('RevenueCat', () => {
     for (let i = 0; i < 2; i++) Store.owned(ownedFrom(customer([productId('gems_s')], false, Date.now() + 1000)));
     expect(SaveService.load().gems).toBe(c + 60);
     expect(SaveService.load().shop.pending).toHaveLength(0);
-    expect([Store.nextArrived(), Store.nextArrived()]).toEqual(['gems_s', undefined]);
+    expect([Store.nextArrived()?.key, Store.nextArrived()]).toEqual(['gems_s', undefined]);
   });
   it('отмена снимает отметку, без ответа месяц — тоже', async () => {
     setStoreProvider({ sells: () => true, price: () => null, purchase: async () => ({ ok: false, reason: 'cancelled' }), restore: async () => [] });

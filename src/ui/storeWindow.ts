@@ -9,6 +9,7 @@ import { passOn } from '../data/pass';
 import { t, tk } from '../i18n';
 import { Ads } from '../monetization/ads';
 import { PRODUCT_KEYS, Store, type ProductKey } from '../monetization/iap';
+import { isOffer } from '../monetization/offers';
 import { AD_RULES, onSale, PRODUCTS, STARTER_TRACTOR } from '../monetization/rules';
 import { SaveService } from '../state/save';
 import { CROPS, type IconName } from './art';
@@ -27,7 +28,7 @@ export interface StoreHooks {
   say(text: string): void;
 }
 
-const ICON: Record<ProductKey, IconName> = { starter: 'gift', noads: 'noads', gems_s: 'gems_s', gems_m: 'gems_m', gems_l: 'gems_l' };
+const ICON: Record<ProductKey, IconName> = { starter: 'gift', noads: 'noads', gems_s: 'gems_s', gems_m: 'gems_m', gems_l: 'gems_l', offer_s: 'offer_s', offer_m: 'offer_m', offer_l: 'offer_l' };
 /** Чем больше набор, тем дешевле клевер в нём. */
 const DEAL: Partial<Record<ProductKey, 'gems_more' | 'gems_best'>> = { gems_m: 'gems_more', gems_l: 'gems_best' };
 
@@ -56,7 +57,7 @@ type Row = ProductKey | 'video' | 'fair';
  */
 export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks & { fair(): void }): Window {
   const d = SaveService.load();
-  const sold = PRODUCT_KEYS.filter((k) => Store.sells(k) && onSale(d, k, now));
+  const sold = PRODUCT_KEYS.filter((k) => !isOffer(k) && Store.sells(k) && onSale(d, k, now));
   const packs = sold.filter((k) => k.startsWith('gems_'));
   const list: Row[] = [...packs, ...(Ads.on() && AD_RULES.places.gems ? ['video' as const] : []), ...(passOn(d) ? ['fair' as const] : []), ...sold.filter((k) => !packs.includes(k))];
   const pay = Store.available();

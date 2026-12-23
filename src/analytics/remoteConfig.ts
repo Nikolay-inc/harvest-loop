@@ -13,6 +13,7 @@ import { MARKET } from '../data/market';
 import { PASS } from '../data/pass';
 import { REWARD } from '../data/rewards';
 import { PLOT_PRICES } from '../farm/map';
+import { OFFER_CONTENT, OFFER_KEYS, OFFERS, parseContent } from '../monetization/offers';
 import { AD_RULES, PRODUCTS, SHOP_RULES } from '../monetization/rules';
 
 /** Ключ → [по умолчанию, от, до]; true/false — флаг; строка — как описано рядом. Вне границ — по умолчанию. */
@@ -88,6 +89,13 @@ export const REMOTE = {
   pass_points_chest: [50, 0, 10_000],
   pass_points_win: [15, 0, 10_000],
   pass_points_replay: [3, 0, 10_000],
+  // Персональные предложения: состав «gems:…,boosters:…,coins:…», decor — украшение (число — клевер взамен, если оно есть).
+  offer_enabled: true,
+  offer_duration_min: [120, 10, 1440],
+  offer_cooldown_h: [48, 1, 720],
+  offer_s_content: 'gems:100,boosters:3,coins:500',
+  offer_m_content: 'gems:300,boosters:6,coins:1500',
+  offer_l_content: 'gems:450,boosters:8,coins:2500,decor:120',
 } as const satisfies Record<string, readonly [number, number, number] | boolean | string>;
 
 export type RemoteKey = keyof typeof REMOTE;
@@ -164,6 +172,8 @@ export function applyRemote(v: RemoteValues) {
   Object.assign(ITEMS.fair_arch, { gems: v.gems_deco_arch });
   Object.assign(ITEMS.carousel, { gems: v.gems_deco_carousel });
   Object.assign(PASS, { enabled: v.pass_enabled, id: v.season_id, start: v.season_start, price: v.pass_premium_price, perTier: v.pass_tier_points, quest: v.pass_points_quest, chest: v.pass_points_chest, win: v.pass_points_win, replay: v.pass_points_replay });
+  Object.assign(OFFERS, { enabled: v.offer_enabled, durationMs: v.offer_duration_min * 60_000, cooldownMs: v.offer_cooldown_h * 3600_000 });
+  for (const k of OFFER_KEYS) OFFERS.content[k] = parseContent(v[`${k}_content`], OFFER_CONTENT[k]);
   Object.assign(MARKET, { enabled: v.market_enabled, anchor: v.market_anchor, every: v.market_every, days: v.market_days });
 }
 

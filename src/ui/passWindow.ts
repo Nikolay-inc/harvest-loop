@@ -250,7 +250,7 @@ export function openGold(scene: Phaser.Scene, on: { more(): void; bought(): void
 }
 
 /** Картинка, обрезанная под прямоугольник, в тёмной рамке. */
-function addPicture(scene: Phaser.Scene, c: Phaser.GameObjects.Container, name: string, x: number, y: number, w: number, h: number) {
+export function addPicture(scene: Phaser.Scene, c: Phaser.GameObjects.Container, name: string, x: number, y: number, w: number, h: number) {
   const g = scene.add.graphics();
   g.fillStyle(0x4a2e1b, 1).fillRect(x - w / 2 - 6, y - h / 2 - 6, w + 12, h + 12);
   c.add(g);

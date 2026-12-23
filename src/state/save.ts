@@ -8,9 +8,11 @@ import { isSeed, type Seed } from '../data/buildings';
 import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
+import type { Reward } from '../data/chests';
+import { isItem } from '../data/buildings';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -87,7 +89,7 @@ export interface ShopState {
   /** Выданные операции магазина (последние 100). */
   tx: string[];
   /** Начатые покупки без итога: приложение закрыли во время оплаты или её подтвердят позже. */
-  pending: { key: string; at: number }[];
+  pending: { key: string; at: number; /** Что обещано (персональное предложение). */ reward?: Reward }[];
   /** Клевер по операциям магазина: при слиянии устройств купленное не теряется (merge.ts). */
   gems: Record<string, number>;
   ads: { day: string; places: Record<string, number>; wins: number; shown: number; lastInter: number; lastRewarded: number };
@@ -110,6 +112,30 @@ export interface MarketState {
   stage: number;
   beds: number;
   help: number;
+}
+
+/** Персональное предложение (задание 7): правила — src/monetization/offers.ts. */
+export interface OfferState {
+  /** Номер последнего предложения. */
+  id: number;
+  /** Товар идущего предложения; пусто — сейчас его нет. */
+  key: string;
+  segment: string;
+  /** Что в нём показано игроку — то и выдаст покупка. */
+  reward: Reward | null;
+  shownAt: number;
+  expiresAt: number;
+  /** Сколько предложений подряд закончились без покупки. */
+  dismissStreak: number;
+  lastAutoShowDay: string;
+  /** Последняя покупка за деньги, мс, и всего потрачено, центы. */
+  lastPurchaseAt: number;
+  spent: number;
+  /** Первый и последний день в игре. */
+  firstDay: string;
+  lastDay: string;
+  /** Последнее виденное время: часы перевели назад — предложение снимается. */
+  seen: number;
 }
 
 /** Пропуск «Ярмарка» (задание 6): правила — src/data/pass.ts. */
@@ -168,6 +194,7 @@ export interface SaveData {
   daily: DailyState;
   market: MarketState;
   pass: PassState;
+  offer: OfferState;
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
   flags: Record<string, boolean>;
   settings: Settings;
@@ -180,6 +207,8 @@ export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: 
 export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], pending: [], gems: {}, ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
 
 export const emptyPass = (): PassState => ({ season: 0, start: '', points: 0, premium: false, free: [], paid: [], week: '', tasks: [], seen: 0 });
+
+export const emptyOffer = (): OfferState => ({ id: 0, key: '', segment: '', reward: null, shownAt: 0, expiresAt: 0, dismissStreak: 0, lastAutoShowDay: '', lastPurchaseAt: 0, spent: 0, firstDay: '', lastDay: '', seen: 0 });
 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
@@ -206,6 +235,7 @@ export const emptySave = (now = new Date()): SaveData => ({
   daily: { day: '', streak: 0, level: '', stars: 0, note: '' },
   market: { event: -1, stage: 0, beds: 0, help: 0 },
   pass: emptyPass(),
+  offer: emptyOffer(),
   flags: {},
   settings: defaultSettings(),
 });
@@ -270,6 +300,25 @@ function normalizePass(raw: unknown): PassState {
   return p;
 }
 
+/** Обещанная награда: монеты, бустеры, клевер, украшение. */
+function normalizeReward(raw: unknown): Reward | null {
+  if (!isObj(raw)) return null;
+  const boosters = Array.isArray(raw.boosters) ? raw.boosters.filter((b): b is Reward['boosters'][number] => b === 'tow' || b === 'shed' || b === 'turn').slice(0, 200) : [];
+  return { coins: count(raw.coins), boosters, ...(count(raw.gems) ? { gems: count(raw.gems) } : {}), ...(typeof raw.item === 'string' && isItem(raw.item) ? { item: raw.item } : {}) };
+}
+
+function normalizeOffer(raw: unknown): OfferState {
+  const o = emptyOffer();
+  if (!isObj(raw)) return o;
+  for (const k of ['id', 'shownAt', 'expiresAt', 'dismissStreak', 'lastPurchaseAt', 'spent', 'seen'] as const) o[k] = count(raw[k]);
+  for (const k of ['lastAutoShowDay', 'firstDay', 'lastDay'] as const) if (isDay(raw[k])) o[k] = raw[k] as string;
+  o.reward = normalizeReward(raw.reward);
+  // Предложение без состава или с незнакомым товаром не продаётся.
+  if (o.reward && ['offer_s', 'offer_m', 'offer_l'].includes(String(raw.key))) Object.assign(o, { key: String(raw.key), segment: str(raw.segment, 10) ?? 'new' });
+  else o.reward = null;
+  return o;
+}
+
 function normalizeQuests(raw: unknown): Quests {
   const q: Quests = { day: '', list: [], chestClaimed: false };
   if (!isObj(raw)) return q;
@@ -287,7 +336,7 @@ function normalizeShop(raw: unknown): ShopState {
   s.starterUntil = count(raw.starterUntil);
   s.offerAt = count(raw.offerAt);
   if (Array.isArray(raw.tx)) s.tx = raw.tx.map((x) => str(x, 200)).filter((x): x is string => !!x).slice(-100);
-  if (Array.isArray(raw.pending)) s.pending = raw.pending.flatMap((p: unknown) => (isObj(p) && typeof p.key === 'string' && count(p.at) ? [{ key: p.key.slice(0, 20), at: count(p.at) }] : [])).slice(-10);
+  if (Array.isArray(raw.pending)) s.pending = raw.pending.flatMap((p: unknown) => (isObj(p) && typeof p.key === 'string' && count(p.at) ? [{ key: p.key.slice(0, 20), at: count(p.at), ...(normalizeReward(p.reward) ? { reward: normalizeReward(p.reward)! } : {}) }] : [])).slice(-10);
   if (isObj(raw.gems)) for (const [tx, n] of Object.entries(raw.gems).slice(-100)) if (count(n)) s.gems[tx.slice(0, 200)] = count(n);
   if (isObj(raw.ads)) {
     const a = raw.ads;
@@ -362,6 +411,7 @@ export function normalize(raw: Raw): SaveData {
     d.market = { event: raw.market.event === -1 ? -1 : count(raw.market.event), stage: Math.min(15, count(raw.market.stage)), beds: count(raw.market.beds), help: count(raw.market.help) };
   }
   d.pass = normalizePass(raw.pass);
+  d.offer = normalizeOffer(raw.offer);
   if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
   d.settings = normalizeSettings(raw.settings);
   return d;
@@ -386,6 +436,8 @@ export type Migration = (data: Raw) => Raw;
  * v8 — одна ферма вместо трёх районов (задание 3): новая карта.
  * v9 — незавершённые покупки (задание 5): `shop.pending`.
  * v10 — клевер и пропуск «Ярмарка» (задание 6): `gems`, `shop.gems`, `pass`; у старых сохранений клевера 0.
+ * v11 — персональные предложения (задание 7): `offer`. Траты до него — по отметкам покупок; у кого пройдено 30 уровней,
+ *   первые дни в игре уже позади.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -410,6 +462,12 @@ export const MIGRATIONS: Record<number, Migration> = {
   7: toOneFarm,
   8: (d) => d,
   9: (d) => ({ ...d, gems: 0 }),
+  10: (d) => {
+    const s = isObj(d.shop) ? d.shop : {};
+    const packs = isObj(s.gems) ? Object.values(s.gems).reduce((n: number, g) => n + (count(g) <= 60 ? 99 : count(g) <= 200 ? 299 : 699), 0) : 0;
+    const spent = (s.starter === true ? 399 : packs) + (s.noAds === true ? 499 : 0);
+    return { ...d, offer: { ...emptyOffer(), spent, firstDay: count(d.level) > 30 ? '2026-01-01' : '' } };
+  },
 };
 
 /**

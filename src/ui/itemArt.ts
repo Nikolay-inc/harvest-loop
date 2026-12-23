@@ -426,6 +426,12 @@ const DRAW: Partial<Record<ItemType, (p: Pen) => void>> = {
     for (const x of [-0.28, 0.28]) p.rod(x, -0.18, x, -0.6, 0xf2b632, 0.03).oval(x, -0.34, 0.2, 0.12, 0xfff8ec);
     p.poly([[-0.48, -0.58], [0.48, -0.58], [0, -0.98]], 0xe8423f).poly([[-0.16, -0.58], [0.16, -0.58], [0, -0.98]], 0xfff8ec).oval(0, -1, 0.07, 0.07, 0xffc928);
   },
+  // Прилавок с подарками из большого предложения.
+  giftstall: (p) => {
+    p.shadow(0.95, 0.2).box(0, -0.06, 0.84, 0.26, 0xb9824c).box(-0.24, -0.32, 0.2, 0.18, 0xe8423f).box(0.2, -0.32, 0.22, 0.2, 0x45b844).box(0, -0.32, 0.16, 0.14, 0xffc928);
+    for (const x of [-0.38, 0.38]) p.rod(x, -0.06, x, -0.72, WOOD, 0.05);
+    awning(p, 0, -0.72, 0.94, 0.2, 0xe8423f, 0xfff8ec, 7);
+  },
   // Награды «Рынка».
   fairtent: (p) => {
     p.shadow(0.95, 0.2).poly([[-0.4, -0.08], [0.4, -0.08], [0.34, -0.55], [-0.34, -0.55]], 0xfff8ec).poly([[-0.24, -0.08], [-0.12, -0.08], [-0.1, -0.55], [-0.2, -0.55]], 0x3b78e0).poly([[0.12, -0.08], [0.24, -0.08], [0.2, -0.55], [0.1, -0.55]], 0x3b78e0);
@@ -481,7 +487,7 @@ function garland(p: Pen, frame: number, flower: number) {
 const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
   // Узкий высокий декор: по ширине клетки он стал бы выше дома.
   lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
-  lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], scarecrow_gold: [1, 0.96], fair_arch: [1.08, 0.94], carousel: [0.9, 0.94], balloon: [1, 0.96],
+  lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], scarecrow_gold: [1, 0.96], fair_arch: [1.08, 0.94], carousel: [0.9, 0.94], giftstall: [0.98, 0.93], balloon: [1, 0.96],
   ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary'] as const).map((t) => [t, [1.16, 0.93]])) };
 
 export interface ItemLook {

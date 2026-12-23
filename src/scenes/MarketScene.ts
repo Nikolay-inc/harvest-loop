@@ -11,6 +11,7 @@ import type { Reward } from '../data/chests';
 import { farmNow } from '../farm/clock';
 import { t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
+import { Moment } from '../monetization/offers';
 import { SaveService } from '../state/save';
 import { artKey, ART, CROPS, hasArt } from '../ui/art';
 import { around, box, Coach, coachOn, tutDone } from '../ui/coach';
@@ -372,6 +373,7 @@ export class MarketScene extends Phaser.Scene {
     let r: Reward | null = null;
     SaveService.update((d) => void (r = winStage(d, this.stage)));
     const got = r as Reward | null;
+    Moment.won(-1, 0, false, 0);
     track('market_win', { stage: this.stage });
     sfx('win');
     const view = currentView(this);
@@ -396,6 +398,7 @@ export class MarketScene extends Phaser.Scene {
   }
 
   private jam() {
+    Moment.lost();
     track('market_fail', { stage: this.stage });
     sfx('lose');
     const help = SaveService.load().market.help;

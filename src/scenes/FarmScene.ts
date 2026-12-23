@@ -52,9 +52,11 @@ import { Ads } from '../monetization/ads';
 import { askNotify, canNotify } from '../notify';
 import { openDaily, openLogin, openMarket, openNotifyAsk } from '../ui/dailyWindows';
 import { Store } from '../monetization/iap';
-import { AD_RULES, noAdsOfferDue, onSale, PRODUCTS, STARTER_TRACTOR, startStarter } from '../monetization/rules';
+import { canOffer, Moment, offerDue, offerKeyOf, offerLeft, offerOn, segmentOf, startOffer, syncOffer, visit, type OfferKey } from '../monetization/offers';
+import { AD_RULES, noAdsOfferDue, onSale, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
 import { openPass } from '../ui/passWindow';
+import { openOffer } from '../ui/offerWindow';
 import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
 import { timeText } from '../farm/time';
 import { addTimer } from '../ui/timer';
@@ -260,7 +262,7 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.offerTick(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
     this.settled = false;
     this.syncPassButton();
     this.time.delayedCall(450, () => {
@@ -304,8 +306,10 @@ export class FarmScene extends Phaser.Scene {
   private season() {
     const now = farmNow();
     if (passDue(this.save, now, clockSure())) {
+      const was = this.save.pass.season;
       let left: Reward | null = null;
       SaveService.update((d) => void (left = syncPass(d, now, { sure: clockSure(), crops: cropsNear(d.level) })));
+      if (was && was !== this.save.pass.season) Moment.set('season');
       if (left) this.reward(t('pass_over'), left, { note: t('pass_over_note') });
     }
     this.syncPassButton();
@@ -431,7 +435,9 @@ export class FarmScene extends Phaser.Scene {
     const now = farmNow();
     const day = dayKey(now);
     const market = marketOpen(this.save, now);
+    const offer = offerOn(this.save, now);
     const want: [string, IconName, boolean, () => void, (() => number)?][] = [
+      ['offer_btn', offer ?? 'gift', !!offer, () => (track('offer_open', { key: this.save.offer.key, segment: this.save.offer.segment }), this.offer()), () => offerLeft(this.save, farmNow())],
       ['daily', 'calendar', dailyOpen(this.save, day), () => openDaily(this, () => this.scene.start('Level', { daily: day }))],
       ['market', 'crate', market, () => this.market(), () => marketEvent(now).end - farmNow()],
     ];
@@ -511,6 +517,12 @@ export class FarmScene extends Phaser.Scene {
 
   /** Вход на ферму: запустить набор, показать его один раз; иначе — мягкое предложение «Без рекламы». */
   private offers() {
+    // Первый заход за день: заодно отмечаются дни в игре, по ним считаются перерыв и первые дни новичка.
+    let day: ReturnType<typeof visit> = null;
+    if (this.save.offer.lastDay !== dayKey(farmNow())) SaveService.update((d) => void (day = visit(d, farmNow())));
+    const first = day as ReturnType<typeof visit>;
+    if (first) Moment.set('day', first.back);
+    this.offerTick();
     this.syncExtra();
     if (this.login() || !Store.available()) return;
     const now = farmNow();
@@ -530,9 +542,51 @@ export class FarmScene extends Phaser.Scene {
    */
   private shopTick() {
     if (this.coach || !this.calm()) return;
-    const key = Store.nextArrived();
-    if (key) return this.storeHooks.bought(key, PRODUCTS[key].reward);
+    const late = Store.nextArrived();
+    if (late) return this.storeHooks.bought(late.key, late.reward);
     if (this.save.level >= AD_RULES.consentLevel) void startAds();
+    this.offerShow();
+  }
+
+  // ── Персональные предложения (задание 7) ──────────────────────────────────────────────────────────────────────
+
+  /** Каждую секунду: время вышло или часы перевели назад — предложение снимается вместе с окном. */
+  private offerTick() {
+    const now = farmNow();
+    if (!offerDue(this.save, now, clockSure())) return;
+    let over: ReturnType<typeof syncOffer> = null;
+    SaveService.update((d) => void (over = syncOffer(d, now, clockSure())));
+    const was = over as ReturnType<typeof syncOffer>;
+    if (!was) return;
+    track('offer_expire', was);
+    (this.named('offer') as Window | null)?.close();
+  }
+
+  /** Экран свободен и повод есть — новое предложение, если правила разрешают. Дальше окно открывает только кнопка. */
+  private offerShow() {
+    const { why, back, bad } = Moment;
+    if (!why || !Store.available()) return;
+    Moment.clear();
+    const now = farmNow();
+    const sells = (k: OfferKey) => Store.sells(k);
+    if (bad || !canOffer(this.save, now, offerKeyOf(segmentOf(this.save, back)), sells)) return;
+    let key: OfferKey | null = null;
+    SaveService.update((d) => void (key = startOffer(d, now, sells, back)));
+    if (!key) return;
+    this.syncExtra();
+    track('offer_show', { key, segment: this.save.offer.segment, trigger: why });
+    this.offer();
+  }
+
+  private offer() {
+    const key = offerOn(this.save, farmNow());
+    if (!key) return;
+    const segment = this.save.offer.segment;
+    openOffer(this, key, {
+      ...this.storeHooks,
+      paid: () => (track('offer_buy', { key, segment }), this.syncExtra()),
+      dismissed: () => track('offer_dismiss', { key, segment }),
+    });
   }
 
   /** Наступил новый день — новые задания. */
@@ -558,6 +612,7 @@ export class FarmScene extends Phaser.Scene {
       const r = got as ReturnType<typeof claimFarmer>;
       if (r) this.reward(t('farmer_up', { n: r.level }), r.reward, { chest: true });
       track('farmer_level', { level: lv });
+      Moment.set('farmer');
     }
     let models: TractorId[] = [];
     if (claimStarTractors(JSON.parse(JSON.stringify(this.save)) as SaveData).length) SaveService.update((d) => void (models = claimStarTractors(d)));
