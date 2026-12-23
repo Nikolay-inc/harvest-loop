@@ -415,5 +415,7 @@
   "set_terms": "Sąlygos",
   "set_ads": "Reklamos parinktys",
   "att_description": "Taip reklamos labiau atitiks jūsų pomėgius. Žaidimas veikia vienodai, kad ir ką pasirinktumėte.",
-  "road_hint": "Be privažiavimo: {n}.\nTakas iki pagrindinio kelio pagreitina darbą 10 %"
+  "road_hint": "Be privažiavimo: {n}.\nTakas iki pagrindinio kelio pagreitina darbą 10 %",
+  "road_yes": "Kelias yra: 10 % greičiau",
+  "road_no": "Nėra kelio. Su taku 10 % greičiau"
 }

@@ -26,7 +26,7 @@ import { STAGES } from '../core/market';
 import * as A from '../farm/alerts';
 import * as F from '../farm/farm';
 import * as O from '../farm/orders';
-import { plotCell, plotOf, plotOffer } from '../farm/map';
+import { plotCell, plotOf, plotOffer, ROAD_Y } from '../farm/map';
 import { t } from '../i18n';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
@@ -935,6 +935,7 @@ export class FarmScene extends Phaser.Scene {
       upgrade: () => this.upgrade(b.id),
       move: () => this.carry(b.id),
       store: () => this.store(b.id),
+      road: () => this.layPath(b),
       hurry: Ads.rewardedReady('speed_up') ? () => this.hurry(b.id) : undefined,
     };
     if (def(type).kind === 'craft') openCraft(this, b.id, { ...hooks, craft: (g) => this.craft(b.id, g) });
@@ -1279,6 +1280,13 @@ export class FarmScene extends Phaser.Scene {
     openShop(this, this.save, { buy: (type) => this.startGhost(type), unstore: (i) => this.startGhost(F.typeOf(this.save.inventory[i]), i) }, tab);
     // Урок ведёт к курятнику — он должен быть виден.
     if (this.coach?.name === 'shop') (this.named('list') as ScrollList | null)?.reveal('coop');
+  }
+
+  /** Из окна постройки без подъезда: дорожка в руке у её нижнего края, ближе к главной дороге. */
+  private layPath(b: Building) {
+    if (F.whyNot(this.save, 'path')) return this.say(t('road_hint', { n: F.roadless(this.save).length }));
+    this.world.centerOn(b.x + 1, b.y + 1, W / 2, (this.view.y + this.rowY) / 2);
+    this.startGhost('path', undefined, { x: b.x + 1, y: b.y + (b.y < ROAD_Y ? F.sizeOf(b) + 0.5 : -0.5) });
   }
 
   private startGhost(type: ItemType, stock?: number, near?: { x: number; y: number }) {
@@ -1651,7 +1659,7 @@ export class FarmScene extends Phaser.Scene {
       const [k, tut] = timed;
       return { name: tut, steps: [tell(tut, () => ((b) => (b ? around(b) : null))(this.extra.get(k)))], finished: () => c().did(tut) || !this.extra.has(k) };
     }
-    if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn)), tell('road', () => around(this.buildBtn))], finished: () => c().did('road') };
+    if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn)), tell('road', () => ((b) => (b ? this.cellsRect(b.x, b.y, F.sizeOf(b)) : around(this.buildBtn)))(F.roadless(this.save)[0]))], finished: () => c().did('road') };
     return null;
   }
 

@@ -415,5 +415,7 @@
   "set_terms": "Pogoji",
   "set_ads": "Izbira oglasov",
   "att_description": "Tako bodo oglasi bolj ustrezali vašim zanimanjem. Igra deluje enako v obeh primerih.",
-  "road_hint": "Brez dostopa: {n}.\nPot do glavne ceste pospeši delo za 10 %"
+  "road_hint": "Brez dostopa: {n}.\nPot do glavne ceste pospeši delo za 10 %",
+  "road_yes": "Pot je: 10 % hitreje",
+  "road_no": "Ni poti. S stezo 10 % hitreje"
 }

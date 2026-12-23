@@ -415,5 +415,7 @@
   "set_terms": "Bedingungen",
   "set_ads": "Werbeauswahl",
   "att_description": "So passt die Werbung besser zu dir. Das Spiel funktioniert in jedem Fall gleich.",
-  "road_hint": "Ohne Zufahrt: {n}.\nEin Weg zur Hauptstraße beschleunigt die Arbeit um 10 %"
+  "road_hint": "Ohne Zufahrt: {n}.\nEin Weg zur Hauptstraße beschleunigt die Arbeit um 10 %",
+  "road_yes": "Weg ist da: 10 % schneller",
+  "road_no": "Kein Weg. Mit Weg 10 % schneller"
 }

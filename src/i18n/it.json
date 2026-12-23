@@ -415,5 +415,7 @@
   "set_terms": "Condizioni",
   "set_ads": "Scelte annunci",
   "att_description": "Così gli annunci saranno più adatti a te. Il gioco funziona allo stesso modo in ogni caso.",
-  "road_hint": "Senza accesso: {n}.\nUn sentiero fino alla strada principale velocizza il lavoro del 10%"
+  "road_hint": "Senza accesso: {n}.\nUn sentiero fino alla strada principale velocizza il lavoro del 10%",
+  "road_yes": "Strada collegata: 10% più veloce",
+  "road_no": "Niente strada. Con un sentiero: +10%"
 }

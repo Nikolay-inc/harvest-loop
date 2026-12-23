@@ -415,5 +415,7 @@
   "set_terms": "Noteikumi",
   "set_ads": "Reklāmu izvēle",
   "att_description": "Tā reklāmas labāk atbildīs jūsu interesēm. Spēle darbojas vienādi jebkurā gadījumā.",
-  "road_hint": "Bez piebrauktuves: {n}.\nTaka līdz galvenajam ceļam paātrina darbu par 10 %"
+  "road_hint": "Bez piebrauktuves: {n}.\nTaka līdz galvenajam ceļam paātrina darbu par 10 %",
+  "road_yes": "Ceļš ir: par 10 % ātrāk",
+  "road_no": "Nav ceļa. Ar taku par 10 % ātrāk"
 }

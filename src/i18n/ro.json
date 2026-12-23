@@ -415,5 +415,7 @@
   "set_terms": "Termeni",
   "set_ads": "Opțiuni reclame",
   "att_description": "Astfel reclamele ți se vor potrivi mai bine. Jocul funcționează la fel în ambele cazuri.",
-  "road_hint": "Fără acces: {n}.\nO potecă până la drumul principal grăbește munca cu 10%"
+  "road_hint": "Fără acces: {n}.\nO potecă până la drumul principal grăbește munca cu 10%",
+  "road_yes": "Drum legat: cu 10% mai rapid",
+  "road_no": "Fără drum. Cu potecă, cu 10% mai rapid"
 }

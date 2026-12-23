@@ -415,5 +415,7 @@
   "set_terms": "Regulamin",
   "set_ads": "Wybór reklam",
   "att_description": "Dzięki temu reklamy będą lepiej dopasowane. Gra działa tak samo przy każdej odpowiedzi.",
-  "road_hint": "Bez dojazdu: {n}.\nŚcieżka do głównej drogi przyspieszy pracę o 10%"
+  "road_hint": "Bez dojazdu: {n}.\nŚcieżka do głównej drogi przyspieszy pracę o 10%",
+  "road_yes": "Droga jest: szybciej o 10%",
+  "road_no": "Brak drogi. Ze ścieżką szybciej o 10%"
 }

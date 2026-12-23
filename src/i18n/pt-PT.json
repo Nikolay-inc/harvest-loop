@@ -415,5 +415,7 @@
   "set_terms": "Termos",
   "set_ads": "Opções de anúncios",
   "att_description": "Assim os anúncios adequam-se mais a si. O jogo funciona da mesma forma em ambos os casos.",
-  "road_hint": "Sem acesso: {n}.\nUm caminho até à estrada principal acelera o trabalho em 10%"
+  "road_hint": "Sem acesso: {n}.\nUm caminho até à estrada principal acelera o trabalho em 10%",
+  "road_yes": "Com estrada: 10% mais rápido",
+  "road_no": "Sem estrada. Com carreiro, 10% mais rápido"
 }

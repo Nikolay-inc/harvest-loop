@@ -415,5 +415,7 @@
   "set_terms": "Tingimused",
   "set_ads": "Reklaamivalikud",
   "att_description": "Nii sobivad reklaamid sulle paremini. Mäng töötab mõlemal juhul ühtemoodi.",
-  "road_hint": "Ilma teeta: {n}.\nRada peateeni kiirendab tööd 10%"
+  "road_hint": "Ilma teeta: {n}.\nRada peateeni kiirendab tööd 10%",
+  "road_yes": "Tee olemas: 10% kiirem",
+  "road_no": "Teed pole. Rajaga 10% kiirem"
 }

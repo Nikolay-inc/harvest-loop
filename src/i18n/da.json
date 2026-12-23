@@ -415,5 +415,7 @@
   "set_terms": "Vilkår",
   "set_ads": "Annoncevalg",
   "att_description": "Så passer annoncerne bedre til dig. Spillet fungerer ens, uanset hvad du vælger.",
-  "road_hint": "Uden vej: {n}.\nEn sti til hovedvejen gør arbejdet 10 % hurtigere"
+  "road_hint": "Uden vej: {n}.\nEn sti til hovedvejen gør arbejdet 10 % hurtigere",
+  "road_yes": "Vej på plads: 10 % hurtigere",
+  "road_no": "Ingen vej. Med en sti: 10 % hurtigere"
 }

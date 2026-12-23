@@ -415,5 +415,7 @@
   "set_terms": "Conditions",
   "set_ads": "Choix publicitaires",
   "att_description": "Les publicités vous correspondront mieux. Le jeu fonctionne de la même façon dans tous les cas.",
-  "road_hint": "Sans accès : {n}.\nUn chemin vers la route principale accélère le travail de 10 %"
+  "road_hint": "Sans accès : {n}.\nUn chemin vers la route principale accélère le travail de 10 %",
+  "road_yes": "Route reliée : 10 % plus rapide",
+  "road_no": "Pas de route. Avec : 10 % plus rapide"
 }

@@ -415,5 +415,7 @@
   "set_terms": "Şərtlər",
   "set_ads": "Reklam seçimi",
   "att_description": "Beləcə reklamlar sizə daha uyğun olar. Oyun hər iki halda eyni işləyir.",
-  "road_hint": "Yolu olmayan: {n}.\nAna yola gedən cığır işi 10% sürətləndirir"
+  "road_hint": "Yolu olmayan: {n}.\nAna yola gedən cığır işi 10% sürətləndirir",
+  "road_yes": "Yol var: 10% daha sürətli",
+  "road_no": "Yol yoxdur. Cığır çək: 10% sürətli"
 }

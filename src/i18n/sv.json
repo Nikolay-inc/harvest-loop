@@ -415,5 +415,7 @@
   "set_terms": "Villkor",
   "set_ads": "Annonsval",
   "att_description": "Då passar annonserna dig bättre. Spelet fungerar likadant oavsett vad du väljer.",
-  "road_hint": "Utan väg: {n}.\nEn stig till huvudvägen gör arbetet 10 % snabbare"
+  "road_hint": "Utan väg: {n}.\nEn stig till huvudvägen gör arbetet 10 % snabbare",
+  "road_yes": "Väg finns: 10 % snabbare",
+  "road_no": "Ingen väg. Med gång: 10 % snabbare"
 }

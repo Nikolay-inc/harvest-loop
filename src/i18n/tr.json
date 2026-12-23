@@ -415,5 +415,7 @@
   "set_terms": "Koşullar",
   "set_ads": "Reklam tercihleri",
   "att_description": "Böylece reklamlar size daha uygun olur. Oyun her iki durumda da aynı şekilde çalışır.",
-  "road_hint": "Yolu olmayan: {n}.\nAna yola giden bir patika işi %10 hızlandırır"
+  "road_hint": "Yolu olmayan: {n}.\nAna yola giden bir patika işi %10 hızlandırır",
+  "road_yes": "Yol var: %10 daha hızlı",
+  "road_no": "Yol yok. Patika ile %10 daha hızlı"
 }

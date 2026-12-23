@@ -415,5 +415,7 @@
   "set_terms": "Podmienky",
   "set_ads": "Voľba reklám",
   "att_description": "Reklamy tak budú lepšie zodpovedať vašim záujmom. Hra funguje rovnako pri každej voľbe.",
-  "road_hint": "Bez príjazdu: {n}.\nChodník k hlavnej ceste zrýchli prácu o 10 %"
+  "road_hint": "Bez príjazdu: {n}.\nChodník k hlavnej ceste zrýchli prácu o 10 %",
+  "road_yes": "Cesta vedie: o 10 % rýchlejšie",
+  "road_no": "Bez cesty. S chodníkom o 10 % rýchlejšie"
 }

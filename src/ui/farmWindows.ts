@@ -3,7 +3,7 @@
 
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { limitOf, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
+import { hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradePrice, waitLeft, whyNot } from '../farm/farm';
 import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
 import { canUpgrade, currency, def, MAX_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, ORDERS, PENS, PRICE, RECIPES, recipesOf, type Good } from '../data/goods';
@@ -214,6 +214,8 @@ export interface ItemHooks {
   store(): void;
   /** Ролик: начатое готово сейчас; нет — кнопки нет. */
   hurry?: () => void;
+  /** Провести дорожку: рядом с постройкой появляется дорожка в руке. */
+  road(): void;
 }
 
 /** Зелёная кнопка «Улучшить» с ценой; не хватает — серая, под ней — сколько есть из скольких и где взять ещё. */
@@ -234,6 +236,24 @@ function moveRow(scene: Phaser.Scene, win: Window, type: ItemType, y: number, on
   win.content.add(button(scene, 200, y, t('to_store'), () => (win.close(), on.store()), 380));
 }
 
+/** Место под строку про дорогу наверху окна. */
+const ROAD_ROW = 84;
+/** Есть ли подъезд и что он даёт; нет — нажатие сразу ведёт к дорожке. */
+function roadRow(scene: Phaser.Scene, win: Window, c: Phaser.GameObjects.Container, d: SaveData, b: Building, y: number, on: Pick<ItemHooks, 'road'>) {
+  const ok = hasAccess(d, b);
+  const [w, h] = [800, 74];
+  const row = scene.add.container(0, y).setName(ok ? 'road_yes' : 'road_no');
+  const g = scene.add.graphics();
+  g.fillStyle(ok ? 0x9ccf6a : 0xd98a3a, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  g.fillStyle(ok ? 0xeaf8d6 : 0xffe8c4, 1).fillRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, h / 2 - 4);
+  row.add(g);
+  pair(scene, row, ok ? 0 : -24, 0, ok ? 'check' : 'noroad', t(ok ? 'road_yes' : 'road_no'), TYPE.body, ok ? w - 60 : w - 120);
+  if (!ok) {
+    row.add([addArrow(scene, w / 2 - 48, 0, 44), scene.add.zone(0, 0, w, h + 30).setInteractive({ useHandCursor: true }).on('pointerup', () => (win.close(), on.road()))]);
+  }
+  c.add(row);
+}
+
 /** «Собрать» или ролик «Готово сейчас». */
 function finishButton(scene: Phaser.Scene, win: Window, c: Phaser.GameObjects.Container, b: Building, now: number, y: number, on: ItemHooks) {
   if (ready(b, now)) c.add(button(scene, 0, y, t('collect'), () => (win.close(), on.collect()), 620, 'orange'));
@@ -249,9 +269,10 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   const it = def(type);
   const price = upgradePrice(b);
   // Кнопке «Готово сейчас» — своё место, чтобы не легла на строку под «Улучшить».
-  const h = ready(b, now) || (on.hurry && waitLeft(b, now)) ? 1190 : 1080;
+  const h = (ready(b, now) || (on.hurry && waitLeft(b, now)) ? 1190 : 1080) + (needsRoad(type) ? ROAD_ROW : 0);
   const win = openWindow(scene, { w: 900, h, title: itemName(type) });
   const c = win.content;
+  if (needsRoad(type)) roadRow(scene, win, c, d, b, -h / 2 + 124, on);
   const g = scene.add.graphics();
   g.fillStyle(0xa8d86c, 0.75).fillEllipse(-190, -170, 340, 120);
   c.add([g, addItemImage(scene, -190, -265, type, 330)]);
@@ -392,9 +413,9 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
   const find = () => SaveService.load().buildings.find((q) => q.id === id)!;
   const type = typeOf(find());
   const list = recipesOf(type);
-  const h = (on.hurry ? 870 : 740) + list.length * 200;
+  const h = (on.hurry ? 870 : 740) + list.length * 200 + ROAD_ROW;
   const win = openWindow(scene, { w: 980, h, title: itemName(type) });
-  const top = -h / 2;
+  const top = -h / 2 + ROAD_ROW;
   const update = live(
     scene,
     win,
@@ -405,6 +426,7 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
     (c) => {
       const [d, b, now] = [SaveService.load(), find(), farmNow()];
       if (!b) return;
+      roadRow(scene, win, c, d, b, -h / 2 + 124, on);
       // Очередь: место на уровень постройки, закрытые — со звездой.
       const jobs = jobsOf(b);
       for (let i = 0; i < MAX_LEVEL; i++) {

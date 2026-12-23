@@ -415,5 +415,7 @@
   "set_terms": "Uvjeti",
   "set_ads": "Izbor oglasa",
   "att_description": "Tako će oglasi bolje odgovarati vašim interesima. Igra radi jednako u oba slučaja.",
-  "road_hint": "Bez prilaza: {n}.\nStaza do glavne ceste ubrzava rad za 10 %"
+  "road_hint": "Bez prilaza: {n}.\nStaza do glavne ceste ubrzava rad za 10 %",
+  "road_yes": "Put postoji: 10 % brže",
+  "road_no": "Nema puta. Sa stazom 10 % brže"
 }

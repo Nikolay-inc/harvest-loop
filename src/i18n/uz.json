@@ -415,5 +415,7 @@
   "set_terms": "Shartlar",
   "set_ads": "Reklama tanlovi",
   "att_description": "Shunda reklamalar sizga ko‘proq mos keladi. O‘yin har qanday javobda bir xil ishlaydi.",
-  "road_hint": "Yoʻlsiz: {n}.\nAsosiy yoʻlga boradigan yoʻlak ishni 10% tezlashtiradi"
+  "road_hint": "Yoʻlsiz: {n}.\nAsosiy yoʻlga boradigan yoʻlak ishni 10% tezlashtiradi",
+  "road_yes": "Yoʻl bor: 10% tezroq",
+  "road_no": "Yoʻl yoʻq. Soʻqmoq bilan 10% tezroq"
 }

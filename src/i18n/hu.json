@@ -415,5 +415,7 @@
   "set_terms": "Feltételek",
   "set_ads": "Hirdetések",
   "att_description": "Így a hirdetések jobban illenek hozzád. A játék mindkét esetben ugyanúgy működik.",
-  "road_hint": "Bekötőút nélkül: {n}.\nA főúthoz vezető ösvény 10%-kal gyorsítja a munkát"
+  "road_hint": "Bekötőút nélkül: {n}.\nA főúthoz vezető ösvény 10%-kal gyorsítja a munkát",
+  "road_yes": "Van út: 10%-kal gyorsabb",
+  "road_no": "Nincs út. Ösvénnyel 10%-kal gyorsabb"
 }

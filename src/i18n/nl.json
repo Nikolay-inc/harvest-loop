@@ -415,5 +415,7 @@
   "set_terms": "Voorwaarden",
   "set_ads": "Advertentiekeuze",
   "att_description": "Zo passen de advertenties beter bij je. Het spel werkt in beide gevallen hetzelfde.",
-  "road_hint": "Zonder toegangsweg: {n}.\nEen pad naar de hoofdweg versnelt het werk met 10%"
+  "road_hint": "Zonder toegangsweg: {n}.\nEen pad naar de hoofdweg versnelt het werk met 10%",
+  "road_yes": "Weg aangesloten: 10% sneller",
+  "road_no": "Geen weg. Met een pad 10% sneller"
 }

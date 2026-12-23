@@ -298,6 +298,25 @@ try {
       expect(await rich.evaluate(() => !!(window as any).game.scene.getScene('Farm').roadHint), `${w}: подсказка про подъезд`);
       await rich.evaluate(() => (window as any).game.scene.getScene('Farm').exitBuild());
       await go(rich, 500);
+      // Окно постройки без дороги говорит об этом и сразу даёт дорожку в руку.
+      const roadless = await rich.evaluate(async () => {
+        const F = await (0, eval)(`import('/src/farm/farm.ts')`);
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        const b = F.roadless(SaveService.load())[0];
+        const s = (window as any).game.scene.getScene('Farm');
+        s.world.centerOn(b.x + 1, b.y + 1, 540, 900);
+        SaveService.update((d: any) => void delete d.buildings.find((q: any) => q.id === b.id).jobs);
+        SaveService.update((d: any) => void (d.barn = {}));
+        s.refresh();
+        return [b.x, b.y];
+      });
+      await click(rich, await cell(rich, roadless[0] + 1, roadless[1] + 1), 500);
+      await shot(rich, `noroad-${w}`);
+      await click(rich, await ui(rich, "s.named('road_no')"));
+      await shot(rich, `laypath-${w}`);
+      expect(await rich.evaluate(() => (window as any).game.scene.getScene('Farm').ghost?.type === 'path'), `${w}: из окна без дороги — дорожка в руке`);
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').endGhost());
+      await go(rich, 400);
       // Мельница: собрать, потом панель.
       await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(10.5, 8, 540, 900));
       await click(rich, await cell(rich, 13, 10), 1300);

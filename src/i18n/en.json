@@ -415,5 +415,7 @@
   "set_terms": "Terms",
   "set_ads": "Ad choices",
   "att_description": "This lets us show ads that suit you better. The game works the same either way.",
-  "road_hint": "No road access: {n}.\nA path to the main road speeds up work by 10%"
+  "road_hint": "No road access: {n}.\nA path to the main road speeds up work by 10%",
+  "road_yes": "Road connected: 10% faster",
+  "road_no": "No road. Add a path: 10% faster"
 }

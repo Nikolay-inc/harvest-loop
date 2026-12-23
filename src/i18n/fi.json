@@ -415,5 +415,7 @@
   "set_terms": "Ehdot",
   "set_ads": "Mainosvalinnat",
   "att_description": "Näin mainokset sopivat sinulle paremmin. Peli toimii samalla tavalla molemmissa tapauksissa.",
-  "road_hint": "Ilman tietä: {n}.\nPolku päätielle nopeuttaa työtä 10 %"
+  "road_hint": "Ilman tietä: {n}.\nPolku päätielle nopeuttaa työtä 10 %",
+  "road_yes": "Tie on: 10 % nopeampi",
+  "road_no": "Ei tietä. Polulla 10 % nopeampi"
 }
