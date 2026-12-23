@@ -89,7 +89,10 @@ class AccountService {
     return this.client;
   }
 
-  /** Регистрация. Если в проекте включено подтверждение почты — вернёт confirm_email. */
+  /**
+   * Регистрация: игрок сразу входит, сохранение синхронизируется само. confirm_email — запасной путь, если в Supabase
+   * снова включат подтверждение почты.
+   */
   async signUp(email: string, password: string): Promise<'signed_in' | 'confirm_email'> {
     const { data, error } = await this.api().auth.signUp({
       email: normalizeEmail(email),

@@ -29,9 +29,12 @@
     "brand": "vite-node scripts/brand.ts --",
     "legal:sync": "vite-node scripts/legal-sync.ts --",
     "store-shots": "vite-node scripts/store-shots.ts --",
-    "promo": "vite-node scripts/promo.ts --"
+    "promo": "vite-node scripts/promo.ts --",
+    "postinstall": "patch-package",
+    "ios:strings": "vite-node scripts/ios-strings.ts"
   },
   "dependencies": {
+    "@capacitor-community/admob": "7.2.0",
     "@capacitor-firebase/analytics": "7.5.0",
     "@capacitor-firebase/remote-config": "7.5.0",
     "@capacitor/android": "7.6.10",
@@ -46,6 +49,7 @@
     "@fontsource/noto-sans-armenian": "^5.3.1",
     "@fontsource/noto-sans-georgian": "^5.3.2",
     "@fontsource/nunito": "5.3.1",
+    "@revenuecat/purchases-capacitor": "11.3.3",
     "@supabase/supabase-js": "2.118.0",
     "phaser": "^3.90.0"
   },
@@ -54,6 +58,7 @@
     "@capacitor/cli": "7.6.10",
     "@types/node": "^20.19.43",
     "mp4-muxer": "^5.2.2",
+    "patch-package": "8.0.1",
     "playwright-core": "^1.66.1",
     "sharp": "^0.32.6",
     "typescript": "^5.9.3",

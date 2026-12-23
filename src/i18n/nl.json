@@ -26,8 +26,8 @@
   "auth_pw_min": "Minstens {n} tekens",
   "auth_pw_updated": "Wachtwoord gewijzigd",
   "auth_register": "Registreren",
-  "auth_register_note": "Je voortgang staat in de cloud: speel op elk apparaat.",
   "auth_register_tab": "Registreren",
+  "auth_why": "Om je voortgang te bewaren en verder te spelen op een ander apparaat",
   "auth_reset_note": "We mailen je een link om een nieuw wachtwoord te kiezen.",
   "auth_reset_sent": "Als dat account bestaat, hebben we een mail gestuurd met een link voor een nieuw wachtwoord.",
   "auth_save_password": "Wachtwoord opslaan",
@@ -362,6 +362,7 @@
   "restored": "Aankopen hersteld",
   "restore_none": "Niets te herstellen",
   "buy_failed": "Dat lukte niet. Probeer later",
+  "buy_pending": "De betaling wordt bevestigd. Daarna krijg je je aankoop",
   "buy_done": "Bedankt!",
   "starter_note": "De Rode Tractor zit alleen in dit pakket",
   "starter_left": "Nog: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Zoals apparaat",
   "set_privacy": "Privacy",
   "set_terms": "Voorwaarden",
+  "set_ads": "Advertentiekeuze",
+  "att_description": "Zo passen de advertenties beter bij je. Het spel werkt in beide gevallen hetzelfde.",
   "road_hint": "Zonder toegangsweg: {n}.\nEen pad naar de hoofdweg versnelt het werk met 10%"
 }

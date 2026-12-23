@@ -26,8 +26,8 @@
   "auth_pw_min": "Minst {n} tegn",
   "auth_pw_updated": "Passordet er byttet",
   "auth_register": "Lag konto",
-  "auth_register_note": "Fremgangen lagres i skyen, så du kan spille på alle enheter.",
   "auth_register_tab": "Ny konto",
+  "auth_why": "For å lagre fremgangen og fortsette på en annen enhet",
   "auth_reset_note": "Vi sender en lenke på e-post så du kan velge nytt passord.",
   "auth_reset_sent": "Hvis kontoen finnes, har vi sendt en e-post med en lenke til nytt passord.",
   "auth_save_password": "Lagre passordet",
@@ -362,6 +362,7 @@
   "restored": "Kjøpene er gjenopprettet",
   "restore_none": "Ingenting å gjenopprette",
   "buy_failed": "Det gikk ikke. Prøv igjen senere",
+  "buy_pending": "Betalingen bekreftes. Kjøpet kommer rett etterpå",
   "buy_done": "Takk!",
   "starter_note": "Den røde traktoren følger bare med denne pakken",
   "starter_left": "Tid igjen: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Samme som enheten",
   "set_privacy": "Personvern",
   "set_terms": "Vilkår",
+  "set_ads": "Annonsevalg",
+  "att_description": "Da passer annonsene bedre til deg. Spillet fungerer likt uansett hva du velger.",
   "road_hint": "Uten vei: {n}.\nEn sti til hovedveien gjør arbeidet 10 % raskere"
 }

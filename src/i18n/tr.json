@@ -26,8 +26,8 @@
   "auth_pw_min": "En az {n} karakter",
   "auth_pw_updated": "Şifre güncellendi",
   "auth_register": "Kaydol",
-  "auth_register_note": "İlerlemen buluta kaydedilir, her cihazda oyna.",
   "auth_register_tab": "Kayıt",
+  "auth_why": "İlerlemeni kaydetmek ve başka bir cihazda devam etmek için",
   "auth_reset_note": "Yeni şifre için sana e-postayla bağlantı yollarız.",
   "auth_reset_sent": "Bu hesap varsa, yeni şifre bağlantısını e-postayla gönderdik.",
   "auth_save_password": "Şifreyi kaydet",
@@ -362,6 +362,7 @@
   "restored": "Satın alımlar geri yüklendi",
   "restore_none": "Geri yüklenecek bir şey yok",
   "buy_failed": "Olmadı. Sonra tekrar dene",
+  "buy_pending": "Ödeme onaylanıyor. Satın aldıkların hemen ardından gelecek",
   "buy_done": "Teşekkürler!",
   "starter_note": "Kırmızı Traktör sadece bu pakette",
   "starter_left": "Kalan süre: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Cihazla aynı",
   "set_privacy": "Gizlilik",
   "set_terms": "Koşullar",
+  "set_ads": "Reklam tercihleri",
+  "att_description": "Böylece reklamlar size daha uygun olur. Oyun her iki durumda da aynı şekilde çalışır.",
   "road_hint": "Yolu olmayan: {n}.\nAna yola giden bir patika işi %10 hızlandırır"
 }

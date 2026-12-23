@@ -26,8 +26,8 @@
   "auth_pw_min": "Vähintään {n} merkkiä",
   "auth_pw_updated": "Salasana vaihdettu",
   "auth_register": "Luo tili",
-  "auth_register_note": "Edistyminen tallentuu pilveen, joten voit pelata millä tahansa laitteella.",
   "auth_register_tab": "Uusi tili",
+  "auth_why": "Jotta edistymisesi tallentuu ja voit jatkaa toisella laitteella",
   "auth_reset_note": "Lähetämme linkin, jolla voit asettaa uuden salasanan.",
   "auth_reset_sent": "Jos tili on olemassa, lähetimme linkin uuden salasanan asettamiseen.",
   "auth_save_password": "Tallenna salasana",
@@ -362,6 +362,7 @@
   "restored": "Ostokset palautettu",
   "restore_none": "Ei palautettavaa",
   "buy_failed": "Ei onnistunut. Yritä myöhemmin uudelleen",
+  "buy_pending": "Maksua vahvistetaan. Ostos saapuu heti sen jälkeen",
   "buy_done": "Kiitos!",
   "starter_note": "Punaisen traktorin saa vain tässä paketissa",
   "starter_left": "Aikaa jäljellä: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Sama kuin laitteessa",
   "set_privacy": "Tietosuoja",
   "set_terms": "Ehdot",
+  "set_ads": "Mainosvalinnat",
+  "att_description": "Näin mainokset sopivat sinulle paremmin. Peli toimii samalla tavalla molemmissa tapauksissa.",
   "road_hint": "Ilman tietä: {n}.\nPolku päätielle nopeuttaa työtä 10 %"
 }

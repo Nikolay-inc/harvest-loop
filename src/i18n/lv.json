@@ -26,8 +26,8 @@
   "auth_pw_min": "Vismaz {n} rakstzīmes",
   "auth_pw_updated": "Parole nomainīta",
   "auth_register": "Reģistrēties",
-  "auth_register_note": "Progress glabājas mākonī, tāpēc vari spēlēt jebkurā ierīcē.",
   "auth_register_tab": "Reģistrācija",
+  "auth_why": "Lai saglabātu progresu un turpinātu citā ierīcē",
   "auth_reset_note": "Atsūtīsim saiti jaunas paroles izveidei.",
   "auth_reset_sent": "Ja šāds konts ir, esam nosūtījuši vēstuli ar saiti jaunai parolei.",
   "auth_save_password": "Saglabāt paroli",
@@ -362,6 +362,7 @@
   "restored": "Pirkumi atjaunoti",
   "restore_none": "Nav ko atjaunot",
   "buy_failed": "Neizdevās. Mēģini vēlāk",
+  "buy_pending": "Maksājums tiek apstiprināts. Pirkums pienāks uzreiz pēc tam",
   "buy_done": "Paldies!",
   "starter_note": "Sarkanais traktors ir tikai šajā komplektā",
   "starter_left": "Atlicis: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Kā ierīcē",
   "set_privacy": "Privātums",
   "set_terms": "Noteikumi",
+  "set_ads": "Reklāmu izvēle",
+  "att_description": "Tā reklāmas labāk atbildīs jūsu interesēm. Spēle darbojas vienādi jebkurā gadījumā.",
   "road_hint": "Bez piebrauktuves: {n}.\nTaka līdz galvenajam ceļam paātrina darbu par 10 %"
 }

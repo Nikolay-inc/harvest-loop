@@ -26,8 +26,8 @@
   "auth_pw_min": "At least {n} characters",
   "auth_pw_updated": "Password updated",
   "auth_register": "Sign up",
-  "auth_register_note": "Progress is saved in the cloud — play on any device.",
   "auth_register_tab": "Sign up",
+  "auth_why": "To save your progress and continue on another device",
   "auth_reset_note": "We'll email you a link to set a new password.",
   "auth_reset_sent": "If that account exists, we've sent an email with a link to set a new password.",
   "auth_save_password": "Save password",
@@ -362,6 +362,7 @@
   "restored": "Purchases restored",
   "restore_none": "Nothing to restore",
   "buy_failed": "That didn't work. Try again later",
+  "buy_pending": "Payment is being confirmed. Your items will arrive after that",
   "buy_done": "Thank you!",
   "starter_note": "The Red Tractor comes only with this pack",
   "starter_left": "Time left: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Same as device",
   "set_privacy": "Privacy",
   "set_terms": "Terms",
+  "set_ads": "Ad choices",
+  "att_description": "This lets us show ads that suit you better. The game works the same either way.",
   "road_hint": "No road access: {n}.\nA path to the main road speeds up work by 10%"
 }

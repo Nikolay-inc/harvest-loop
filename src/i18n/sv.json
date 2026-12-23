@@ -26,8 +26,8 @@
   "auth_pw_min": "Minst {n} tecken",
   "auth_pw_updated": "Lösenordet är bytt",
   "auth_register": "Skapa konto",
-  "auth_register_note": "Framstegen sparas i molnet, så du kan spela på alla enheter.",
   "auth_register_tab": "Nytt konto",
+  "auth_why": "För att spara dina framsteg och fortsätta på en annan enhet",
   "auth_reset_note": "Vi mejlar en länk så att du kan välja nytt lösenord.",
   "auth_reset_sent": "Om kontot finns har vi skickat ett mejl med en länk för nytt lösenord.",
   "auth_save_password": "Spara lösenordet",
@@ -362,6 +362,7 @@
   "restored": "Köpen är återställda",
   "restore_none": "Inget att återställa",
   "buy_failed": "Det gick inte. Försök igen senare",
+  "buy_pending": "Betalningen bekräftas. Köpet kommer direkt efteråt",
   "buy_done": "Tack!",
   "starter_note": "Den röda traktorn finns bara i det här paketet",
   "starter_left": "Tid kvar: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Samma som enheten",
   "set_privacy": "Integritet",
   "set_terms": "Villkor",
+  "set_ads": "Annonsval",
+  "att_description": "Då passar annonserna dig bättre. Spelet fungerar likadant oavsett vad du väljer.",
   "road_hint": "Utan väg: {n}.\nEn stig till huvudvägen gör arbetet 10 % snabbare"
 }

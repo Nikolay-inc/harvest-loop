@@ -3,14 +3,14 @@
 
 import type Phaser from 'phaser';
 import type { Reward } from '../data/chests';
-import { BOOSTER_ICON } from '../data/boosters';
 import { t, tk } from '../i18n';
 import { PRODUCT_KEYS, Store, type ProductKey } from '../monetization/iap';
 import { onSale, PRODUCTS, STARTER_TRACTOR } from '../monetization/rules';
 import { SaveService } from '../state/save';
 import { CROPS, type IconName } from './art';
-import { button, fitText, openWindow, pair, text } from './farmWindows';
+import { button, fitText, openWindow, text } from './farmWindows';
 import { addIcon, type Window } from './kit';
+import { addRewardRow, gainsOf } from './rewardRow';
 import { addSkin } from './tractorSkins';
 import { addTimer } from './timer';
 import { farmNow } from '../farm/clock';
@@ -30,25 +30,21 @@ async function buy(key: ProductKey, win: Window, on: StoreHooks) {
   if (r.ok) {
     if (win.active) win.close();
     on.bought(key, r.reward);
-  } else if (r.reason !== 'cancelled') on.say(t('buy_failed'));
+  } else if (r.reason !== 'cancelled') on.say(t(r.reason === 'pending' ? 'buy_pending' : 'buy_failed'));
 }
 
-/** Что внутри: значки с числами в ряд. */
-function contents(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, key: ProductKey, gap: number, size: number = TYPE.body) {
-  const { reward: r, noAds } = PRODUCTS[key];
-  const list: [IconName, string][] = [];
-  if (r.coins) list.push(['coin', `+${r.coins}`]);
-  for (const k of ['tow', 'shed'] as const) {
-    const n = r.boosters.filter((b) => b === k).length;
-    if (n) list.push([BOOSTER_ICON[k], `+${n}`]);
-  }
-  if (noAds && list.length) list.push(['noads', '']);
-  list.forEach(([icon, label], i) => pair(scene, c, x + (i - (list.length - 1) / 2) * gap, y, icon, label, size, gap + 24));
+/** Что внутри: общая «строка наград», числа не наезжают на картинки. */
+function contents(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, key: ProductKey, size: number, max: number) {
+  const { reward, noAds } = PRODUCTS[key];
+  const gains = gainsOf(reward);
+  if (!gains.length) return;
+  if (noAds) gains.push({ icon: 'noads' });
+  c.add(addRewardRow(scene, x, y, gains, { size, max, lines: 1 }));
 }
 
 export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks): Window {
   const d = SaveService.load();
-  const list = PRODUCT_KEYS.filter((k) => onSale(d, k, now));
+  const list = PRODUCT_KEYS.filter((k) => Store.sells(k) && onSale(d, k, now));
   const rowH = 196;
   const h = Math.min(currentView(scene).h - 200, 330 + list.length * rowH);
   const win = openWindow(scene, { w: 980, h, title: t('store_title') });
@@ -63,7 +59,7 @@ export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks): Win
     c.add(addIcon(scene, -355, y, ICON[key], Math.min(130, step - 40) * (key === 'coins_l' ? 1.15 : 1)));
     const name = text(scene, -265, y - (PRODUCTS[key].reward.coins || PRODUCTS[key].reward.boosters.length ? 38 : 0), tk(`prod_${key}`), TYPE.body + 4).setOrigin(0, 0.5);
     c.add(fitText(name, 390));
-    contents(scene, c, key === 'starter' ? -45 : -75, y + 38, key, key === 'starter' ? 112 : 200, key === 'starter' ? TYPE.caption : TYPE.body);
+    contents(scene, c, -52, y + 38, key, 72, 430);
     c.add(button(scene, 300, y, Store.price(key), () => void buy(key, win, on), 240, 'green', 108).setName(`iap_${key}`));
   });
   c.add(
@@ -86,7 +82,7 @@ export function openStarter(scene: Phaser.Scene, on: StoreHooks): Window {
   g.fillStyle(0xcfae7c, 1).fillRoundedRect(-380, -440, 760, 450, 30).fillStyle(0xffeeb8, 1).fillRoundedRect(-374, -434, 748, 436, 26);
   c.add(g);
   CROPS.slice(0, 3).forEach((crop, i) => c.add([addSkin(scene, STARTER_TRACTOR, crop, 'trailer', 190).setPosition((i - 1) * 215, -115), addSkin(scene, STARTER_TRACTOR, crop, 'tractor', 205).setPosition((i - 1) * 215, -315)]));
-  contents(scene, c, 0, 85, 'starter', 195);
+  contents(scene, c, 0, 85, 'starter', 88, 760);
   c.add(fitText(text(scene, 0, 175, t('starter_note')), 780));
   c.add(addTimer(scene, 0, 240, () => until - farmNow(), { size: TYPE.caption + 4, max: 780, wrap: (time) => t('starter_left', { time }) }));
   c.add(button(scene, 0, 375, Store.price('starter'), () => void buy('starter', win, on), 560, 'green', 134).setName('iap_starter'));

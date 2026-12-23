@@ -26,8 +26,8 @@
   "auth_pw_min": "Mínimo {n} caracteres",
   "auth_pw_updated": "Contraseña actualizada",
   "auth_register": "Registrarme",
-  "auth_register_note": "Tu progreso se guarda en la nube: juega en cualquier dispositivo.",
   "auth_register_tab": "Registro",
+  "auth_why": "Para guardar tu progreso y seguir en otro dispositivo",
   "auth_reset_note": "Te enviaremos un enlace para crear una contraseña nueva.",
   "auth_reset_sent": "Si la cuenta existe, te hemos enviado un correo con un enlace para crear una contraseña nueva.",
   "auth_save_password": "Guardar contraseña",
@@ -362,6 +362,7 @@
   "restored": "Compras restauradas",
   "restore_none": "No hay nada que restaurar",
   "buy_failed": "No ha funcionado. Prueba más tarde",
+  "buy_pending": "Se está confirmando el pago. Tu compra llegará después",
   "buy_done": "¡Gracias!",
   "starter_note": "El Tractor Rojo solo viene en este pack",
   "starter_left": "Tiempo restante: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "El del dispositivo",
   "set_privacy": "Privacidad",
   "set_terms": "Condiciones",
+  "set_ads": "Tipo de anuncios",
+  "att_description": "Así los anuncios se ajustarán más a ti. El juego funciona igual en ambos casos.",
   "road_hint": "Sin acceso: {n}.\nUn camino a la carretera principal acelera el trabajo un 10 %"
 }

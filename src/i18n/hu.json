@@ -26,8 +26,8 @@
   "auth_pw_min": "Legalább {n} karakter",
   "auth_pw_updated": "A jelszó frissült",
   "auth_register": "Regisztrálok",
-  "auth_register_note": "A haladás a felhőbe mentődik, bármelyik eszközön játszhatsz.",
   "auth_register_tab": "Regisztráció",
+  "auth_why": "Hogy mentsd az állást, és másik eszközön folytathasd",
   "auth_reset_note": "E-mailben küldünk linket az új jelszóhoz.",
   "auth_reset_sent": "Ha van ilyen fiók, elküldtük e-mailben a linket az új jelszóhoz.",
   "auth_save_password": "Jelszó mentése",
@@ -362,6 +362,7 @@
   "restored": "Vásárlások visszaállítva",
   "restore_none": "Nincs mit visszaállítani",
   "buy_failed": "Nem sikerült. Próbáld később",
+  "buy_pending": "A fizetés jóváhagyás alatt. Utána megkapod a vásárlást",
   "buy_done": "Köszönjük!",
   "starter_note": "A piros traktor csak ebben a csomagban jár",
   "starter_left": "Hátralévő idő: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Mint az eszközön",
   "set_privacy": "Adatvédelem",
   "set_terms": "Feltételek",
+  "set_ads": "Hirdetések",
+  "att_description": "Így a hirdetések jobban illenek hozzád. A játék mindkét esetben ugyanúgy működik.",
   "road_hint": "Bekötőút nélkül: {n}.\nA főúthoz vezető ösvény 10%-kal gyorsítja a munkát"
 }

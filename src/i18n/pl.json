@@ -26,8 +26,8 @@
   "auth_pw_min": "Co najmniej {n} znaków",
   "auth_pw_updated": "Hasło zmienione",
   "auth_register": "Zarejestruj się",
-  "auth_register_note": "Postępy zapisują się w chmurze — graj na dowolnym urządzeniu.",
   "auth_register_tab": "Rejestracja",
+  "auth_why": "Aby zapisać postępy i grać dalej na innym urządzeniu",
   "auth_reset_note": "Wyślemy e-mail z linkiem do ustawienia nowego hasła.",
   "auth_reset_sent": "Jeśli takie konto istnieje, wysłaliśmy e-mail z linkiem do nowego hasła.",
   "auth_save_password": "Zapisz hasło",
@@ -362,6 +362,7 @@
   "restored": "Zakupy przywrócone",
   "restore_none": "Nie ma czego przywrócić",
   "buy_failed": "Nie udało się. Spróbuj później",
+  "buy_pending": "Płatność jest potwierdzana. Zakup pojawi się zaraz potem",
   "buy_done": "Dziękujemy!",
   "starter_note": "Czerwony traktor tylko w tym pakiecie",
   "starter_left": "Zostało: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Jak w urządzeniu",
   "set_privacy": "Prywatność",
   "set_terms": "Regulamin",
+  "set_ads": "Wybór reklam",
+  "att_description": "Dzięki temu reklamy będą lepiej dopasowane. Gra działa tak samo przy każdej odpowiedzi.",
   "road_hint": "Bez dojazdu: {n}.\nŚcieżka do głównej drogi przyspieszy pracę o 10%"
 }

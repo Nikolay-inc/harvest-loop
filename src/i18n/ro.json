@@ -26,8 +26,8 @@
   "auth_pw_min": "Minimum {n} caractere",
   "auth_pw_updated": "Parola a fost schimbată",
   "auth_register": "Creează cont",
-  "auth_register_note": "Progresul se salvează în cloud, joci pe orice dispozitiv.",
   "auth_register_tab": "Cont nou",
+  "auth_why": "Pentru a salva progresul și a continua pe alt dispozitiv",
   "auth_reset_note": "Îți trimitem pe e-mail un link pentru o parolă nouă.",
   "auth_reset_sent": "Dacă există acest cont, am trimis un e-mail cu un link pentru o parolă nouă.",
   "auth_save_password": "Salvează parola",
@@ -362,6 +362,7 @@
   "restored": "Achizițiile au fost restaurate",
   "restore_none": "Nimic de restaurat",
   "buy_failed": "Nu a mers. Încearcă mai târziu",
+  "buy_pending": "Plata se confirmă. Cumpărătura vine imediat după aceea",
   "buy_done": "Mulțumim!",
   "starter_note": "Tractorul roșu vine doar în acest pachet",
   "starter_left": "Timp rămas: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Ca pe dispozitiv",
   "set_privacy": "Confidențialitate",
   "set_terms": "Termeni",
+  "set_ads": "Opțiuni reclame",
+  "att_description": "Astfel reclamele ți se vor potrivi mai bine. Jocul funcționează la fel în ambele cazuri.",
   "road_hint": "Fără acces: {n}.\nO potecă până la drumul principal grăbește munca cu 10%"
 }

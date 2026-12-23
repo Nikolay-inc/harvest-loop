@@ -1,12 +1,13 @@
 // Firebase в приложениях: статистика (Analytics) и настройки с сервера (Remote Config). Ключи — google-services.json
 // и GoogleService-Info.plist в нативных проектах (не в git). В вебе не работает: там статистики нет (site/privacy.html).
-// Сбор выключен в AndroidManifest.xml и Info.plist, включает его только `initFirebase` — и только там, где на
-// статистику не нужно согласие: в ЕЭЗ, Британии и Швейцарии она ждёт окна согласия, которое придёт вместе с AdMob.
+// Сбор выключен в AndroidManifest.xml и Info.plist, включает его только эта страница кода: там, где согласие не нужно, —
+// сразу, в ЕЭЗ, Британии и Швейцарии — после «да» в форме Google UMP (src/monetization/admob.ts).
 
 import type { FirebaseAnalyticsPlugin } from '@capacitor-firebase/analytics';
 import type { FirebaseRemoteConfigPlugin } from '@capacitor-firebase/remote-config';
 import { registerPlugin } from '@capacitor/core';
 import { setAnalyticsProvider, type EventName, type Params } from '.';
+import { statsConsent } from '../monetization/consent';
 import { isNative } from '../platform';
 import { REMOTE, setRemoteProvider } from './remoteConfig';
 
@@ -48,11 +49,29 @@ async function fetchRemote(): Promise<Record<string, unknown>> {
 export function initFirebase(zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   if (!isNative()) return;
   setRemoteProvider(fetchRemote);
-  const enabled = !needsConsent(zone);
+  setStats(!needsConsent(zone));
+  // Ответ, данный в прошлые запуски, лежит на устройстве.
+  void syncStatsConsent(zone);
+}
+
+/** Сверить сбор статистики с ответом в форме согласия; формы ещё не было — решает часовой пояс. */
+export async function syncStatsConsent(zone: string | undefined): Promise<void> {
+  if (!isNative()) return;
+  const answer = await statsConsent().catch(() => null);
+  setStats(answer ?? !needsConsent(zone));
+}
+
+let stats: boolean | null = null;
+function setStats(enabled: boolean) {
+  if (stats === enabled) return;
+  stats = enabled;
   void FirebaseAnalytics.setEnabled({ enabled }).catch(() => undefined);
-  if (!enabled) return;
-  setAnalyticsProvider((name, params) => {
-    const e = toFirebase(name, params);
-    if (e) void FirebaseAnalytics.logEvent(e).catch(() => undefined);
-  });
+  setAnalyticsProvider(
+    enabled
+      ? (name, params) => {
+          const e = toFirebase(name, params);
+          if (e) void FirebaseAnalytics.logEvent(e).catch(() => undefined);
+        }
+      : null,
+  );
 }

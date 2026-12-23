@@ -45,11 +45,12 @@ import { addBadge, addButton, addCounter, addIcon, addNote, addPlaque, addProgre
 import { motionOn } from '../ui/motion';
 import { claimLogin, dailyOpen, loginReady } from '../data/daily';
 import { enterMarket, hasMarket, marketBed, marketEvent, marketOpen } from '../data/market';
+import { startAds } from '../monetization/admob';
 import { Ads } from '../monetization/ads';
 import { askNotify, canNotify } from '../notify';
 import { openDaily, openLogin, openMarket, openNotifyAsk } from '../ui/dailyWindows';
 import { Store } from '../monetization/iap';
-import { noAdsOfferDue, onSale, STARTER_TRACTOR, startStarter } from '../monetization/rules';
+import { AD_RULES, noAdsOfferDue, onSale, PRODUCTS, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
 import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
 import { timeText } from '../farm/time';
@@ -220,13 +221,9 @@ export class FarmScene extends Phaser.Scene {
     const cw = (W - 80 - 2 * 20) / 3;
     this.counters = {
       harvest: addCounter(this, 40, topY, 'harvest', this.save.harvest, cw).setDepth(HUD),
-      coins: addCounter(this, 40 + cw + 20, topY, 'coin', this.save.coins, cw, 96, Store.available() ? 72 : 22).setDepth(HUD),
+      coins: this.coinCounter(cw, topY),
       cozy: addCounter(this, 40 + 2 * (cw + 20), topY, 'cozy', F.cozy(this.save), cw).setDepth(HUD),
     };
-    if (Store.available()) {
-      this.counters.coins.add(addBadge(this, cw / 2 - 34, -2, '+', 30));
-      this.counters.coins.setInteractive({ useHandCursor: true }).setName('coins').on('pointerup', () => this.openStore());
-    }
     this.counters.cozy.setInteractive({ useHandCursor: true }).on('pointerup', () => {
       const next = COZY_STEPS[this.save.cozyClaimed];
       this.say(next ? t('cozy_next', { n: next[0], coins: next[1] }) : t('cozy_done'));
@@ -255,7 +252,7 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.invite(), this.settled && this.login()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
     this.settled = false;
     this.time.delayedCall(450, () => {
       this.progress();
@@ -267,12 +264,31 @@ export class FarmScene extends Phaser.Scene {
     });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
+    // Магазин ответил уже на ферме — у монет появляется «+».
+    let selling = Store.available();
+    const offStore = Store.onChange(() => {
+      if (selling !== Store.available()) {
+        selling = !selling;
+        this.counters.coins.destroy();
+        this.counters.coins = this.coinCounter(cw, topY);
+      }
+      this.syncStarter();
+    });
     this.events.once('shutdown', () => {
       off();
+      offStore();
       this.offBack?.();
       this.offBack = null;
       lastCam = { x: this.world.root.x, y: this.world.root.y, scale: this.world.scale };
     });
+  }
+
+  /** Монеты; с работающим магазином — кнопка лавки. */
+  private coinCounter(w: number, y: number) {
+    const on = Store.available();
+    const c = addCounter(this, 40 + w + 20, y, 'coin', this.save.coins - this.held, w, 96, on ? 72 : 22).setDepth(HUD);
+    if (on) c.add(addBadge(this, w / 2 - 34, -2, '+', 30)).setInteractive({ useHandCursor: true }).setName('coins').on('pointerup', () => this.openStore());
+    return c;
   }
 
   private startLevel(level = this.save.level) {
@@ -329,7 +345,7 @@ export class FarmScene extends Phaser.Scene {
   // ── Покупки (этап 9) ──────────────────────────────────────────────────────────────────────────────────────────
 
   private starterOn() {
-    return Store.available() && onSale(this.save, 'starter', farmNow());
+    return Store.sells('starter') && onSale(this.save, 'starter', farmNow());
   }
 
   private readonly storeHooks: StoreHooks = {
@@ -446,10 +462,21 @@ export class FarmScene extends Phaser.Scene {
     SaveService.update((d) => void (started = startStarter(d, now)));
     this.syncExtra();
     if (started && this.calm()) return void (track('starter_show'), this.starter());
-    if (!noAdsOfferDue(this.save, now) || !this.calm()) return;
+    if (!Store.sells('noads') || !noAdsOfferDue(this.save, now) || !this.calm()) return;
     SaveService.update((d) => void (d.shop.offerAt = now));
     track('noads_offer');
     openNoAds(this, this.storeHooks);
+  }
+
+  /**
+   * Экран свободен: показать покупку, которую подтвердили позже, и запустить рекламу — с формы согласия, поэтому только
+   * когда уроки первых уровней позади.
+   */
+  private shopTick() {
+    if (this.coach || !this.calm()) return;
+    const key = Store.nextArrived();
+    if (key) return this.storeHooks.bought(key, PRODUCTS[key].reward);
+    if (this.save.level >= AD_RULES.consentLevel) void startAds();
   }
 
   /** Наступил новый день — новые задания. */

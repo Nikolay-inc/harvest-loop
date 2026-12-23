@@ -1,0 +1,209 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSUserTrackingUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beləcə reklamlar sizə daha uyğun olar. Oyun hər iki halda eyni işləyir."
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так рэклама будзе бліжэй да вашых інтарэсаў. Гульня працуе аднолькава пры любым адказе."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Така рекламите ще са по-близо до интересите ви. Играта работи еднакво при всеки отговор."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reklamy pak budou lépe odpovídat vašim zájmům. Hra funguje stejně při každé volbě."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Så passer annoncerne bedre til dig. Spillet fungerer ens, uanset hvad du vælger."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So passt die Werbung besser zu dir. Das Spiel funktioniert in jedem Fall gleich."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Έτσι οι διαφημίσεις θα σας ταιριάζουν περισσότερο. Το παιχνίδι λειτουργεί το ίδιο σε κάθε περίπτωση."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This lets us show ads that suit you better. The game works the same either way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Así los anuncios se ajustarán más a ti. El juego funciona igual en ambos casos."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nii sobivad reklaamid sulle paremini. Mäng töötab mõlemal juhul ühtemoodi."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Näin mainokset sopivat sinulle paremmin. Peli toimii samalla tavalla molemmissa tapauksissa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les publicités vous correspondront mieux. Le jeu fonctionne de la même façon dans tous les cas."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tako će oglasi bolje odgovarati vašim interesima. Igra radi jednako u oba slučaja."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Így a hirdetések jobban illenek hozzád. A játék mindkét esetben ugyanúgy működik."
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Այդպես գովազդն ավելի կհամապատասխանի ձեզ։ Խաղը ցանկացած դեպքում նույն կերպ է աշխատում։"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Così gli annunci saranno più adatti a te. Il gioco funziona allo stesso modo in ogni caso."
+          }
+        },
+        "ka": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ასე რეკლამა უფრო მოერგება თქვენს ინტერესებს. თამაში ნებისმიერ შემთხვევაში ერთნაირად მუშაობს."
+          }
+        },
+        "kk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осылайша жарнама сізге көбірек сай келеді. Ойын кез келген жауапта бірдей жұмыс істейді."
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taip reklamos labiau atitiks jūsų pomėgius. Žaidimas veikia vienodai, kad ir ką pasirinktumėte."
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tā reklāmas labāk atbildīs jūsu interesēm. Spēle darbojas vienādi jebkurā gadījumā."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Da passer annonsene bedre til deg. Spillet fungerer likt uansett hva du velger."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zo passen de advertenties beter bij je. Het spel werkt in beide gevallen hetzelfde."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dzięki temu reklamy będą lepiej dopasowane. Gra działa tak samo przy każdej odpowiedzi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assim os anúncios combinam mais com você. O jogo funciona igual de qualquer forma."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assim os anúncios adequam-se mais a si. O jogo funciona da mesma forma em ambos os casos."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astfel reclamele ți se vor potrivi mai bine. Jocul funcționează la fel în ambele cazuri."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так реклама будет ближе к вашим интересам. Игра работает одинаково при любом ответе."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reklamy tak budú lepšie zodpovedať vašim záujmom. Hra funguje rovnako pri každej voľbe."
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tako bodo oglasi bolj ustrezali vašim zanimanjem. Igra deluje enako v obeh primerih."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Då passar annonserna dig bättre. Spelet fungerar likadant oavsett vad du väljer."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Böylece reklamlar size daha uygun olur. Oyun her iki durumda da aynı şekilde çalışır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так реклама буде ближчою до ваших інтересів. Гра працює однаково за будь-якої відповіді."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shunda reklamalar sizga ko‘proq mos keladi. O‘yin har qanday javobda bir xil ishlaydi."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

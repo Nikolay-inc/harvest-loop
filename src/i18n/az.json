@@ -26,8 +26,8 @@
   "auth_pw_min": "Ən azı {n} simvol",
   "auth_pw_updated": "Şifrə yeniləndi",
   "auth_register": "Qeydiyyatdan keç",
-  "auth_register_note": "İrəliləyiş buludda saxlanılır, istənilən cihazda oyna.",
   "auth_register_tab": "Qeydiyyat",
+  "auth_why": "İrəliləyişini saxlamaq və başqa cihazda davam etmək üçün",
   "auth_reset_note": "Yeni şifrə qoymaq üçün sənə keçid göndərəcəyik.",
   "auth_reset_sent": "Belə hesab varsa, yeni şifrə üçün keçidi emailə göndərdik.",
   "auth_save_password": "Şifrəni saxla",
@@ -362,6 +362,7 @@
   "restored": "Alışlar bərpa olundu",
   "restore_none": "Bərpa etməyə heç nə yoxdur",
   "buy_failed": "Alınmadı. Sonra yenidən cəhd et",
+  "buy_pending": "Ödəniş təsdiqlənir. Aldığın dərhal sonra gələcək",
   "buy_done": "Təşəkkürlər!",
   "starter_note": "Qırmızı traktor yalnız bu dəstdədir",
   "starter_left": "Qalan vaxt: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Cihazdakı kimi",
   "set_privacy": "Məxfilik",
   "set_terms": "Şərtlər",
+  "set_ads": "Reklam seçimi",
+  "att_description": "Beləcə reklamlar sizə daha uyğun olar. Oyun hər iki halda eyni işləyir.",
   "road_hint": "Yolu olmayan: {n}.\nAna yola gedən cığır işi 10% sürətləndirir"
 }

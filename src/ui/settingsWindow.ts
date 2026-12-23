@@ -7,6 +7,7 @@ import { track } from '../analytics';
 import names from '../data/languages.json';
 import { LANGS, loadLang, setLocale, systemLang, t } from '../i18n';
 import { LEGAL_URL } from '../platform';
+import { adPrivacyAvailable, openAdPrivacy } from '../monetization/admob';
 import { askNotify, canNotify } from '../notify';
 import { SaveService, type SavedLang } from '../state/save';
 import { openAuthDialog } from './AuthDialog';
@@ -61,11 +62,17 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
     button(scene, 0, 10 + extra, t('help_title'), () => (win.close(), openHelp(scene)), 700, 'cream').setName('set_help'),
     button(scene, 0, 150 + extra, `${t('set_language')}: ${lang ? names[lang] : t('lang_system')}`, () => (win.close(), openLanguages(scene)), 700, 'cream').setName('set_language'),
     button(scene, 0, 290 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 700, 'cream'),
-    // Документы — на сайте студии.
-    button(scene, 0, 435 + extra, t('set_privacy'), () => void window.open(`${LEGAL_URL}privacy.html`, '_blank'), 700, 'cream', 96),
-    button(scene, 0, 560 + extra, t('set_terms'), () => void window.open(`${LEGAL_URL}terms.html`, '_blank'), 700, 'cream', 96),
     text(scene, 0, 658 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
   ]);
+  // Документы — на сайте студии. Где Google спрашивала согласие на рекламу, нужна кнопка «изменить выбор»: тогда документы в один ряд.
+  const doc = (page: string) => () => void window.open(`${LEGAL_URL}${page}.html`, '_blank');
+  const ads = adPrivacyAvailable();
+  const y = 435 + extra;
+  win.content.add([
+    button(scene, ads ? -178 : 0, y, t('set_privacy'), doc('privacy'), ads ? 344 : 700, 'cream', 96),
+    button(scene, ads ? 178 : 0, ads ? y : y + 125, t('set_terms'), doc('terms'), ads ? 344 : 700, 'cream', 96),
+  ]);
+  if (ads) win.content.add(button(scene, 0, y + 125, t('set_ads'), () => void openAdPrivacy(), 700, 'cream', 96).setName('set_ads'));
   return win;
 }
 

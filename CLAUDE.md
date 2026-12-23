@@ -6,7 +6,7 @@
 - **Ферма** — главный экран (тропы уровней нет): урожай с уровней тратится на постройки, монеты — на декор и участки. Постройки дают монеты, бустеры и уют, но не меняют правила уровней — все уровни одинаковые для всех, их проверяет решатель.
 - 90 уровней в трёх этапах: Хутор (1–30), Деревня (31–60), Городок (61–90), по новой механике каждые 10 уровней.
 - Валюты: урожай (только с уровней, на постройки) и монеты (на декор, участки, бустеры).
-- Стек: TypeScript, Phaser 3, Vite, Vitest, Capacitor 7 (Android и iOS), Supabase (аккаунты и облако). Аналитика и настройки с сервера — Firebase (только в приложениях). Реклама (AdMob) и покупки (RevenueCat) — пока заглушки, подключаются на этапе 9.
+- Стек: TypeScript, Phaser 3, Vite, Vitest, Capacitor 7 (Android и iOS), Supabase (аккаунты и облако). Аналитика и настройки с сервера — Firebase (только в приложениях). Реклама (AdMob) и покупки (RevenueCat) — только в приложениях.
 - Вертикальный экран: поле 1080×1920, режим `Scale.EXPAND`, камера ставит раскладку в безопасную зону (вырез, полоска «домой»). Только портрет — и в вебе, и в приложениях.
 - Стиль — рисованный мультяшный 2D, яркий и тёплый (раздел «Графика и стиль» плана). Пока графика рисуется кодом в цветах прототипа; шрифт — Nunito (npm-пакет `@fontsource/nunito`, в бандле).
 - Отвечай и комментируй на русском. Тексты игрока — только через ключи i18n.
@@ -54,7 +54,7 @@
 - Иконка и заставка — заглушки из кода: оранжевый трактор на траве над грядками (`scripts/make-icons.ts`, PNG без внешних библиотек). Favicon — `public/favicon.svg`.
 - Языки — 33 (этап 11, ниже), основные — en и ru: `src/i18n/` перенесён из Tinker Stack (`t(key, params)`, `tk(dynamicKey)`, шаблоны `{name}` и `{n, plural, one {...} other {...}}`, числа `fmt`, псевдо-язык `qps`). Язык — `?lang=`, иначе язык системы (`systemLang`: ru для ru/be/kk, иначе en). Значки валют в строках — `{coin}`, `{harvest}`, `{star}`.
 - Экранная основа из Tinker Stack: `src/ui/viewport.ts` (безопасная зона: `computeView`, `fitView`/`keepFitted`, `stretchLayout`, `edgeRows`, `refreshScaleOnRotate`), `src/ui/typo.ts` (размеры текста и отступов), `src/ui/domIsolation.ts` (HTML-окна не пропускают нажатия в игру). Тема — `src/ui/theme.ts` (цвета прототипа).
-- Заглушки: `src/monetization/ads.ts` (`Ads`: ролик за награду, межуровневая; `?ads=fake` в разработке — ролик сразу награждает), `src/monetization/iap.ts` (`Store`, ID продуктов `com.severgames.harvestloop.{starter,noads,boosts_s,boosts_l,coins_s,coins_l}`, entitlement `no_ads`), `src/analytics/index.ts` (`track(name, params)` — пока в памяти и в консоль при разработке).
+- Обращения к сервисам — только через `src/monetization/ads.ts` (`Ads`: ролик за награду, межуровневая; `?ads=fake` в разработке — ролик сразу награждает), `src/monetization/iap.ts` (`Store`, ID продуктов `com.severgames.harvestloop.{starter,noads,boosts_s,boosts_l,coins_s,coins_l}`, entitlement `no_ads`), `src/analytics/index.ts` (`track(name, params)`; в приложениях уходит в Firebase, при разработке — в консоль).
 
 ## Сцены и сохранение (этап 1.2)
 
@@ -62,7 +62,7 @@
 - Элементы интерфейса — UI-кит `src/ui/kit.ts` (этап 1Б.2, ниже); в `src/ui/draw.ts` осталась заглушка `drawTractor`.
 - Сохранение — `src/state/save.ts`: схема плана (`version, harvest, coins, level, stars, boosters{tow,shed,turn}, buildings[{id,type,x,y,lv,t0}], plots, inventory[{type,lv}], cozyClaimed, farmerXp, tractorsOwned, tractorSkin, quests, flags`) плюс `updatedAt` и `settings` (язык, звук — только устройства). `migrate` ведёт старое сохранение шагами `MIGRATIONS[v]` до `SAVE_VERSION`, затем `normalize` чинит каждое поле; мусор — новое сохранение. Сохранение, которое не мигрировать (нет шага), не затирается — игра идёт на чистом в памяти. Новое поле: поднять `SAVE_VERSION`, добавить шаг в `MIGRATIONS`, поле в `normalize` и тест.
 - `SaveService`: `load`, `update(fn)` (ставит `updatedAt`), `replace` (не трогает `updatedAt` — для слияния), `subscribe`, `flush`. В браузере — localStorage (`harvest-loop.save`), в приложениях — Preferences (`src/state/preferencesBackend.ts`, запись с задержкой, при первом запуске переносит localStorage).
-- Облако — Supabase, как в Tinker Stack: таблица `public.saves` с RLS и функция `delete_my_account` (`supabase/001_init.sql`, выполнить в SQL Editor нового проекта), ключи `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` в `.env.local` (веб) и `.env.app` (приложения), образец — `.env.example`. Без ключей вход показывает «появится, как подключим сервер», игра — только локально.
+- Облако — Supabase, как в Tinker Stack: таблица `public.saves` с RLS и функция `delete_my_account` (`supabase/001_init.sql`, уже выполнен), ключи `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` в `.env.local` (веб) и `.env.app` (приложения), готовые значения — `.env.example` (скопировать). Регистрация сразу входит в аккаунт: подтверждение почты отключено. Без ключей вход показывает «появится, как подключим сервер», игра — только локально.
 - Слияние — `src/state/merge.ts` (`mergeSaves`): основа — более новое по `updatedAt` целиком (валюты, бустеры, постройки — чтобы потраченное не «воскресало»), но заслуженное только растёт: `level`, `stars`, `farmerXp`, `cozyClaimed` — максимум, `tractorsOwned` и `flags` — объединение. Настройки в облако не уходят.
 - Аккаунт и синхронизация — `src/cloud/` (перенесено из Tinker Stack): `account.ts` (вход, регистрация, сброс и смена пароля, выход — гостевое сохранение с нуля, удаление аккаунта), `sync.ts` (при входе облако → слияние → обратно; дальше изменения уходят одной записью после паузы), окна — `src/ui/AuthDialog.ts` (HTML-формы, стиль прототипа, классы `hl-auth*`).
 - Жизненный цикл — `src/lifecycle.ts`: свернули — сохранение и облако дописываются, цикл спит (`APP_PAUSE`/`APP_RESUME`); «Назад» на Android — `src/backNav.ts` (окно → уровень на ферму → на ферме свернуть приложение).
@@ -201,9 +201,15 @@
 
 ## Монетизация (этап 9)
 
-- Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
+- Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v9: `pending` — покупка ждёт подтверждения). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
 - Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `qps`.
+- Ключи и блоки — `src/monetization/config.ts` (только публичные). Боевая реклама — лишь в релизной сборке: `debugBuild()` смотрит `Capacitor.DEBUG`, в отладочной всегда тестовые блоки Google. В вебе рекламы и покупок нет.
+- AdMob — `admob.ts`: `startAds` (согласие Google → ATT на iOS → запуск → загрузка), зовёт его `FarmScene.shopTick` с 4-го уровня на спокойной ферме. Ответ на согласие включает и статистику Firebase в Европе (`consent.ts`, `syncStatsConsent`). «Выбор рекламы» в настройках — `openAdPrivacy`.
+- RevenueCat — `revenuecat.ts`: нет ключа — покупок просто нет. «Без рекламы» — `adsRemoved` по праву `no_ads`, сохранение — только зеркало без сети. Вход в аккаунт связывает покупки с id Supabase (`followAccount`).
+- Плагины правятся через `patches/` (`patch-package`, ставится сам после `npm install`): обновил плагин — проверь заплатку. RevenueCat 12+ требует Capacitor 8.
+- Пояснение ATT — ключ `att_description`, на iOS попадает через `npm run ios:strings` (`InfoPlist.xcstrings`).
+- Готовое, но выключенное — `src/features.ts` (`FEATURES.passwordReset` ждёт своего SMTP). Почта — только логин, писем не шлём.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)
@@ -220,7 +226,7 @@
 - 33 языка — `LANGS` в `src/i18n/index.ts`: en и ru в сборке, остальные грузятся куском (`loadLang`); сменить язык — `loadLang` + `loadFontsFor`, потом `setLocale` и перезапуск сцены (`openLanguages` в `settingsWindow.ts`). Новый ключ — во все 33 файла; термины и ограничения — `src/i18n/glossary.md`. `npm run i18n-check` проверяет формы множественного числа и длину, `-- --only=de,fr` — часть языков.
 - Шрифты письма — `src/ui/fonts.ts`: греческий, грузинский и армянский — Noto Sans. Проверка экранов — `npm run e2e-farm -- langs`.
 - События — таблица `EVENTS` в `src/analytics/index.ts` (имя и параметры проверяет TypeScript). Поставщик — `setAnalyticsProvider`.
-- Firebase — `src/analytics/firebase.ts`, только в приложениях (плагины `@capacitor-firebase/*`; из пакетов берём лишь типы, npm-пакет `firebase` не нужен). Сбор статистики выключен в `AndroidManifest.xml` и `Info.plist`, включает его `initFirebase`: в ЕЭЗ, Британии и Швейцарии (`needsConsent`, по часовому поясу) — нет, пока не появится окно согласия вместе с AdMob. Настройки с сервера берутся везде.
+- Firebase — `src/analytics/firebase.ts`, только в приложениях (плагины `@capacitor-firebase/*`; из пакетов берём лишь типы, npm-пакет `firebase` не нужен). Сбор статистики выключен в `AndroidManifest.xml` и `Info.plist`, включает его `initFirebase`: в ЕЭЗ, Британии и Швейцарии (`needsConsent`, по часовому поясу) — только после «да» в форме согласия Google. Настройки с сервера берутся везде.
 - `android/app/google-services.json` и `ios/App/App/GoogleService-Info.plist` — не в git (репозиторий открытый); без второго iOS не соберётся, на GitHub первый — секрет `GOOGLE_SERVICES_JSON`. Смотреть события вживую: запуск с аргументом `-FIRDebugEnabled` (iOS) или `adb shell setprop debug.firebase.analytics.app com.severgames.harvestloop` → DebugView.
 - Баланс с сервера — `src/analytics/remoteConfig.ts` (`REMOTE`: значение и границы). Полученное сейчас действует со следующего запуска. Новое число: строка в `REMOTE` и применение в `applyRemote`; проверка — `?rc=ключ:значение` в разработке.
 

@@ -3,6 +3,7 @@
 // Перенесено из Tinker Stack, оформление — кремовая карточка и оранжевая кнопка, как в прототипе.
 
 import { Account, AccountError } from '../cloud/account';
+import { FEATURES } from '../features';
 import { isolateFromGame } from './domIsolation';
 import { t } from '../i18n';
 import { PASSWORD_MIN, validateEmail, validatePassword, validatePasswordPair } from '../cloud/validate';
@@ -214,11 +215,10 @@ export function openAuthDialog(mode: AuthMode, opts: AuthDialogOptions = {}) {
       });
       if (opts.intro) card.append(el('h2', { textContent: opts.intro.title }), el('p', { textContent: opts.intro.text }));
       else {
-        card.append(el('h2', { textContent: m === 'login' ? t('auth_login_tab') : t('auth_register_tab') }));
-        if (m === 'register') card.append(el('p', { textContent: t('auth_register_note') }));
+        card.append(el('h2', { textContent: m === 'login' ? t('auth_login_tab') : t('auth_register_tab') }), el('p', { textContent: t('auth_why') }));
       }
       card.append(tabs, form);
-      if (m === 'login') card.append(el('button', { type: 'button', class: 'hl-auth__link', textContent: t('auth_forgot'), onclick: () => render('forgot', emailIn.value) }));
+      if (m === 'login' && FEATURES.passwordReset) card.append(el('button', { type: 'button', class: 'hl-auth__link', textContent: t('auth_forgot'), onclick: () => render('forgot', emailIn.value) }));
       if (opts.later) card.append(el('button', { type: 'button', class: 'hl-auth__link', textContent: t('auth_not_now'), onclick: close }));
       return;
     }

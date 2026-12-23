@@ -26,8 +26,8 @@
   "auth_pw_min": "Najmanje {n} znakova",
   "auth_pw_updated": "Lozinka je promijenjena",
   "auth_register": "Registriraj se",
-  "auth_register_note": "Napredak se sprema u oblak pa igraj na bilo kojem uređaju.",
   "auth_register_tab": "Registracija",
+  "auth_why": "Za spremanje napretka i nastavak na drugom uređaju",
   "auth_reset_note": "Poslat ćemo ti link za novu lozinku.",
   "auth_reset_sent": "Ako taj račun postoji, poslali smo e-mail s linkom za novu lozinku.",
   "auth_save_password": "Spremi lozinku",
@@ -362,6 +362,7 @@
   "restored": "Kupnje su vraćene",
   "restore_none": "Nema se što vratiti",
   "buy_failed": "Nije uspjelo. Pokušaj kasnije",
+  "buy_pending": "Plaćanje se potvrđuje. Kupnja stiže odmah nakon toga",
   "buy_done": "Hvala ti!",
   "starter_note": "Crveni traktor dolazi samo u ovom paketu",
   "starter_left": "Preostalo: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Kao na uređaju",
   "set_privacy": "Privatnost",
   "set_terms": "Uvjeti",
+  "set_ads": "Izbor oglasa",
+  "att_description": "Tako će oglasi bolje odgovarati vašim interesima. Igra radi jednako u oba slučaja.",
   "road_hint": "Bez prilaza: {n}.\nStaza do glavne ceste ubrzava rad za 10 %"
 }

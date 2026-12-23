@@ -26,8 +26,8 @@
   "auth_pw_min": "Vähemalt {n} märki",
   "auth_pw_updated": "Parool on muudetud",
   "auth_register": "Loo konto",
-  "auth_register_note": "Edenemine salvestub pilve, nii saad mängida igas seadmes.",
   "auth_register_tab": "Uus konto",
+  "auth_why": "Et salvestada edenemine ja jätkata teises seadmes",
   "auth_reset_note": "Saadame sulle lingi uue parooli määramiseks.",
   "auth_reset_sent": "Kui selline konto on olemas, saatsime kirja lingiga uue parooli jaoks.",
   "auth_save_password": "Salvesta parool",
@@ -362,6 +362,7 @@
   "restored": "Ostud on taastatud",
   "restore_none": "Pole midagi taastada",
   "buy_failed": "Ei õnnestunud. Proovi hiljem uuesti",
+  "buy_pending": "Makset kinnitatakse. Ost jõuab kohale kohe pärast seda",
   "buy_done": "Aitäh!",
   "starter_note": "Punase traktori saab ainult selle pakiga",
   "starter_left": "Aega jäänud: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Nagu seadmes",
   "set_privacy": "Privaatsus",
   "set_terms": "Tingimused",
+  "set_ads": "Reklaamivalikud",
+  "att_description": "Nii sobivad reklaamid sulle paremini. Mäng töötab mõlemal juhul ühtemoodi.",
   "road_hint": "Ilma teeta: {n}.\nRada peateeni kiirendab tööd 10%"
 }

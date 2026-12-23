@@ -15,6 +15,8 @@ export const AD_RULES = {
   /** Флаг Remote Config: межуровневую рекламу можно выключить без обновления. */
   interstitials_enabled: true,
   fromLevel: 15,
+  /** С какого уровня запускается реклама и спрашивается согласие: раньше игроку мешали бы окна посреди обучения. */
+  consentLevel: 4,
   /** Не чаще раза в столько побед и столько времени. */
   everyWins: 3,
   gapMs: 3 * MIN,
@@ -54,7 +56,12 @@ export function recordRewarded(d: SaveData, place: RewardPlace, day: string, now
 
 // ── Межуровневая ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export const adsRemoved = (d: SaveData) => d.shop.noAds || d.shop.starter;
+/** Право `no_ads` по ответу магазина; null — магазин ещё не отвечал (или его нет). */
+let noAdsRight: boolean | null = null;
+export const setNoAdsRight = (v: boolean | null) => void (noAdsRight = v);
+
+/** Куплено ли «Без рекламы». Решает магазин; отметка в сохранении — только пока он не ответил. */
+export const adsRemoved = (d: SaveData) => noAdsRight ?? (d.shop.noAds || d.shop.starter);
 
 /** Уровень пройден (проигрыши не считаются — после них рекламы не бывает). */
 export function recordWin(d: SaveData) {
@@ -103,7 +110,8 @@ export function onSale(d: SaveData, key: ProductKey, now: number): boolean {
  * пришло дважды или на другом устройстве. null — уже выдана.
  */
 export function applyPurchase(d: SaveData, key: ProductKey, tx: string): Reward | null {
-  if (d.shop.tx.includes(tx) || owns(d, key)) return null;
+  // «Без рекламы» после возврата денег можно купить снова, поэтому её отметка не мешает.
+  if (d.shop.tx.includes(tx) || (key === 'starter' && d.shop.starter)) return null;
   d.shop.tx = [...d.shop.tx, tx].slice(-100);
   const { reward } = PRODUCTS[key];
   if (key === 'starter') d.shop.starter = true;
@@ -112,6 +120,28 @@ export function applyPurchase(d: SaveData, key: ProductKey, tx: string): Reward 
   for (const b of reward.boosters) d.boosters[b]++;
   if (reward.tractor && !d.tractorsOwned.includes(reward.tractor)) d.tractorsOwned.push(reward.tractor);
   return reward;
+}
+
+export interface StoreTx {
+  id: string;
+  tx: string;
+  at: number;
+}
+/** Столько ждём подтверждения отложенной оплаты. */
+const PENDING_MS = 30 * 24 * HOUR;
+
+/**
+ * Начатые покупки, итога которых игра не увидела: приложение закрыли во время оплаты или её подтвердили позже. Выдаём то,
+ * что магазин записал после нажатия «Купить». Возвращает, что выдано.
+ */
+export function applyPending(d: SaveData, list: StoreTx[], now: number): ProductKey[] {
+  const got: ProductKey[] = [];
+  d.shop.pending = d.shop.pending.filter(({ key, at }) => {
+    const x = list.find((x) => x.id.endsWith(`.${key}`) && x.at >= at - 2 * MIN && !d.shop.tx.includes(x.tx));
+    if (x && applyPurchase(d, key as ProductKey, x.tx)) got.push(key as ProductKey);
+    return !x && now - at < PENDING_MS;
+  });
+  return got;
 }
 
 /** Восстановление разовых покупок: права и модель возвращаются, монеты и бустеры — нет. Сколько вернулось нового. */

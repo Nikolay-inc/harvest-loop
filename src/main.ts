@@ -34,6 +34,7 @@ import { initContextLoss } from './ui/contextLoss';
 import { sessionStart } from './analytics';
 import { initFirebase } from './analytics/firebase';
 import { initRemote } from './analytics/remoteConfig';
+import { initPurchases } from './monetization/revenuecat';
 
 /** Язык: ?lang=<язык>|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
 async function initLocale() {
@@ -103,6 +104,8 @@ async function boot() {
     if (e.type === 'recovery') openAuthDialog('recovery');
     if (e.type === 'link_error') openAuthDialog('login', { message: { text: e.message } });
   });
+  // Магазин отвечает, пока грузятся картинки: к первой ферме цены уже есть. Реклама — позже, с фермы (admob.ts).
+  void initPurchases();
   if (isNative()) game.events.once('poststep', hideSplash);
   sessionStart();
   // Для отладки в консоли браузера во время разработки.

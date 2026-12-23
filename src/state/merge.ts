@@ -53,6 +53,8 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
       starter: local.shop.starter || remote.shop.starter,
       starterUntil: local.shop.starterUntil && remote.shop.starterUntil ? Math.min(local.shop.starterUntil, remote.shop.starterUntil) : local.shop.starterUntil || remote.shop.starterUntil,
       tx: [...new Set([...remote.shop.tx, ...local.shop.tx])].slice(-100),
+      // Незавершённая оплата — дело этого устройства.
+      pending: local.shop.pending,
     },
     // Награды дня и этапы события второй раз на другом устройстве не выдаются.
     daily: mergeDaily(local, remote),

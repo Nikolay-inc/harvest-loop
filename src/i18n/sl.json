@@ -26,8 +26,8 @@
   "auth_pw_min": "Vsaj {n} znakov",
   "auth_pw_updated": "Geslo je posodobljeno",
   "auth_register": "Registriraj se",
-  "auth_register_note": "Napredek se shranjuje v oblak, zato igraj na kateri koli napravi.",
   "auth_register_tab": "Registracija",
+  "auth_why": "Za shranjevanje napredka in nadaljevanje na drugi napravi",
   "auth_reset_note": "Po e-pošti ti pošljemo povezavo za novo geslo.",
   "auth_reset_sent": "Če ta račun obstaja, smo poslali sporočilo s povezavo za novo geslo.",
   "auth_save_password": "Shrani geslo",
@@ -362,6 +362,7 @@
   "restored": "Nakupi so obnovljeni",
   "restore_none": "Ni kaj obnoviti",
   "buy_failed": "Ni uspelo. Poskusi pozneje",
+  "buy_pending": "Plačilo se potrjuje. Nakup prispe takoj zatem",
   "buy_done": "Hvala!",
   "starter_note": "Rdeči traktor dobiš samo v tem paketu",
   "starter_left": "Še: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Kot na napravi",
   "set_privacy": "Zasebnost",
   "set_terms": "Pogoji",
+  "set_ads": "Izbira oglasov",
+  "att_description": "Tako bodo oglasi bolj ustrezali vašim zanimanjem. Igra deluje enako v obeh primerih.",
   "road_hint": "Brez dostopa: {n}.\nPot do glavne ceste pospeši delo za 10 %"
 }

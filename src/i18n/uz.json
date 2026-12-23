@@ -26,8 +26,8 @@
   "auth_pw_min": "Kamida {n} ta belgi",
   "auth_pw_updated": "Parol yangilandi",
   "auth_register": "Roʻyxatdan oʻtish",
-  "auth_register_note": "Natijalar bulutda saqlanadi, istalgan qurilmada oʻyna.",
   "auth_register_tab": "Aʼzo boʻlish",
+  "auth_why": "Yutuqlarni saqlash va boshqa qurilmada davom etish uchun",
   "auth_reset_note": "Yangi parol qoʻyish uchun pochtangga havola yuboramiz.",
   "auth_reset_sent": "Agar bunday hisob boʻlsa, yangi parol qoʻyish havolasini pochtaga yubordik.",
   "auth_save_password": "Parolni saqlash",
@@ -362,6 +362,7 @@
   "restored": "Xaridlar tiklandi",
   "restore_none": "Tiklaydigan narsa yoʻq",
   "buy_failed": "Boʻlmadi. Keyinroq urinib koʻr",
+  "buy_pending": "To‘lov tasdiqlanmoqda. Xarid shundan so‘ng keladi",
   "buy_done": "Rahmat!",
   "starter_note": "Qizil traktor faqat shu toʻplamda bor",
   "starter_left": "Qolgan vaqt: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Qurilmadagidek",
   "set_privacy": "Maxfiylik",
   "set_terms": "Shartlar",
+  "set_ads": "Reklama tanlovi",
+  "att_description": "Shunda reklamalar sizga ko‘proq mos keladi. O‘yin har qanday javobda bir xil ishlaydi.",
   "road_hint": "Yoʻlsiz: {n}.\nAsosiy yoʻlga boradigan yoʻlak ishni 10% tezlashtiradi"
 }

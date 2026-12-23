@@ -26,8 +26,8 @@
   "auth_pw_min": "Aspoň {n} znaků",
   "auth_pw_updated": "Heslo změněno",
   "auth_register": "Zaregistrovat se",
-  "auth_register_note": "Postup se ukládá do cloudu — hraj na jakémkoli zařízení.",
   "auth_register_tab": "Registrace",
+  "auth_why": "Pro uložení postupu a pokračování na jiném zařízení",
   "auth_reset_note": "Pošleme ti e-mail s odkazem na nastavení nového hesla.",
   "auth_reset_sent": "Pokud takový účet existuje, poslali jsme e-mail s odkazem na nové heslo.",
   "auth_save_password": "Uložit heslo",
@@ -362,6 +362,7 @@
   "restored": "Nákupy obnoveny",
   "restore_none": "Není co obnovit",
   "buy_failed": "Nepovedlo se. Zkus to později",
+  "buy_pending": "Platba se potvrzuje. Nákup dorazí hned potom",
   "buy_done": "Děkujeme!",
   "starter_note": "Červený traktor je jen v tomto balíčku",
   "starter_left": "Zbývá: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Podle zařízení",
   "set_privacy": "Soukromí",
   "set_terms": "Podmínky",
+  "set_ads": "Volba reklam",
+  "att_description": "Reklamy pak budou lépe odpovídat vašim zájmům. Hra funguje stejně při každé volbě.",
   "road_hint": "Bez příjezdu: {n}.\nCestička k hlavní silnici zrychlí práci o 10 %"
 }

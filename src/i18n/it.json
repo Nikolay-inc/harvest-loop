@@ -26,8 +26,8 @@
   "auth_pw_min": "Almeno {n} caratteri",
   "auth_pw_updated": "Password aggiornata",
   "auth_register": "Registrati",
-  "auth_register_note": "I progressi vanno nel cloud: gioca su qualsiasi dispositivo.",
   "auth_register_tab": "Registrati",
+  "auth_why": "Per salvare i progressi e continuare su un altro dispositivo",
   "auth_reset_note": "Ti mandiamo un link per scegliere una nuova password.",
   "auth_reset_sent": "Se l’account esiste, abbiamo inviato un’email con un link per scegliere una nuova password.",
   "auth_save_password": "Salva password",
@@ -362,6 +362,7 @@
   "restored": "Acquisti ripristinati",
   "restore_none": "Niente da ripristinare",
   "buy_failed": "Non ha funzionato. Riprova più tardi",
+  "buy_pending": "Pagamento in conferma. L'acquisto arriverà subito dopo",
   "buy_done": "Grazie!",
   "starter_note": "Il Trattore rosso è solo in questo pacchetto",
   "starter_left": "Tempo rimasto: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Come il dispositivo",
   "set_privacy": "Privacy",
   "set_terms": "Condizioni",
+  "set_ads": "Scelte annunci",
+  "att_description": "Così gli annunci saranno più adatti a te. Il gioco funziona allo stesso modo in ogni caso.",
   "road_hint": "Senza accesso: {n}.\nUn sentiero fino alla strada principale velocizza il lavoro del 10%"
 }

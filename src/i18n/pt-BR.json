@@ -26,8 +26,8 @@
   "auth_pw_min": "Pelo menos {n} caracteres",
   "auth_pw_updated": "Senha atualizada",
   "auth_register": "Cadastrar",
-  "auth_register_note": "Seu progresso fica na nuvem: jogue em qualquer aparelho.",
   "auth_register_tab": "Cadastro",
+  "auth_why": "Para salvar seu progresso e continuar em outro aparelho",
   "auth_reset_note": "Vamos enviar um link para você criar uma nova senha.",
   "auth_reset_sent": "Se essa conta existir, enviamos um e-mail com um link para criar uma nova senha.",
   "auth_save_password": "Salvar senha",
@@ -362,6 +362,7 @@
   "restored": "Compras restauradas",
   "restore_none": "Nada para restaurar",
   "buy_failed": "Não deu certo. Tente mais tarde",
+  "buy_pending": "O pagamento está sendo confirmado. A compra chega em seguida",
   "buy_done": "Valeu!",
   "starter_note": "O Trator Vermelho só vem neste pacote",
   "starter_left": "Tempo restante: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "O do aparelho",
   "set_privacy": "Privacidade",
   "set_terms": "Termos",
+  "set_ads": "Opções de anúncios",
+  "att_description": "Assim os anúncios combinam mais com você. O jogo funciona igual de qualquer forma.",
   "road_hint": "Sem acesso: {n}.\nUm caminho até a estrada principal acelera o trabalho em 10%"
 }

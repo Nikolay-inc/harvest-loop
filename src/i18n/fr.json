@@ -26,8 +26,8 @@
   "auth_pw_min": "Au moins {n} caractères",
   "auth_pw_updated": "Mot de passe changé",
   "auth_register": "S’inscrire",
-  "auth_register_note": "Ta progression est gardée en ligne : joue sur n’importe quel appareil.",
   "auth_register_tab": "Inscription",
+  "auth_why": "Pour sauvegarder ta progression et continuer sur un autre appareil",
   "auth_reset_note": "On t’envoie un lien par e-mail pour changer de mot de passe.",
   "auth_reset_sent": "Si ce compte existe, nous avons envoyé un e-mail avec un lien pour changer de mot de passe.",
   "auth_save_password": "Enregistrer",
@@ -362,6 +362,7 @@
   "restored": "Achats restaurés",
   "restore_none": "Rien à restaurer",
   "buy_failed": "Ça n’a pas marché. Réessaie plus tard",
+  "buy_pending": "Paiement en cours de validation. Ton achat arrivera ensuite",
   "buy_done": "Merci !",
   "starter_note": "Le Tracteur rouge n’est que dans ce pack",
   "starter_left": "Temps restant : {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Comme l’appareil",
   "set_privacy": "Confidentialité",
   "set_terms": "Conditions",
+  "set_ads": "Choix publicitaires",
+  "att_description": "Les publicités vous correspondront mieux. Le jeu fonctionne de la même façon dans tous les cas.",
   "road_hint": "Sans accès : {n}.\nUn chemin vers la route principale accélère le travail de 10 %"
 }

@@ -132,7 +132,7 @@ describe('поставщики SDK', () => {
     expect(Ads.rewardedReady('free_booster')).toBe(false);
   });
   it('отмена оплаты ничего не выдаёт, подтверждение — выдаёт', async () => {
-    const p: StoreProvider = { price: () => '3,99 €', purchase: vi.fn().mockResolvedValueOnce({ ok: false, cancelled: true }).mockResolvedValue({ ok: true, tx: 'x1' }), restore: async () => [productId('noads')] };
+    const p: StoreProvider = { sells: () => true, price: () => '3,99 €', purchase: vi.fn().mockResolvedValueOnce({ ok: false, reason: 'cancelled' }).mockResolvedValue({ ok: true, tx: 'x1' }), restore: async () => [productId('noads')] };
     setStoreProvider(p);
     const c = SaveService.load().coins;
     expect(await Store.purchase('coins_l')).toEqual({ ok: false, reason: 'cancelled' });

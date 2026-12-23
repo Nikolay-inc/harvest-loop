@@ -26,8 +26,8 @@
   "auth_pw_min": "Bent {n} simb.",
   "auth_pw_updated": "Slaptažodis pakeistas",
   "auth_register": "Registruotis",
-  "auth_register_note": "Pažanga saugoma debesyje, tad gali žaisti bet kuriame įrenginyje.",
   "auth_register_tab": "Registracija",
+  "auth_why": "Kad išsaugotum pažangą ir tęstum kitame įrenginyje",
   "auth_reset_note": "Atsiųsime nuorodą naujam slaptažodžiui sukurti.",
   "auth_reset_sent": "Jei tokia paskyra yra, išsiuntėme laišką su nuoroda naujam slaptažodžiui.",
   "auth_save_password": "Išsaugoti",
@@ -362,6 +362,7 @@
   "restored": "Pirkiniai atkurti",
   "restore_none": "Nėra ką atkurti",
   "buy_failed": "Nepavyko. Bandyk vėliau",
+  "buy_pending": "Mokėjimas tvirtinamas. Pirkinys atkeliaus iškart po to",
   "buy_done": "Ačiū!",
   "starter_note": "Raudonas traktorius tik šiame rinkinyje",
   "starter_left": "Liko laiko: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Kaip įrenginyje",
   "set_privacy": "Privatumas",
   "set_terms": "Sąlygos",
+  "set_ads": "Reklamos parinktys",
+  "att_description": "Taip reklamos labiau atitiks jūsų pomėgius. Žaidimas veikia vienodai, kad ir ką pasirinktumėte.",
   "road_hint": "Be privažiavimo: {n}.\nTakas iki pagrindinio kelio pagreitina darbą 10 %"
 }

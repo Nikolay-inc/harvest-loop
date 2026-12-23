@@ -26,8 +26,8 @@
   "auth_pw_min": "Mindestens {n} Zeichen",
   "auth_pw_updated": "Passwort geändert",
   "auth_register": "Registrieren",
-  "auth_register_note": "Dein Fortschritt liegt in der Cloud – spiel auf jedem Gerät.",
   "auth_register_tab": "Registrieren",
+  "auth_why": "Um deinen Fortschritt zu sichern und auf einem anderen Gerät weiterzuspielen",
   "auth_reset_note": "Wir mailen dir einen Link für ein neues Passwort.",
   "auth_reset_sent": "Falls es das Konto gibt, haben wir dir eine E-Mail mit einem Link für ein neues Passwort geschickt.",
   "auth_save_password": "Passwort speichern",
@@ -362,6 +362,7 @@
   "restored": "Käufe wiederhergestellt",
   "restore_none": "Nichts wiederherzustellen",
   "buy_failed": "Hat nicht geklappt. Versuch’s später",
+  "buy_pending": "Zahlung wird bestätigt. Danach kommt dein Einkauf an",
   "buy_done": "Danke!",
   "starter_note": "Den Roten Traktor gibt’s nur in diesem Paket",
   "starter_left": "Noch: {time}",
@@ -408,5 +409,7 @@
   "lang_system": "Wie am Gerät",
   "set_privacy": "Datenschutz",
   "set_terms": "Bedingungen",
+  "set_ads": "Werbeauswahl",
+  "att_description": "So passt die Werbung besser zu dir. Das Spiel funktioniert in jedem Fall gleich.",
   "road_hint": "Ohne Zufahrt: {n}.\nEin Weg zur Hauptstraße beschleunigt die Arbeit um 10 %"
 }

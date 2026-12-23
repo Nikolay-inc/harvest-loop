@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7A15C0E02F10A0010000A009 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 7A15C0E02F10A0010000A00A /* GoogleService-Info.plist */; };
+		7A15C0E02F10A0010000A00B /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7A15C0E02F10A0010000A00C /* InfoPlist.xcstrings */; };
 		7A15C0E02F10A0010000A007 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A15C0E02F10A0010000A008 /* PrivacyInfo.xcprivacy */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -21,6 +22,7 @@
 
 /* Begin PBXFileReference section */
 		7A15C0E02F10A0010000A00A /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		7A15C0E02F10A0010000A00C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		7A15C0E02F10A0010000A008 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -73,6 +75,7 @@
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
+				7A15C0E02F10A0010000A00C /* InfoPlist.xcstrings */,
 				7A15C0E02F10A0010000A008 /* PrivacyInfo.xcprivacy */,
 				7A15C0E02F10A0010000A00A /* GoogleService-Info.plist */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -126,6 +129,38 @@
 			knownRegions = (
 				en,
 				Base,
+				ru,
+				uk,
+				de,
+				fr,
+				es,
+				it,
+				"pt-BR",
+				"pt-PT",
+				pl,
+				nl,
+				tr,
+				cs,
+				sk,
+				ro,
+				hu,
+				bg,
+				hr,
+				sl,
+				el,
+				sv,
+				da,
+				nb,
+				fi,
+				lt,
+				lv,
+				et,
+				kk,
+				uz,
+				az,
+				ka,
+				hy,
+				be,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -151,6 +186,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				7A15C0E02F10A0010000A00B /* InfoPlist.xcstrings in Resources */,
 				7A15C0E02F10A0010000A007 /* PrivacyInfo.xcprivacy in Resources */,
 				7A15C0E02F10A0010000A009 /* GoogleService-Info.plist in Resources */,
 			);

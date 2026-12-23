@@ -10,7 +10,7 @@ import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -86,6 +86,8 @@ export interface ShopState {
   offerAt: number;
   /** Выданные операции магазина (последние 100). */
   tx: string[];
+  /** Начатые покупки без итога: приложение закрыли во время оплаты или её подтвердят позже. */
+  pending: { key: string; at: number }[];
   ads: { day: string; places: Record<string, number>; wins: number; shown: number; lastInter: number; lastRewarded: number };
 }
 
@@ -151,7 +153,7 @@ export const DEFAULT_TRACTOR = 'classic';
 
 export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false, notify: false, lastCrop: '' });
 
-export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
+export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], pending: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
@@ -240,6 +242,7 @@ function normalizeShop(raw: unknown): ShopState {
   s.starterUntil = count(raw.starterUntil);
   s.offerAt = count(raw.offerAt);
   if (Array.isArray(raw.tx)) s.tx = raw.tx.map((x) => str(x, 200)).filter((x): x is string => !!x).slice(-100);
+  if (Array.isArray(raw.pending)) s.pending = raw.pending.flatMap((p: unknown) => (isObj(p) && typeof p.key === 'string' && count(p.at) ? [{ key: p.key.slice(0, 20), at: count(p.at) }] : [])).slice(-10);
   if (isObj(raw.ads)) {
     const a = raw.ads;
     if (typeof a.day === 'string') s.ads.day = a.day.slice(0, 10);
@@ -333,6 +336,7 @@ export type Migration = (data: Raw) => Raw;
  * v6 — главная дорога (задание 2): граница районов стала на ряд шире, старая ферма получает подъезд.
  * v7 — цепочки производства: `barn`, `orders`, `jobs` у построек; лавка и доска заказов встают на свободное место.
  * v8 — одна ферма вместо трёх районов (задание 3): новая карта.
+ * v9 — незавершённые покупки (задание 5): `shop.pending`.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -355,6 +359,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
   6: (d) => ({ ...withTrade(d), barn: { ...START_GOODS } }),
   7: toOneFarm,
+  8: (d) => d,
 };
 
 /**
