@@ -82,6 +82,8 @@ const INVITE = { after: 60, stay: 9, again: 180 };
 /** Палец сдвинулся дальше — это прокрутка, а не тап. */
 const SLOP = 14;
 const LONG_PRESS = 380;
+/** После стольких попыток подряд без толку урок перетаскивания отпускает игрока. */
+const LESSON_TRIES = 4;
 /** Полоса у края экрана, где карта едет сама, и её скорость (px/с). */
 const EDGE = 110;
 const EDGE_SPEED = 620;
@@ -121,6 +123,10 @@ interface Gesture {
   tool?: Tool;
   held?: Phaser.GameObjects.Container;
   at?: { x: number; y: number };
+  /** Перетаскивание в уроке: шаг и клетка, откуда взяли. */
+  lesson?: CoachStep;
+  fromX?: number;
+  fromY?: number;
 }
 
 export class FarmScene extends Phaser.Scene {
@@ -158,6 +164,8 @@ export class FarmScene extends Phaser.Scene {
   private passBtn: RoundButton | null = null;
   private passClock: Phaser.GameObjects.Text | null = null;
   private coach: Coach | null = null;
+  /** Неудачные попытки в уроке перетаскивания. */
+  private tries = 0;
   private gift: RoundButton | null = null;
   private extra = new Map<string, RoundButton>();
   /** Спросить о напоминаниях, когда закроется награда. */
@@ -896,7 +904,11 @@ export class FarmScene extends Phaser.Scene {
     const zone = this.add.zone(v.x, v.y, v.w, v.h).setOrigin(0).setDepth(-60).setInteractive();
     zone.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     const move = (p: Phaser.Input.Pointer) => this.moved(p);
-    const up = (p: Phaser.Input.Pointer) => this.up(p);
+    const up = (p: Phaser.Input.Pointer) => {
+      const step = this.gesture?.lesson ?? this.coach?.step;
+      this.up(p);
+      if (step?.item) this.tried(step);
+    };
     const wheel = (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       if (this.children.list.some((o) => (o as unknown as { depth: number }).depth >= 20000)) return; // открыто окно
       this.world.zoomAt(p.worldX, p.worldY, this.world.scale * (dy > 0 ? 0.92 : 1.08));
@@ -923,7 +935,14 @@ export class FarmScene extends Phaser.Scene {
     if (this.gesture) return;
     const c = this.world.toCell(p.worldX, p.worldY);
     const g: Gesture = { kind: 'pan', id: p.id, x: p.worldX, y: p.worldY, lastX: p.worldX, lastY: p.worldY, moved: false, gx: 0, gy: 0, dist: 0, scale: 1 };
-    if (this.ghost) {
+    // Урок перетаскивания: предмет берётся за любое место подсвеченной рамки (остальное закрыто затемнением).
+    const lesson = this.coach?.step?.item ? this.coach.step : null;
+    const it = lesson?.item?.();
+    if (lesson && it) {
+      const s = it.size;
+      const on = c.x >= it.x && c.x <= it.x + s && c.y >= it.y - s * 0.4 && c.y <= it.y + s;
+      Object.assign(g, { kind: this.ghost ? 'ghost' : 'item', item: it.id, lesson, gx: on ? c.x - it.x : s / 2, gy: on ? c.y - it.y : s * 0.6, fromX: it.x, fromY: it.y });
+    } else if (this.ghost) {
       const s = def(this.ghost.type).size;
       if (c.x >= this.ghost.x - 0.3 && c.x <= this.ghost.x + s + 0.3 && c.y >= this.ghost.y - s * 0.6 && c.y <= this.ghost.y + s + 0.3) Object.assign(g, { kind: 'ghost', gx: c.x - this.ghost.x, gy: c.y - this.ghost.y });
     } else {
@@ -991,7 +1010,36 @@ export class FarmScene extends Phaser.Scene {
   /** Клетка, куда встанет предмет в руке. */
   private target(p: { worldX: number; worldY: number }, g: Gesture) {
     const c = this.world.toCell(p.worldX, p.worldY);
-    return { fx: c.x - g.gx, fy: c.y - g.gy, x: Math.round(c.x - g.gx), y: Math.round(c.y - g.gy) };
+    const [fx, fy] = [c.x - g.gx, c.y - g.gy];
+    return { fx, fy, x: Math.round(fx), y: Math.round(fy), ...(g.lesson && this.landing(g, fx, fy)) };
+  }
+
+  /**
+   * Урок: куда бы ни потянул игрок, предмет встаёт на ближайшее к пальцу свободное место, кроме прежнего. В тесном
+   * стартовом дворе таких мест всего два, и промах на полклетки возвращал бы его назад снова и снова.
+   */
+  private landing(g: Gesture, fx: number, fy: number): { x: number; y: number } {
+    const [x0, y0] = [g.fromX!, g.fromY!];
+    const held = this.save.buildings.find((b) => b.id === g.item);
+    const type = g.kind === 'ghost' ? this.ghost?.type : held && F.typeOf(held);
+    let best = { x: x0, y: y0, r: Infinity };
+    // Палец дрогнул — это ещё не перетаскивание.
+    if (type && Math.hypot(fx - x0, fy - y0) >= 0.25)
+      for (let x = x0 - 6; x <= x0 + 6; x++)
+        for (let y = y0 - 6; y <= y0 + 6; y++) {
+          const r = Math.hypot(x - fx, y - fy);
+          if ((x !== x0 || y !== y0) && r < best.r && F.fits(this.save, type, x, y, g.item)) best = { x, y, r };
+        }
+    return { x: best.x, y: best.y };
+  }
+
+  /** Попытка в уроке перетаскивания: несколько неудачных подряд — урок отпускает игрока, а не держит его. */
+  private tried(step: CoachStep) {
+    if (!this.coach || !step.when()) return void (this.tries = 0);
+    if (++this.tries < LESSON_TRIES) return;
+    this.tries = 0;
+    if (step.id === 'move') this.coach.finish();
+    else this.coach.mark(step.id);
   }
 
   private drag(p: { worldX: number; worldY: number }) {
@@ -1883,6 +1931,7 @@ export class FarmScene extends Phaser.Scene {
     return {
       id,
       text: t(`coach_${id}` as Parameters<typeof t>[0]),
+      item: () => ((a) => a && { x: a.x, y: a.y, id: a.id, size: def(a.type).size })(item()),
       // Сам режим стройки — одна запись в очереди «Назад», окно поверх него — вторая.
       when: () => when() && !this.gesture && openWindows() < 2,
       hole: () => {
@@ -1935,7 +1984,7 @@ export class FarmScene extends Phaser.Scene {
         act('shop', () => canBuy() && calm(), () => around(this.shopBtn)),
         act('buy', () => canBuy() && !!this.named('buy_coop'), () => around(this.named('buy_coop'))),
         this.dragStep('drag', drag, ghost),
-        act('place', () => !!ghost() && !drag() && !this.gesture, () => around(this.placeBtn)),
+        act('place', () => ((g) => !!g && (c().did('drag') ? F.fits(this.save, g.type, g.x, g.y) : !drag()))(ghost()) && !this.gesture, () => around(this.placeBtn)),
         tell('site', coopRect, () => site() && calm()),
         act('feed', () => hungry() && !got() && calm(), coopRect),
         tell('wait', coopRect, () => eating() && !got() && calm()),
@@ -1979,7 +2028,8 @@ export class FarmScene extends Phaser.Scene {
         this.dragStep('move', () => build() && !this.got.move, it),
         act('move_done', () => build() && this.got.move > 0 && !this.gesture && openWindows() < 2, () => around(this.doneBtn)),
       ],
-      finished: () => this.got.move > 0 && this.mode === 'play',
+      // Двигать нечего и некуда — не держим.
+      finished: () => (this.got.move > 0 ? this.mode === 'play' : !this.gesture && !it()),
     };
   }
 

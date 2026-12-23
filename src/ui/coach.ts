@@ -34,6 +34,8 @@ export interface CoachStep {
   hole?: () => Rect | null;
   /** Жест: рука ведёт по этим точкам экрана снова и снова. */
   path?: () => { x: number; y: number }[];
+  /** Предмет, который игрок должен перетащить. */
+  item?: () => { x: number; y: number; size: number; id?: string } | null;
   /** Рассказ: дальше — по тапу в любом месте. */
   tap?: boolean;
   /** Рассказ прочитан. */

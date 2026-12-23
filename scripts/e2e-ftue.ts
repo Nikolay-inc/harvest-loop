@@ -300,10 +300,10 @@ async function stubborn(size: (typeof SIZES)[number], lang: string) {
   await esc(page);
   await now('shop', 'отменил покупку');
   const s = (await until('drag'))!;
-  // Бросить на дом: место занято — рука снова зовёт перетащить.
+  // Бросить на дом: место занято — встаёт на ближайшее свободное.
   const house = await page.evaluate(() => ((w) => ((p) => w.hlCss(p.x, p.y))(w.hlScene().world.toScreen(8 * 132, 7 * 132)))(window as any));
   await perform(page, s, house);
-  await now('drag', 'бросил на занятое место');
+  await now('place', 'бросил на занятое место');
   await until('place');
   await reopen(page);
   await now('shop', 'перезапуск с курятником в руке');
@@ -336,7 +336,26 @@ async function stubborn(size: (typeof SIZES)[number], lang: string) {
   await reopen(second);
   await ((id) => expect(id === 'build', `${tag}: перезапуск → ${id}`))((await next(second))?.id);
   await second.context().close();
+  // Тесный двор: тянет не туда, куда ведёт рука, а куда попало, — постройка всё равно встаёт; только тапает — урок отпускает.
+  const wild: [string, number, number, number][] = [['на две клетки вверх', 0, -2, 0], ['влево на грядки', -3, 0, 0], ['меньше чем на полклетки', 0, -0.4, 0], ['взялся за пустую клетку рядом', 0, 1, -2.1], ['просто тапает', 0, 0, 0]];
+  const yard = { ...save, level: 4, farmerSeen: 99, flags: { ...save.flags, tut_farm_intro: true, tut_moves: true, tut_stars: true } };
+  yard.buildings = [...yard.buildings, { id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0 }];
+  for (const [what, dx, dy, off] of wild) {
+    const p = await open(size, lang, yard);
+    await perform(p, (await next(p))!);
+    const m = (await next(p))!;
+    const cell = await cellPx(p);
+    const from = { x: m.path[0].x, y: m.path[0].y + off * cell };
+    for (let k = 0; k < (dx || dy ? 1 : 4); k++) await perform(p, { ...m, path: [from, { x: from.x + dx * cell, y: from.y + dy * cell }] });
+    const b = (await state(p)).buildings.find((q) => q.id === 'b1')!;
+    const after = await next(p, 1500);
+    if (dx || dy) expect(m.id === 'move' && after?.id === 'move_done' && (b.x !== 9 || b.y !== 9), `${tag}: ${what} → ${after?.id}, курятник ${b.x}:${b.y}`);
+    else expect(!after && (await state(p)).flags.tut_move === true, `${tag}: ${what} → затемнения нет, играет дальше (${after?.id ?? 'урока нет'})`);
+    await p.context().close();
+  }
 }
+/** Клетка фермы в CSS px. */
+const cellPx = (page: Page) => page.evaluate(() => ((w) => w.hlCss(132 * w.hlScene().world.scale, 0).x - w.hlCss(0, 0).x)(window as any) as number);
 
 async function storyboard() {
   const [w, cols, gap] = [270, 6, 14];
