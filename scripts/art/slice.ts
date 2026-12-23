@@ -567,3 +567,77 @@ export function mirrorTile(img: Img): Img {
   }
   return { data: out, width: w * 2, height: h * 2 };
 }
+
+// ── Свечение на белом ─────────────────────────────────────────────────────────
+
+/** Светлее этого по самому тёмному каналу — сияние, искры или бумага; контур предмета темнее и держит границу. */
+const GLOW_MIN = 118;
+/** Белый просвет внутри предмета не меньше стольких px. */
+const GLOW_HOLE = 260;
+
+/**
+ * Предмет в сиянии на белом листе. Всё светлое снаружи контура пересчитывается из «цвет поверх белого» в цвет с
+ * прозрачностью, поэтому сияние ложится на любой фон. mode 'drop' — сияние, искры и тень убрать совсем (мелкие значки).
+ * holes — белые просветы внутри (под ручкой корзины) тоже фон.
+ */
+export function cutGlow(img: Img, mode: 'keep' | 'drop', holes = false): Img {
+  const { width: w, height: h } = img;
+  const src = img.data;
+  const out = new Uint8Array(src);
+  const n = w * h;
+  const low = (i: number) => Math.min(src[i * 4], src[i * 4 + 1], src[i * 4 + 2]);
+  const bg = new Uint8Array(n);
+  const stack: number[] = [];
+  const seed = (i: number) => {
+    if (bg[i] || low(i) < GLOW_MIN) return;
+    bg[i] = 1;
+    stack.push(i);
+  };
+  const flood = () => {
+    for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
+      const x = i % w;
+      if (x > 0) seed(i - 1);
+      if (x < w - 1) seed(i + 1);
+      if (i >= w) seed(i - w);
+      if (i < n - w) seed(i + w);
+    }
+  };
+  for (let x = 0; x < w; x++) (seed(x), seed(n - w + x));
+  for (let y = 0; y < h; y++) (seed(y * w), seed(y * w + w - 1));
+  flood();
+  if (holes) {
+    const white = new Uint8Array(n);
+    for (let i = 0; i < n; i++) white[i] = !bg[i] && low(i) > 238 ? 1 : 0;
+    const { labels, count } = label(white, w, h);
+    const size = new Uint32Array(count + 1);
+    for (let i = 0; i < n; i++) size[labels[i]]++;
+    for (let i = 0; i < n; i++) if (labels[i] && size[labels[i]] >= GLOW_HOLE) seed(i);
+    flood();
+  }
+  // Сглаженный край контура — тоже смесь с белым.
+  const edge = dilate(bg, w, h, 2);
+  for (let i = 0; i < n; i++) {
+    if (!edge[i]) continue;
+    const a = 1 - low(i) / 255;
+    if (bg[i] && (mode === 'drop' || a < 0.035)) {
+      out[i * 4 + 3] = 0;
+      continue;
+    }
+    if (!bg[i] && a > 0.75) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.max(0, Math.min(255, Math.round((src[i * 4 + c] - 255 * (1 - a)) / a)));
+    out[i * 4 + 3] = Math.round(a * 255);
+  }
+  return { data: out, width: w, height: h };
+}
+
+/** Обрезать прозрачные поля. */
+export function trim(img: Img, min = 10): Img {
+  const { width: w, height: h, data } = img;
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > min) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  if (x1 < 0) return img;
+  const [cw, ch] = [x1 - x0 + 1, y1 - y0 + 1];
+  const out = new Uint8Array(cw * ch * 4);
+  for (let y = 0; y < ch; y++) out.set(data.subarray(((y + y0) * w + x0) * 4, ((y + y0) * w + x0 + cw) * 4), y * cw * 4);
+  return { data: out, width: cw, height: ch };
+}

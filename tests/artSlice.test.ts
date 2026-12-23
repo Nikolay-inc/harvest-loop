@@ -2,7 +2,7 @@
 // соринки, фон без прозрачности и «шахматка», один масштаб на лист.
 
 import { describe, expect, it } from 'vitest';
-import { cropObject, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, type Img } from '../scripts/art/slice';
+import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, trim, type Img } from '../scripts/art/slice';
 
 type RGBA = [number, number, number, number];
 
@@ -225,5 +225,39 @@ describe('трава под машиной', () => {
     const cut = cutGrass(img);
     expect([cut.width, cut.height]).toEqual([30, 25]);
     expect([...cut.data.subarray(0, 4)]).toEqual([220, 50, 40, 255]);
+  });
+});
+
+describe('предмет в сиянии на белом листе', () => {
+  const make = () => {
+    const img = sheet(80, 80, [255, 255, 255, 255]);
+    disc(img, 40, 40, 26, [255, 250, 190, 255]); // сияние
+    disc(img, 40, 40, 16, [70, 40, 20, 255]); // контур
+    disc(img, 40, 40, 13, [60, 170, 60, 255]);
+    disc(img, 40, 40, 9, [255, 255, 255, 255]); // просвет (под ручкой корзины) — 250 с лишним точек
+    return img;
+  };
+  const at = (img: Img, x: number, y: number) => [...img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)];
+  it('drop — остаётся только предмет, keep — сияние полупрозрачное и без белёсой каймы', () => {
+    const drop = cutGlow(make(), 'drop');
+    expect([at(drop, 2, 2)[3], at(drop, 40, 18)[3], at(drop, 40, 29)[3]]).toEqual([0, 0, 255]);
+    const [r, g, b, a] = at(cutGlow(make(), 'keep'), 40, 18);
+    expect(a).toBeGreaterThan(20);
+    expect(a).toBeLessThan(120);
+    // На белом получается прежний цвет.
+    expect(Math.round((b * a) / 255 + 255 - a)).toBeCloseTo(190, -1);
+    expect(r).toBeGreaterThan(b);
+    expect(g).toBeGreaterThan(b);
+  });
+  it('белый просвет внутри убирается только с holes', () => {
+    const img = make();
+    disc(img, 40, 40, 11, [255, 255, 255, 255]);
+    expect(at(cutGlow(img, 'drop'), 40, 40)[3]).toBe(255);
+    expect(at(cutGlow(img, 'drop', true), 40, 40)[3]).toBe(0);
+  });
+  it('поля вокруг предмета срезаются', () => {
+    const out = trim(cutGlow(make(), 'drop'));
+    expect(out.width).toBeLessThan(40);
+    expect(out.width).toBe(out.height);
   });
 });

@@ -69,6 +69,8 @@ describe('art-src/manifest.json = docs/ART.md', () => {
       ...(['shed_roof', 'shed_post', 'fence', 'barrier', 'key', 'tarp', 'combine', 'turn_arrow', 'entry_arrow'] as const).map(ART.yard),
       ...[false, true].flatMap((d) => [ART.bed(d, false), ART.bed(d, true)]),
       ART.bgLevel,
+      ART.pass('pass_banner'),
+      ART.pass('pass_bg'),
       ART.tex('grass'),
       ART.tex('road'),
       ART.tex('gravel'),

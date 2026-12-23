@@ -34,6 +34,23 @@ export function drawCoin(g: Phaser.GameObjects.Graphics, x: number, y: number, s
   g.lineStyle(Math.max(2, s * 0.06), OUTLINE, 1).strokeCircle(x, y, r);
 }
 
+/** Клевер: четыре листа-сердечка — премиальная валюта. */
+export function drawClover(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number) {
+  const r = s * 0.5;
+  const leaf = (grow: number, color: number) => {
+    g.fillStyle(color, 1);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const [cx, cy] = [Math.cos(a), Math.sin(a)];
+      for (const k of [-1, 1]) g.fillCircle(x + (cx * 0.52 - k * cy * 0.22) * r, y + (cy * 0.52 + k * cx * 0.22) * r, r * (0.3 + grow));
+      g.fillCircle(x + cx * 0.28 * r, y + cy * 0.28 * r, r * (0.22 + grow));
+    }
+  };
+  leaf(0.07, OUTLINE);
+  leaf(0, 0x3fa93a);
+  leaf(-0.12, 0x7bdb5a);
+}
+
 /** Урожай: сноп из трёх колосьев с зёрнами, перевязанный лентой. */
 export function drawHarvest(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number) {
   const r = s * 0.5;
@@ -95,20 +112,56 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: Exclude<IconName,
       return void g.strokePoints(pts, true);
     }
     case 'chest':
-    case 'chest_open': {
-      const open = name === 'chest_open';
+    case 'chest_open':
+    case 'chest_gold':
+    case 'chest_gold_open': {
+      const open = name === 'chest_open' || name === 'chest_gold_open';
+      const gold = name === 'chest_gold' || name === 'chest_gold_open';
       if (open) {
         g.fillStyle(0xfff0a0, 0.55).fillCircle(x, y - r * 0.15, r * 0.95);
         g.fillStyle(0xffd84a, 1).fillEllipse(x, y - r * 0.05, r * 1.2, r * 0.4);
       }
-      g.fillStyle(0xa8642c, 1).fillRoundedRect(x - r * 0.85, y - r * 0.1, r * 1.7, r * 0.95, r * 0.12);
+      g.fillStyle(gold ? 0x6b3f22 : 0xa8642c, 1).fillRoundedRect(x - r * 0.85, y - r * 0.1, r * 1.7, r * 0.95, r * 0.12);
       line().strokeRoundedRect(x - r * 0.85, y - r * 0.1, r * 1.7, r * 0.95, r * 0.12);
       const lidY = open ? y - r * 0.85 : y - r * 0.6;
-      g.fillStyle(0xc27a38, 1).fillRoundedRect(x - r * 0.85, lidY, r * 1.7, r * 0.5, { tl: r * 0.35, tr: r * 0.35, bl: 0, br: 0 });
+      g.fillStyle(gold ? 0xf2b632 : 0xc27a38, 1).fillRoundedRect(x - r * 0.85, lidY, r * 1.7, r * 0.5, { tl: r * 0.35, tr: r * 0.35, bl: 0, br: 0 });
       line().strokeRoundedRect(x - r * 0.85, lidY, r * 1.7, r * 0.5, { tl: r * 0.35, tr: r * 0.35, bl: 0, br: 0 });
       g.fillStyle(0xffc928, 1).fillRect(x - r * 0.85, y + r * 0.2, r * 1.7, r * 0.14);
       g.fillStyle(0xffc928, 1).fillRoundedRect(x - r * 0.16, y - r * 0.2, r * 0.32, r * 0.4, r * 0.06);
-      return void line().strokeRoundedRect(x - r * 0.16, y - r * 0.2, r * 0.32, r * 0.4, r * 0.06);
+      line().strokeRoundedRect(x - r * 0.16, y - r * 0.2, r * 0.32, r * 0.4, r * 0.06);
+      return gold ? drawClover(g, x, y + r * 0.45, r * 0.62) : undefined;
+    }
+    case 'gem':
+      return drawClover(g, x, y, s);
+    case 'gems_s':
+      drawClover(g, x + r * 0.4, y + r * 0.3, s * 0.6);
+      return drawClover(g, x - r * 0.25, y - r * 0.15, s * 0.72);
+    case 'gems_m':
+    case 'gems_l': {
+      const n = name === 'gems_m' ? 5 : 8;
+      for (let i = 0; i < n; i++) drawClover(g, x + r * (((i * 0.37) % 1.2) - 0.6), y - r * (0.1 + ((i * 0.23) % 0.55)), s * 0.42);
+      g.fillStyle(name === 'gems_m' ? 0xb5803f : 0x8d5a32, 1).fillRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (name === 'gems_m' ? 0.3 : 0.08));
+      return void line().strokeRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (name === 'gems_m' ? 0.3 : 0.08));
+    }
+    case 'pass_icon':
+      // Билет на ярмарку с клевером.
+      g.fillStyle(0xffd24a, 1).fillRoundedRect(x - r * 0.9, y - r * 0.55, r * 1.8, r * 1.1, r * 0.16);
+      g.fillStyle(0xffe795, 1).fillRoundedRect(x - r * 0.74, y - r * 0.4, r * 1.48, r * 0.8, r * 0.1);
+      line().strokeRoundedRect(x - r * 0.9, y - r * 0.55, r * 1.8, r * 1.1, r * 0.16);
+      return drawClover(g, x, y, r * 0.8);
+    case 'pass_premium':
+    case 'pass_point': {
+      // Розетка с лентами: красная со звездой — ярмарка, зелёная с колосом — очки сезона.
+      const [rim, face] = name === 'pass_premium' ? [0xe8423f, 0xffc928] : [0x3d9a26, 0xfff3d6];
+      for (const k of [-1, 1]) {
+        const tail = [[k * 0.1, 0.3], [k * 0.55, 0.3], [k * 0.62, 0.98], [k * 0.36, 0.8], [k * 0.12, 0.98]].map(([a, b]) => new Phaser.Math.Vector2(x + a * r, y + b * r));
+        g.fillStyle(rim, 1).fillPoints(tail, true);
+        line().strokePoints(tail, true, true);
+      }
+      g.fillStyle(rim, 1).fillCircle(x, y - r * 0.18, r * 0.76);
+      line().strokeCircle(x, y - r * 0.18, r * 0.76);
+      g.fillStyle(face, 1).fillCircle(x, y - r * 0.18, r * 0.52);
+      return name === 'pass_premium' ? drawStar(g, x, y - r * 0.18, r * 0.8) : drawHarvest(g, x, y - r * 0.18, r * 0.72);
     }
     case 'tow': {
       for (let i = 0; i < 3; i++) {

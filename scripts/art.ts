@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { ART_SHEETS, type ArtSheet } from '../src/ui/artSheets';
-import { cropObject, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, type Found, type Img } from './art/slice';
+import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, seamScore, sheetScale, trim, type Found, type Img } from './art/slice';
 
 const WEBP = { quality: 86, alphaQuality: 100, effort: 5 } as const;
 /** Шов плитки, после которого она укладывается зеркально (seamScore). */
@@ -111,6 +111,21 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   }
 
   const raw = await readRgba(file);
+  if (sheet.glow) {
+    let cut = cutGlow(raw, sheet.glow, sheet.holes);
+    // Без сияния остаются отдельные искры с контуром — их отбрасывает поиск объектов.
+    if (sheet.glow === 'drop') {
+      const { objects, labels } = findObjects(cut, { expected: 1 });
+      cut = cropObject(cut, labels, objects[0]);
+    }
+    cut = trim(cut);
+    mkdirSync(dir, { recursive: true });
+    clearOld(dir, names);
+    const scale = Math.min(1, size / Math.max(cut.width, cut.height));
+    const bytes = await writeWebp(join(dir, `${names[0]}.webp`), cut, scale);
+    console.log(`  ✓ ${sheet.file}: ${sheet.folder}/${names[0]}.webp ${Math.round(cut.width * scale)}×${Math.round(cut.height * scale)}, ${kb(bytes)}`);
+    return { ok: true, bytes };
+  }
   // Где искать тени и просветы, видно только по самим объектам: сначала находим их, потом убираем фон начисто.
   const zones = sheet.ground
     ? findObjects(ensureAlpha(raw).img, { expected: names.length }).objects.map((o, i) => ({ ...o, ground: o.y + o.h * (sheet.grounds?.[names[i]] ?? sheet.ground!), solid: sheet.solid?.includes(names[i]) }))

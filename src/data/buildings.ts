@@ -24,6 +24,8 @@ export interface ItemDef {
   max?: number;
   /** Только награда события «Рынок», не продаётся. */
   event?: boolean;
+  /** Цена в клевере: декор сезона. */
+  gems?: number;
   /** Нельзя убрать на склад и купить (дом, амбар, лавка, доска заказов). */
   fixed?: boolean;
 }
@@ -105,6 +107,10 @@ export const ITEMS = {
   fairtent: { ...deco(300, 15, 1), event: true },
   garland: { ...deco(300, 15, 1), event: true },
   giantpumpkin: { ...deco(300, 15, 1), event: true },
+  // Декор сезона «Ярмарки»: в пропуске или в магазине за клевер (src/data/pass.ts)
+  scarecrow_gold: { ...deco(0, 14, 1), event: true, gems: 120 },
+  fair_arch: { ...deco(0, 18, 1), event: true, gems: 160 },
+  carousel: { ...deco(0, 24, 1, 2), event: true, gems: 200 },
 } satisfies Record<string, ItemDef>;
 
 export type ItemType = keyof typeof ITEMS;

@@ -58,12 +58,28 @@ Reply only with the image.
 | 27 | decor\_village\_2.png | 1536×1024 | sprites 3×2 | decor | vane, birdhouse, picnic, lanterns, gazebo, stage | 320 |
 | 28 | decor\_town\_1.png | 1536×1024 | sprites 3×2 | decor | clock, bust, citylamp, citybench, topiary, kiosk | 320 |
 | 29 | decor\_town\_2.png | 1536×1024 | sprites 3×2 | decor | column, rosearch, parasol, planter, bigfountain, balloon | 320 |
+| 30 | pass\_banner.png | 1248×832 | single | pass | pass\_banner | 1100 |
+| 31 | pass\_bg.png | 1248×832 | single | pass | pass\_bg | 1248 |
+| 32 | pass\_icon.png | 1248×832 | sprites 1×1 | icons | pass\_icon | 200 |
+| 33 | pass\_premium.png | 1248×832 | sprites 1×1 | icons | pass\_premium | 200 |
+| 34 | pass\_point.png | 1248×832 | sprites 1×1 | icons | pass\_point | 200 |
+| 35 | gem.png | 1248×832 | sprites 1×1 | icons | gem | 200 |
+| 36 | gems\_s.png | 1248×832 | sprites 1×1 | icons | gems\_s | 300 |
+| 37 | gems\_m.png | 1248×832 | sprites 1×1 | icons | gems\_m | 300 |
+| 38 | gems\_l.png | 1248×832 | sprites 1×1 | icons | gems\_l | 300 |
+| 39 | chest\_gold.png | 1248×832 | sprites 1×1 | icons | chest\_gold | 400 |
+| 40 | chest\_gold\_open.png | 1248×832 | sprites 1×1 | icons | chest\_gold\_open | 400 |
+| 41 | deco\_carousel.png | 1248×832 | sprites 1×1 | decor | carousel | 384 |
+| 42 | deco\_scarecrow\_gold.png | 1248×832 | sprites 1×1 | decor | scarecrow\_gold | 384 |
+| 43 | deco\_fair\_arch.png | 1248×832 | sprites 1×1 | decor | fair\_arch | 384 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 
 Порядок для листа 11 полностью: ряд 1 — pile\_carrot\_1, pile\_cabbage\_1, pile\_wheat\_1, pile\_tomato\_1, pile\_eggplant\_1, pile\_blueberry\_1; ряд 2 — то же с \_2; ряд 3 — то же с \_3. Цифра — сколько из 3 мест в прицепе заполнено.
 
 Листы 24–29 — декор магазина, тоже на белом фоне, по шесть предметов. В манифесте у них есть ещё `hole` (мелкие просветы — между рейками лавки), `ground` и `grounds` (тень бывает только у земли, иначе за неё сошли бы белые цветы и мрамор) и `solid` (белое внутри — краска: плафоны, циферблат, кованая арка).
+
+Листы 30–43 — клевер и пропуск «Ярмарка», по одному предмету на белом листе (Bing прозрачный фон не умеет). Белое вокруг предмета убирает `glow` в манифесте: `keep` — сияние и искры пересчитываются в полупрозрачность, `drop` — убираются совсем (мелкие значки). `pass_banner` и `pass_bg` — картинки целиком.
 
 Чего ещё нет — в `docs/ART-TODO.md`.
 

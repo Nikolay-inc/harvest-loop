@@ -43,8 +43,8 @@ export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'b
 export const UI_TODO = ['btn_round_green', 'hand'] as const;
 export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 
-/** Значки с листа icons.png. */
-export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back'] as const;
+/** Значки с листа icons.png и картинки задания 6 (клевер, золотой сундук, пропуск). */
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'gem', 'gems_s', 'gems_m', 'gems_l', 'chest_gold', 'chest_gold_open', 'pass_icon', 'pass_premium', 'pass_point'] as const;
 /** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
 export const ICONS_TODO = ['build', 'store', 'undo', 'restart', 'check', 'video', 'noads', 'gift', 'calendar', 'crate', 'noroad', 'tool_sickle', 'seed_bag', 'cozy', 'xp'] as const;
 /** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
@@ -55,6 +55,7 @@ export const ART = {
   ui: (part: UiPart) => `ui/${part}`,
   icon: (name: IconName) => `icons/${name}`,
   bgLevel: 'ui/bg_level',
+  pass: (p: 'pass_banner' | 'pass_bg') => `pass/${p}`,
   tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
   crop: (c: Crop | 'weed' | 'pumpkin' | 'haystack') => `crops/${c}`,
   bed: (dark: boolean, alt: boolean) => `tiles/bed_${dark ? 'dark_' : ''}${alt ? 'b' : 'a'}`,

@@ -410,6 +410,22 @@ const DRAW: Partial<Record<ItemType, (p: Pen) => void>> = {
     p.oval(0, -0.94, 0.72, 0.76, 0xe8423f).spot(0, -0.94, 0.42, 0.72, 0xffd23f).spot(0, -0.94, 0.17, 0.72, 0xe8423f).spot(-0.2, -1.1, 0.1, 0.16, 0xffffff, 0.5);
   },
   bigfountain: (p) => fountain(p, 0xf0ebe2, 3),
+  // Декор сезона «Ярмарки».
+  scarecrow_gold: (p) => {
+    p.shadow(0.5, 0.14).rod(0, -0.05, 0, -0.6, WOOD, 0.06).rod(-0.38, -0.58, 0.38, -0.58, WOOD, 0.05);
+    p.poly([[-0.34, -0.68], [0.34, -0.68], [0.32, -0.5], [0.17, -0.52], [0.19, -0.26], [-0.19, -0.26], [-0.17, -0.52], [-0.32, -0.5]], 0xf2b632);
+    p.oval(0, -0.8, 0.28, 0.26, 0xf3d9a0).spot(-0.05, -0.82, 0.03, 0.04, 0x2a1a10).spot(0.05, -0.82, 0.03, 0.04, 0x2a1a10).line(-0.05, -0.74, 0.05, -0.74, 0x8a3f2a, 0.8);
+    p.oval(0, -0.91, 0.46, 0.1, 0xffd23f).poly([[-0.13, -0.92], [0.13, -0.92], [0.05, -1.1], [-0.07, -1.08]], 0xffd23f).flat(0, -0.92, 0.24, 0.035, 0xe8423f).oval(-0.3, -0.5, 0.12, 0.12, 0x3b78e0);
+  },
+  fair_arch: (p) => {
+    p.shadow(0.95, 0.14).rod(-0.38, -0.05, -0.38, -0.7, 0xb9824c, 0.12).rod(0.38, -0.05, 0.38, -0.7, 0xb9824c, 0.12).rod(-0.38, -0.7, -0.18, -0.92, 0xb9824c, 0.1).rod(0.38, -0.7, 0.18, -0.92, 0xb9824c, 0.1).rod(-0.18, -0.92, 0.18, -0.92, 0xb9824c, 0.1);
+    for (const [x, y] of [[-0.36, -0.74], [-0.16, -0.94], [0.16, -0.94], [0.36, -0.74]]) p.oval(x, y, 0.17, 0.17, 0xffc928).spot(x, y, 0.07, 0.07, 0x6b3f22);
+  },
+  carousel: (p) => {
+    p.shadow(0.95, 0.2).box(0, -0.06, 0.8, 0.12, 0xf0cf98).box(0, -0.18, 0.18, 0.42, 0xffe795);
+    for (const x of [-0.28, 0.28]) p.rod(x, -0.18, x, -0.6, 0xf2b632, 0.03).oval(x, -0.34, 0.2, 0.12, 0xfff8ec);
+    p.poly([[-0.48, -0.58], [0.48, -0.58], [0, -0.98]], 0xe8423f).poly([[-0.16, -0.58], [0.16, -0.58], [0, -0.98]], 0xfff8ec).oval(0, -1, 0.07, 0.07, 0xffc928);
+  },
   // Награды «Рынка».
   fairtent: (p) => {
     p.shadow(0.95, 0.2).poly([[-0.4, -0.08], [0.4, -0.08], [0.34, -0.55], [-0.34, -0.55]], 0xfff8ec).poly([[-0.24, -0.08], [-0.12, -0.08], [-0.1, -0.55], [-0.2, -0.55]], 0x3b78e0).poly([[0.12, -0.08], [0.24, -0.08], [0.2, -0.55], [0.1, -0.55]], 0x3b78e0);
@@ -465,7 +481,7 @@ function garland(p: Pen, frame: number, flower: number) {
 const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
   // Узкий высокий декор: по ширине клетки он стал бы выше дома.
   lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
-  lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], balloon: [1, 0.96],
+  lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], scarecrow_gold: [1, 0.96], fair_arch: [1.08, 0.94], carousel: [0.9, 0.94], balloon: [1, 0.96],
   ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary'] as const).map((t) => [t, [1.16, 0.93]])) };
 
 export interface ItemLook {

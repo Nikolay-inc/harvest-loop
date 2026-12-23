@@ -542,6 +542,205 @@
       "solid": [
         "rosearch"
       ]
+    },
+    {
+      "file": "pass_banner.png",
+      "kind": "single",
+      "folder": "pass",
+      "names": [
+        "pass_banner"
+      ],
+      "size": 1100
+    },
+    {
+      "file": "pass_bg.png",
+      "kind": "single",
+      "folder": "pass",
+      "names": [
+        "pass_bg"
+      ],
+      "size": 1248
+    },
+    {
+      "file": "pass_icon.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "pass_icon"
+      ],
+      "size": 200,
+      "glow": "drop",
+      "holes": true
+    },
+    {
+      "file": "pass_premium.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "pass_premium"
+      ],
+      "size": 200,
+      "glow": "drop",
+      "holes": true
+    },
+    {
+      "file": "pass_point.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "pass_point"
+      ],
+      "size": 200,
+      "glow": "drop",
+      "holes": true
+    },
+    {
+      "file": "gem.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "gem"
+      ],
+      "size": 200,
+      "glow": "drop"
+    },
+    {
+      "file": "gems_s.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "gems_s"
+      ],
+      "size": 300,
+      "glow": "keep"
+    },
+    {
+      "file": "gems_m.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "gems_m"
+      ],
+      "size": 300,
+      "glow": "keep",
+      "holes": true
+    },
+    {
+      "file": "gems_l.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "gems_l"
+      ],
+      "size": 300,
+      "glow": "keep"
+    },
+    {
+      "file": "chest_gold.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "chest_gold"
+      ],
+      "size": 400,
+      "glow": "drop"
+    },
+    {
+      "file": "chest_gold_open.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "chest_gold_open"
+      ],
+      "size": 400,
+      "glow": "keep"
+    },
+    {
+      "file": "deco_carousel.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "decor",
+      "names": [
+        "carousel"
+      ],
+      "size": 384,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "deco_scarecrow_gold.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "decor",
+      "names": [
+        "scarecrow_gold"
+      ],
+      "size": 384,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "deco_fair_arch.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "decor",
+      "names": [
+        "fair_arch"
+      ],
+      "size": 384,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
     }
   ]
 }
