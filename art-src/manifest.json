@@ -758,6 +758,137 @@
         "store"
       ],
       "size": 160
+    },
+    {
+      "file": "icons_tools.png",
+      "kind": "sprites",
+      "grid": [
+        4,
+        3
+      ],
+      "folder": "icons",
+      "names": [
+        "tool_sickle",
+        "seed_bag",
+        "calendar",
+        "gift",
+        "video",
+        "noads",
+        "noroad",
+        "undo",
+        "restart",
+        "cozy",
+        "xp"
+      ],
+      "size": 192
+    },
+    {
+      "file": "hand.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "ui",
+      "names": [
+        "hand"
+      ],
+      "size": 200
+    },
+    {
+      "file": "offer_bg.png",
+      "kind": "single",
+      "folder": "offer",
+      "names": [
+        "offer_bg"
+      ],
+      "size": 1248
+    },
+    {
+      "file": "offer_header.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "offer",
+      "names": [
+        "offer_header"
+      ],
+      "size": 820,
+      "glow": "keep",
+      "holes": true
+    },
+    {
+      "file": "offer_s.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "offer_s"
+      ],
+      "size": 460,
+      "glow": "keep"
+    },
+    {
+      "file": "offer_m.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "offer_m"
+      ],
+      "size": 460,
+      "glow": "keep",
+      "holes": true
+    },
+    {
+      "file": "offer_l.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "offer_l"
+      ],
+      "size": 460,
+      "glow": "keep"
+    },
+    {
+      "file": "offer_timer.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "icons",
+      "names": [
+        "offer_timer"
+      ],
+      "size": 180,
+      "glow": "drop",
+      "holes": true
+    },
+    {
+      "file": "offer_badge.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "offer",
+      "names": [
+        "offer_badge"
+      ],
+      "size": 260
     }
   ]
 }

@@ -134,15 +134,24 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, name: Exclude<IconName,
     case 'gem':
       return drawClover(g, x, y, s);
     case 'gems_s':
+    case 'offer_s':
       drawClover(g, x + r * 0.4, y + r * 0.3, s * 0.6);
       return drawClover(g, x - r * 0.25, y - r * 0.15, s * 0.72);
     case 'gems_m':
-    case 'gems_l': {
-      const n = name === 'gems_m' ? 5 : 8;
+    case 'gems_l':
+    case 'offer_m':
+    case 'offer_l': {
+      const basket = name.endsWith('_m');
+      const n = basket ? 5 : 8;
       for (let i = 0; i < n; i++) drawClover(g, x + r * (((i * 0.37) % 1.2) - 0.6), y - r * (0.1 + ((i * 0.23) % 0.55)), s * 0.42);
-      g.fillStyle(name === 'gems_m' ? 0xb5803f : 0x8d5a32, 1).fillRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (name === 'gems_m' ? 0.3 : 0.08));
-      return void line().strokeRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (name === 'gems_m' ? 0.3 : 0.08));
+      g.fillStyle(basket ? 0xb5803f : 0x8d5a32, 1).fillRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (basket ? 0.3 : 0.08));
+      return void line().strokeRoundedRect(x - r * 0.85, y, r * 1.7, r * 0.85, r * (basket ? 0.3 : 0.08));
     }
+    case 'offer_timer':
+      // Красный будильник.
+      g.fillStyle(0xe8423f, 1).fillCircle(x, y, r * 0.85).fillStyle(0xfff3d6, 1).fillCircle(x, y, r * 0.6);
+      line().strokeCircle(x, y, r * 0.85);
+      return void line().lineBetween(x, y, x - r * 0.3, y - r * 0.2).lineBetween(x, y, x + r * 0.35, y - r * 0.32);
     case 'pass_icon':
       // Билет на ярмарку с клевером.
       g.fillStyle(0xffd24a, 1).fillRoundedRect(x - r * 0.9, y - r * 0.55, r * 1.8, r * 1.1, r * 0.16);

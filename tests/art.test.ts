@@ -71,6 +71,7 @@ describe('art-src/manifest.json = docs/ART.md', () => {
       ART.bgLevel,
       ART.pass('pass_banner'),
       ART.pass('pass_bg'),
+      ...(['offer_bg', 'offer_header', 'offer_badge'] as const).map(ART.offer),
       ART.tex('grass'),
       ART.tex('road'),
       ART.tex('gravel'),

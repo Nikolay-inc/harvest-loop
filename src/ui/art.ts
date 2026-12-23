@@ -38,15 +38,17 @@ export const ANIMALS = ['hen', 'cow', 'sheep', 'pig'] as const;
 export type Animal = (typeof ANIMALS)[number];
 
 /** Элементы интерфейса с листа ui.png. */
-export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off'] as const;
+export const UI_PARTS = ['btn_green', 'btn_orange', 'btn_cream', 'btn_round', 'btn_close', 'panel_wood', 'window_cream', 'ribbon', 'plaque', 'bar_empty', 'bar_fill', 'star_on', 'star_off', 'hand'] as const;
 /** Элементы, которых на листе ещё нет (docs/ART-TODO.md): рисуются кодом или из соседних картинок. */
-export const UI_TODO = ['btn_round_green', 'hand'] as const;
+export const UI_TODO = ['btn_round_green'] as const;
 export type UiPart = (typeof UI_PARTS)[number] | (typeof UI_TODO)[number];
 
-/** Значки с листов icons.png и icons_extra.png и картинки задания 6 (клевер, золотой сундук, пропуск). */
-export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'gem', 'gems_s', 'gems_m', 'gems_l', 'chest_gold', 'chest_gold_open', 'pass_icon', 'pass_premium', 'pass_point', 'build', 'check', 'crate', 'level', 'store'] as const;
-/** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. */
-export const ICONS_TODO = ['undo', 'restart', 'video', 'noads', 'gift', 'calendar', 'noroad', 'tool_sickle', 'seed_bag', 'cozy', 'xp'] as const;
+/** Значки с листов icons.png, icons_extra.png и icons_tools.png и картинки задания 6 (клевер, золотой сундук, пропуск). */
+export const ICONS = ['coin', 'harvest', 'heart', 'star', 'chest', 'chest_open', 'tow', 'shed_plus', 'turn', 'moves', 'lock', 'gear', 'shop', 'garage', 'quests', 'back', 'gem', 'gems_s', 'gems_m', 'gems_l', 'chest_gold', 'chest_gold_open', 'pass_icon', 'pass_premium', 'pass_point', 'build', 'check', 'crate', 'level', 'store',
+  'tool_sickle', 'seed_bag', 'calendar', 'gift', 'video', 'noads', 'noroad', 'undo', 'restart', 'cozy', 'xp',
+  'offer_s', 'offer_m', 'offer_l', 'offer_timer'] as const;
+/** Значки, которых на листе ещё нет (docs/ART-TODO.md): пока только графикой кодом. Сейчас есть все. */
+export const ICONS_TODO = [] as const satisfies readonly string[];
 /** Все значки игры: у каждого есть графика кодом (src/ui/icons.ts). */
 export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
 export type IconName = (typeof ALL_ICONS)[number];
@@ -56,6 +58,7 @@ export const ART = {
   icon: (name: IconName) => `icons/${name}`,
   bgLevel: 'ui/bg_level',
   pass: (p: 'pass_banner' | 'pass_bg') => `pass/${p}`,
+  offer: (p: 'offer_bg' | 'offer_header' | 'offer_badge') => `offer/${p}`,
   tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
   crop: (c: Crop | 'weed' | 'pumpkin' | 'haystack') => `crops/${c}`,
   bed: (dark: boolean, alt: boolean) => `tiles/bed_${dark ? 'dark_' : ''}${alt ? 'b' : 'a'}`,

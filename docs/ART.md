@@ -73,6 +73,15 @@ Reply only with the image.
 | 42 | deco\_scarecrow\_gold.png | 1248×832 | sprites 1×1 | decor | scarecrow\_gold | 384 |
 | 43 | deco\_fair\_arch.png | 1248×832 | sprites 1×1 | decor | fair\_arch | 384 |
 | 44 | icons\_extra.png | 2560×512 | sprites 5×1 | icons | build, check, crate, level, store | 160 |
+| 45 | icons\_tools.png | 1248×832 | sprites 4×3 | icons | tool\_sickle, seed\_bag, calendar, gift, video, noads, noroad, undo, restart, cozy, xp | 192 |
+| 46 | hand.png | 300×280 | sprites 1×1 | ui | hand | 200 |
+| 47 | offer\_bg.png | 1248×832 | single | offer | offer\_bg | 1248 |
+| 48 | offer\_header.png | 1248×832 | sprites 1×1 | offer | offer\_header | 820 |
+| 49 | offer\_s.png | 1248×832 | sprites 1×1 | icons | offer\_s | 460 |
+| 50 | offer\_m.png | 1248×832 | sprites 1×1 | icons | offer\_m | 460 |
+| 51 | offer\_l.png | 1248×832 | sprites 1×1 | icons | offer\_l | 460 |
+| 52 | offer\_timer.png | 1248×832 | sprites 1×1 | icons | offer\_timer | 180 |
+| 53 | offer\_badge.png | 1248×832 | sprites 1×1 | offer | offer\_badge | 260 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 
