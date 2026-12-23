@@ -19,6 +19,7 @@ import * as F from '../src/farm/farm';
 import * as O from '../src/farm/orders';
 import { DISTRICT_STEP, DISTRICT_RULES, districtOf, PLOT_COUNT, type District } from '../src/farm/map';
 import { emptySave, type SaveData, type Stars } from '../src/state/save';
+import { newbie } from './sim/newbie';
 
 const H = 3600_000;
 /** Первый день игры: от него считаются уровни дня и события «Рынка». */
@@ -242,7 +243,12 @@ for (const [L, m] of Object.entries(marks)) rows.push(`| ${L} | ${m.day} | ${pct
 
 const m30 = marks[30];
 const m90 = marks[90];
+// Амбар новичка: 20 разных случайностей, по 5 уровней в день и по 10.
+const runs = Array.from({ length: 20 }, (_, i) => [newbie(trailers, START, VISITS, 5, 37 * (i + 1)), newbie(trailers, START, [8, 8.4, 8.8, 9.2, 9.6, 10, 14, 17, 20, 21], 10, 37 * (i + 1))]).flat();
+const late = runs.filter((r) => (r.full ?? 41) >= 20).length / runs.length;
+const middle = runs.map((r) => r.full ?? 41).sort((a, b) => a - b)[runs.length / 2];
 const goals: [string, boolean][] = [
+  [`амбар новичка, который ничего не продаёт, не полон до 20-го уровня в ${pct(late)} прогонов, обычно — до ${middle}-го (цель — не меньше трёх четвертей)`, late >= 0.75],
   [`к 30-му уровню куплено построек Хутора: ${pct(m30.e1.items)}, уровней улучшений: ${pct(m30.e1.levels)} (цель — около 70 % каталога)`, m30.e1.levels >= 0.5 && m30.e1.levels <= 0.9],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`к 90-му уровню куплены постройки: Хутор ${pct(m90.e1.items)}, Деревня ${pct(m90.e2.items)}, Городок ${pct(m90.e3.items)}`, m90.e1.items === 1 && m90.e2.items === 1 && m90.e3.items === 1],

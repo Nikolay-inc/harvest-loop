@@ -14,9 +14,10 @@ import { t, tk } from '../i18n';
 import { pushBack } from '../backNav';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { type IconName } from './art';
-import { addArrow, addFlow, addGood, goodName } from './goodArt';
+import { addArrow, addGood, goodName } from './goodArt';
 import { addItemImage } from './itemArt';
 import { addButton, addCloseButton, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, type Button, type ButtonKind, type Window } from './kit';
+import { addFlow, addRewardRow } from './rewardRow';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
 
@@ -167,7 +168,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       const e = effect({ type, lv: 1 });
       const flow = flowOf({ type, lv: 1 });
       const timed = flow?.time ?? it.period;
-      if (flow) card.add(addFlow(scene, 105, -54, flow.ins, flow.out, 66, 216));
+      if (flow) card.add(addFlow(scene, 100, -54, flow.ins, flow.out, 66, 200));
       else if (e) pair(scene, card, 105, -54, e.icon, timed ? '+1' : e.text, TYPE.body, 210);
       if (timed) card.add(fitText(text(scene, 105, 6, timeText(timed * 1000), TYPE.caption + 3), 210));
       const max = limitOf(d, type);
@@ -295,7 +296,7 @@ const card = (scene: Phaser.Scene, x: number, y: number, w: number, h: number, d
 };
 /** «Есть/нужно»: не хватает — красным. */
 function need(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, g: Good, n: number, has: number, size: number) {
-  const o = text(scene, x, y + size * 0.66, `${Math.min(has, 99)}/${n}`, TYPE.caption + 4);
+  const o = text(scene, x, y + size * 0.74, `${Math.min(has, 99)}/${n}`, TYPE.caption + 4);
   if (has < n) o.setColor('#c8322f');
   c.add([addGood(scene, x, y, g, size), o]);
 }
@@ -320,7 +321,7 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
       const bonus = 10 * (barnLevel(d) - 1);
       const bx = bonus ? -110 : 0;
       c.add(addProgressBar(scene, bx, top + 130, 580, 66, Math.min(1, used / size)));
-      c.add(text(scene, bx, top + 126, `${used}/${size}`, TYPE.number, true));
+      c.add(text(scene, bx, top + 126, `${used}/${size}`, TYPE.number, true).setColor(used > size ? '#ffd0c0' : '#ffffff'));
       if (bonus) pair(scene, c, 330, top + 130, 'harvest', `+${bonus}%`, TYPE.body, 220);
       c.add(fitText(text(scene, 0, top + 205, t(used ? 'barn_note' : 'barn_empty'), TYPE.caption + 5), 880));
       const list = GOODS.filter((g) => have(d, g));
@@ -452,11 +453,9 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
         const ok = canFill(d, o);
         c.add(card(scene, 0, y, 930, row - 18, false, ok ? 0x6fbf3a : undefined));
         o.want.forEach(([g, k], q) => need(scene, c, -385 + q * 132, y - 24, g, k, have(d, g), 104));
-        pair(scene, c, 100, y - 44, 'coin', `+${o.coins}`, TYPE.number, 240);
-        // Опыт фермера — зелёный кружок, как у его уровня в шапке.
-        const xp = scene.add.graphics();
-        xp.fillStyle(0x4a2e1b, 1).fillCircle(8, y + 44, 21).fillStyle(0x6fd13a, 1).fillCircle(8, y + 44, 16);
-        c.add([xp, fitText(scene.add.text(36, y + 41, `+${o.xp}`, labelStyle(36, false)).setOrigin(0, 0.5), 70), addIcon(scene, 134, y + 44, 'heart', 46), scene.add.text(162, y + 41, `+${ORDERS.cozy}`, labelStyle(36, false)).setOrigin(0, 0.5)]);
+        // Монеты крупно, ниже — опыт фермера и уют.
+        c.add(addRewardRow(scene, 82, y - 46, [{ icon: 'coin', text: `+${o.coins}` }], { size: 84, max: 250, font: 0.62 }));
+        c.add(addRewardRow(scene, 82, y + 46, [{ xp: true, text: `+${o.xp}` }, { icon: 'heart', text: `+${ORDERS.cozy}` }], { size: 54, max: 250, font: 0.7 }));
         const go = addRoundButton(scene, 296, y - 4, 'check', () => (win.close(), on.fill(i)), 72, 'green').setName(ok ? 'order_send' : 'order_wait');
         go.setEnabled(ok);
         c.add([go, addCloseButton(scene, 410, y - 4, () => {

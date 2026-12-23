@@ -165,7 +165,7 @@ export class FarmScene extends Phaser.Scene {
     return SaveService.load();
   }
 
-  create(data: { gain?: number; goods?: Ch.Bag } = {}) {
+  create(data: { gain?: number; goods?: Ch.Bag; barn?: boolean } = {}) {
     setMusic('farm');
     this.mode = 'play';
     this.gesture = this.ghost = this.selected = this.toast = null;
@@ -248,6 +248,8 @@ export class FarmScene extends Phaser.Scene {
       this.progress();
       this.settled = true;
       if (data.gain) this.toBarn(data.gain, data.goods);
+      // С победы на полный амбар — сразу в него.
+      if (data.barn && this.calm()) this.barn('barn');
       this.offers();
     });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).

@@ -1,7 +1,7 @@
 // Цепочки производства (задание 2): амбар, корм, рецепты, продажа, заказы.
 import { describe, expect, it } from 'vitest';
 import { ITEM_TYPES, def, type Seed } from '../src/data/buildings';
-import { GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
+import { BARN, GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
 import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
 import * as O from '../src/farm/orders';
@@ -33,13 +33,13 @@ describe('данные', () => {
 });
 
 describe('амбар', () => {
-  it('вмещает 50 и ещё 25 за улучшение; лишнее не кладётся', () => {
+  it('вмещает BARN.base и ещё perLevel за улучшение; лишнее не кладётся', () => {
     const d = farm();
-    expect(Ch.barnSize(d)).toBe(50);
-    expect(Ch.put(d, 'egg', 48)).toBe(48);
+    expect(Ch.barnSize(d)).toBe(BARN.base);
+    expect(Ch.put(d, 'egg', BARN.base - 2)).toBe(BARN.base - 2);
     expect(Ch.put(d, 'milk', 5)).toBe(2);
     F.upgrade(d, 's2');
-    expect(Ch.barnRoom(d)).toBe(25);
+    expect(Ch.barnRoom(d)).toBe(BARN.perLevel);
   });
   it('продажа — сразу по цене лавки, не больше, чем есть', () => {
     const d = farm({ coins: 0, barn: { egg: 3 } });
@@ -48,13 +48,17 @@ describe('амбар', () => {
     expect(d.barn).toEqual({});
     expect(Ch.sell(d, 'egg', 1)).toBe(0);
   });
-  it('уровень кладёт по единице за полный прицеп, не больше 10, поровну культур', () => {
+  it('уровень кладёт по единице за полный прицеп, не больше 5, поровну культур, и сверх вместимости', () => {
     const d = farm();
-    expect(Ch.levelGoods(d, { carrot: 9, wheat: 9, cabbage: 1 }, false)).toEqual({ carrot: 5, wheat: 4, cabbage: 1 });
-    expect(Ch.barnUsed(d)).toBe(10);
+    expect(Ch.levelGoods(d, { carrot: 9, wheat: 9, cabbage: 1 }, false)).toEqual({ carrot: 2, wheat: 2, cabbage: 1 });
+    expect(Ch.barnUsed(d)).toBe(5);
     expect(Ch.barnUsed({ ...d, barn: Ch.levelGoods(farm(), { carrot: 9 }, true) })).toBe(2);
-    d.barn = { egg: 49 };
-    expect(Ch.levelGoods(d, { carrot: 3 }, false)).toEqual({ carrot: 1 });
+    // Награда не теряется: 119 + 3 = 122/120, а грядки и загоны ждут места.
+    d.barn = { egg: BARN.base - 1 };
+    expect(Ch.levelGoods(d, { carrot: 3 }, false)).toEqual({ carrot: 3 });
+    expect(Ch.barnUsed(d)).toBe(BARN.base + 2);
+    expect(Ch.barnRoom(d)).toBe(0);
+    expect(F.collect(d, 's6', 1000 * 3600_000)).toBe('full');
   });
 });
 
@@ -103,9 +107,9 @@ describe('животные', () => {
     const d = farm({ barn: { wheat: 3 } });
     const b = add(d, 'coop');
     Ch.feed(d, b.id, 0);
-    d.barn = { milk: 50 };
+    d.barn = { milk: BARN.base };
     expect(F.collect(d, b.id, H)).toBe('full');
-    d.barn = { milk: 48 };
+    d.barn = { milk: BARN.base - 2 };
     expect(F.collect(d, b.id, H)).toMatchObject({ goods: { egg: 2 } });
     expect(b.jobs).toEqual([{ g: 'egg', n: 1, end: 20 * MIN }]);
   });

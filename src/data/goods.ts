@@ -71,7 +71,7 @@ export const recipesOf = (t: string) => GOODS.filter((g) => RECIPES[g]?.at === t
 /** Грядка даёт столько единиц культуры. */
 export const BED_YIELD = { n: 2 };
 /** Амбар: мест на 1-м уровне и за каждое улучшение. */
-export const BARN = { base: 50, perLevel: 25 };
+export const BARN = { base: 120, perLevel: 40 };
 /** Подъезд и клумбы у пасеки ускоряют: доля времени. */
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
@@ -87,7 +87,7 @@ export const ORDERS = {
 };
 
 /** Победа на уровне: единица культуры за каждый полный прицеп, не больше стольких; за повтор — меньше. */
-export const LEVEL_GOODS = { max: 10, replay: 2 };
+export const LEVEL_GOODS = { max: 5, replay: 2 };
 
 /** Запас нового игрока: два раза покормить кур. */
 export const START_GOODS: Partial<Record<Good, number>> = { wheat: 6 };

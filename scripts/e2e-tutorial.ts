@@ -40,8 +40,8 @@ async function open(size: (typeof SIZES)[number], save: SaveData, query: string,
   if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`);
-  await page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, scene, { timeout: 30_000 });
+  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`, { timeout: 90_000 });
+  await page.waitForFunction((k) => (window as any).game?.scene.isActive(k) && (window as any).game.scene.getScene(k).children.length > 5, scene, { timeout: 60_000 });
   await page.evaluate(() => {
     const w = window as any;
     w.game.loop.sleep();

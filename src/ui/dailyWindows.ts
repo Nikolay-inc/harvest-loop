@@ -2,15 +2,14 @@
 
 import type Phaser from 'phaser';
 import { STAGES } from '../core/market';
-import { BOOSTER_ICON } from '../data/boosters';
 import { LOGIN, loginDay } from '../data/daily';
 import { BEDS_PER_HELP, HELP_MAX } from '../data/market';
 import { t } from '../i18n';
 import type { SaveData } from '../state/save';
-import type { IconName } from './art';
 import { button, fitText, openWindow, pair, text, timeText } from './farmWindows';
 import { pulse } from './juice';
 import { addIcon, addProgressBar, type Window } from './kit';
+import { addRewardRow, gainsOf } from './rewardRow';
 import { TYPE } from './typo';
 
 /** Семь дней: прошлые — с галочкой, сегодняшний — яркий; «Забрать» выдаёт. */
@@ -31,18 +30,8 @@ export function openLogin(scene: Phaser.Scene, d: SaveData, day: string, onTake:
     card.add(g);
     card.add(fitText(text(scene, 0, -h / 2 + 38, t('login_day', { n }), TYPE.caption + 4), w - 40));
     if (big) {
-      card.add([addIcon(scene, -150, 24, 'gift', 135), addIcon(scene, 20, 24, 'coin', 100)]);
-      card.add(text(scene, 85, 24, `+${r.coins}`, TYPE.number).setOrigin(0, 0.5));
-    } else {
-      const icons: [IconName, string][] = [...(r.coins ? [['coin', `+${r.coins}`] as [IconName, string]] : []), ...r.boosters.map((b) => [BOOSTER_ICON[b], ''] as [IconName, string])];
-      const k = icons.length;
-      icons.forEach(([icon, label], j) => {
-        const x = (j - (k - 1) / 2) * 82;
-        card.add(addIcon(scene, x, 10, icon, k > 1 ? 82 : 116));
-        if (label) card.add(text(scene, x, 90, label, TYPE.body));
-      });
-      if (!r.coins) card.add(text(scene, 0, 90, `+${r.boosters.length}`, TYPE.body));
-    }
+      card.add(addRewardRow(scene, 0, 26, [{ icon: 'gift' }, { icon: 'coin', text: `+${r.coins}` }], { size: 120, max: 780 }));
+    } else card.add(addRewardRow(scene, 0, 20, gainsOf(r), { size: 96, max: 236 }));
     if (n < today) card.add(addIcon(scene, w / 2 - 38, -h / 2 + 40, 'check', 72));
     c.add(card);
     if (n === today) pulse(scene, card, 0.03);

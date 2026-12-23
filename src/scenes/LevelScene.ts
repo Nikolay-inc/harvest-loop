@@ -23,9 +23,8 @@ import { barnRoom, levelGoods, type Bag } from '../farm/chain';
 import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
-import { button, pair } from '../ui/farmWindows';
-import { addGood } from '../ui/goodArt';
-import { addItemImage } from '../ui/itemArt';
+import { button, fitText, pair } from '../ui/farmWindows';
+import { addRewardRow, gainsOfBag } from '../ui/rewardRow';
 import { bounce, countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
   addBadge,
@@ -954,8 +953,10 @@ export class LevelScene extends Phaser.Scene {
     track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left });
     sfx('win');
     const ad = Ads.rewardedReady('double_harvest');
-    // Строка «в амбар» — только если были полные прицепы.
-    const extra = anyFull ? 130 : 0;
+    // Строка «в амбар» — только если были полные прицепы; амбар переполнен — ещё строка с кнопкой в него.
+    const over = anyFull && barnRoom(SaveService.load()) === 0;
+    const kinds = Object.keys(goods).length;
+    const extra = anyFull ? (over ? 240 : 130) + (kinds > 3 ? 84 : 0) : 0;
     const c = addWindow(this, { w: 880, h: (ad ? 1060 : 900) + extra, title: t('win_title'), closable: false }).content;
     c.setY(c.y - (ad ? 80 : 0) - extra / 2);
     // Уходим с победы: иногда — межуровневая реклама (правила — monetization/rules.ts).
@@ -985,20 +986,15 @@ export class LevelScene extends Phaser.Scene {
         },
       });
     });
-    const row = (y: number, icon: IconName, text: string) => {
-      c.add(addIcon(this, -150, y, icon, 110));
-      const o = this.add.text(-80, y - 4, text, labelStyle(TYPE.bonus, false)).setOrigin(0, 0.5);
-      c.add(o);
-      return o;
-    };
-    const gain = row(-20, 'harvest', `+${harvest}`);
-    row(110, 'coin', `+${coins}`);
+    const got = addRewardRow(this, 0, 20, [{ icon: 'harvest', text: `+${harvest}` }, { icon: 'coin', text: `+${coins}` }], { size: 140, max: 740 });
+    c.add(got);
+    got.slots.forEach((q, i) => pop(this, q.box, 250 + i * 130));
     if (bonus > 0) {
-      const note = this.add.text(0, 200, t('win_bonus', { coins: bonus, n: left }), labelStyle(TYPE.body, false)).setOrigin(0.5);
+      const note = this.add.text(0, 148, t('win_bonus', { coins: bonus, n: left }), labelStyle(TYPE.body, false)).setOrigin(0.5);
       if (note.width > 760) note.setScale(760 / note.width);
       c.add(note);
     }
-    if (anyFull) this.goodsRow(c, bonus > 0 ? 300 : 250, goods);
+    if (anyFull) this.goodsRow(c, 262, goods, over ? leave(() => this.toFarm(0, {}, true)) : null);
     const low = (ad ? 490 : 330) + extra;
     if (ad) {
       const double = button(this, 0, 325 + extra, '', () => {
@@ -1008,7 +1004,7 @@ export class LevelScene extends Phaser.Scene {
           SaveService.update((d) => void (d.harvest += harvest));
           gained = harvest * 2;
           double.setVisible(false);
-          countTo(this, harvest, gained, (v) => void gain.setText(`+${v}`));
+          countTo(this, harvest, gained, (v) => got.setText(0, `+${v}`));
           sfx('full');
         });
       }, 560, 'orange', 124).setName('ad_double');
@@ -1021,21 +1017,22 @@ export class LevelScene extends Phaser.Scene {
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
 
-  /** Что с уровня легло в амбар: значки культур с числами; не поместилось — «Амбар полон». */
-  private goodsRow(c: Phaser.GameObjects.Container, y: number, goods: Bag) {
-    const list = Object.entries(goods) as [Good, number][];
+  /** «В амбар:» и что в него легло. open — амбар переполнен: строкой ниже об этом и кнопка, которая его открывает. */
+  private goodsRow(c: Phaser.GameObjects.Container, y: number, goods: Bag, open: (() => void) | null) {
+    // Больше трёх культур — в две строки: в одной значки были бы слишком мелкими.
+    const gains = gainsOfBag(goods);
+    const tall = gains.length > 3 ? 84 : 0;
+    const h = (open ? 220 : 112) + tall;
     const g = this.add.graphics();
-    g.fillStyle(0xe8d4a8, 1).fillRoundedRect(-370, y - 56, 740, 112, 26).fillStyle(0xfffdf6, 1).fillRoundedRect(-365, y - 51, 730, 100, 23);
-    c.add([g, addItemImage(this, -305, y, 'barn', 96)]);
-    if (!list.length || barnRoom(SaveService.load()) === 0) {
-      const o = this.add.text(-235, y - 3, t('barn_full'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5);
-      if (o.width > (list.length ? 240 : 560)) o.setScale((list.length ? 240 : 560) / o.width);
-      c.add(o);
-      if (!list.length) return;
-    }
-    const from = barnRoom(SaveService.load()) === 0 ? 20 : -235;
-    const step = Math.min(150, (350 - from) / list.length);
-    list.forEach(([good, n], i) => c.add([addGood(this, from + step * (i + 0.5) - 26, y - 2, good, Math.min(76, step * 0.55)), this.add.text(from + step * (i + 0.5) + 8, y - 3, `+${n}`, labelStyle(TYPE.body, false)).setOrigin(0, 0.5)]));
+    g.fillStyle(0xe8d4a8, 1).fillRoundedRect(-380, y - 56, 760, h, 26).fillStyle(0xfffdf6, 1).fillRoundedRect(-375, y - 51, 750, h - 12, 23);
+    const head = fitText(this.add.text(-350, y - 3, t('to_barn'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5), 250).setY(y - 3 + tall / 2);
+    const left = -350 + head.displayWidth + 24;
+    const room = 355 - left;
+    c.add([g, head, addRewardRow(this, left + room / 2, y - 3 + tall / 2, gains, { size: 80, max: room, lines: tall ? 2 : 1 })]);
+    if (!open) return;
+    const low = y + 103 + tall;
+    const note = fitText(this.add.text(-350, low, t('barn_over'), labelStyle(TYPE.body, false)).setOrigin(0, 0.5).setColor('#c8322f'), 360);
+    c.add([note, button(this, 200, low, t('open_barn'), open, 320, 'orange', 84).setName('open_barn')]);
   }
 
   private showFail(why: Why) {
@@ -1123,8 +1120,8 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** gain — урожай за победу: на ферме он на глазах летит в амбар. */
-  private toFarm(gain = 0, goods: Bag = {}) {
-    this.scene.start('Farm', { gain, goods });
+  private toFarm(gain = 0, goods: Bag = {}, barn = false) {
+    this.scene.start('Farm', { gain, goods, barn });
   }
 }
 

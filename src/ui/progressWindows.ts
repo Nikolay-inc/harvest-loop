@@ -3,7 +3,6 @@
 
 import type Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { BOOSTER_ICON } from '../data/boosters';
 import { def, type ItemType } from '../data/buildings';
 import { CHEST, chestStars, chestsReady, farmerReward, farmerUnlocks, type Reward } from '../data/chests';
 import { claimQuest, claimQuestChest, questChestReady, questDone, questReward, QUESTS } from '../data/quests';
@@ -19,6 +18,7 @@ import { addIcon, addProgressBar, addRoundButton, addStar, labelStyle, type Wind
 import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { sparkles } from './particles';
+import { addRewardRow, gainsOf } from './rewardRow';
 import { addSkin } from './tractorSkins';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
@@ -49,35 +49,23 @@ function pager(scene: Phaser.Scene, c: Phaser.GameObjects.Container, y: number, 
 
 /** Что выпало: окно с карточками. chest — сначала трясётся и открывается сундук. Награда уже выдана. */
 export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: { chest?: boolean; note?: string; onClose?: () => void } = {}): Window {
-  const cards: { draw: (c: Phaser.GameObjects.Container) => void; label: string }[] = [];
-  const icon = (name: IconName, label: string) => cards.push({ draw: (c) => c.add(addIcon(scene, 0, -28, name, 130)), label });
-  if (r.coins) icon('coin', `+${r.coins}`);
-  for (const k of ['tow', 'shed', 'turn'] as const) {
-    const n = r.boosters.filter((b) => b === k).length;
-    if (n) icon(BOOSTER_ICON[k], `+${n}`);
-  }
-  if (r.item) cards.push({ draw: (c) => c.add(addItemImage(scene, 0, -28, r.item!, 150)), label: itemName(r.item) });
-  if (r.tractor) cards.push({ draw: (c) => c.add(addSkin(scene, r.tractor!, 'carrot', 'tractor', 150).setY(-28)), label: tractorName(r.tractor) });
-  const rows = Math.ceil(cards.length / 3);
+  const gains = gainsOf(r);
+  const names = [r.item && itemName(r.item), r.tractor && tractorName(r.tractor)].filter((q) => !!q).join(' · ');
   const top = opts.chest ? 330 : 90;
   const note = opts.note ? 100 : 0;
-  const h = top + note + rows * 250 + 270;
+  const rows = gains.length > 3 ? 2 : 1;
+  const plateH = 110 + rows * 150 + (names ? 70 : 0);
+  const h = top + note + plateH + 290;
   const win = openWindow(scene, { w: 880, h, title, onClose: opts.onClose });
   const c = win.content;
   const y = -h / 2 + 60;
   const show = (delay: number) => {
-    cards.forEach((card, i) => {
-      const row = Math.floor(i / 3);
-      const inRow = Math.min(3, cards.length - row * 3);
-      const box = scene.add.container((i % 3 - (inRow - 1) / 2) * 260, y + top - 60 + note + 125 + row * 250);
-      plate(scene, box, 0, 0, 240, 230);
-      card.draw(box);
-      box.add(fitText(text(scene, 0, 74, card.label, TYPE.body), 215));
-      // Одна награда — крупно.
-      if (cards.length === 1) box.setScale(1.15);
-      c.add(box);
-      pop(scene, box, delay + i * 130);
-    });
+    const mid = y + top - 60 + note + plateH / 2;
+    plate(scene, c, 0, mid, 760, plateH);
+    const row = addRewardRow(scene, 0, mid - (names ? 35 : 0), gains, { size: gains.length === 1 ? 180 : 140, max: 680 });
+    c.add(row);
+    row.slots.forEach((s, i) => pop(scene, s.box, delay + i * 130));
+    if (names) c.add(fitText(text(scene, 0, mid + plateH / 2 - 62, names, TYPE.body), 680));
   };
   if (opts.chest) {
     const closed = addIcon(scene, 0, y + 140, 'chest', 270);
@@ -177,8 +165,7 @@ export function openFarmer(scene: Phaser.Scene, d: SaveData): Window {
   const r = farmerReward(lv + 1);
   plate(scene, c, 0, -70, 780, 180);
   c.add(fitText(text(scene, 0, -118, t('farmer_next', { n: lv + 1 })), 720));
-  pair(scene, c, r.boosters.length ? -140 : 0, -42, 'coin', `+${r.coins}`, TYPE.number, 260);
-  if (r.boosters.length) pair(scene, c, 160, -42, BOOSTER_ICON[r.boosters[0]], '+1', TYPE.number, 260);
+  c.add(addRewardRow(scene, 0, -38, gainsOf(r), { size: 96, max: 700 }));
   const next = farmerUnlocks(lv, FARMER_MAX).sort((a, b) => unlockAt(a) - unlockAt(b))[0];
   if (next) {
     plate(scene, c, 0, 190, 780, 290);
@@ -233,8 +220,7 @@ export function openQuests(scene: Phaser.Scene, left: string, onReward: (r: Rewa
       else if (done) body.add(button(scene, 90, y + 42, t('take_reward', { n: r.coins }), () => claim((d) => claimQuest(d, i), false), 600, 'green', 108));
       else {
         body.add([addProgressBar(scene, -50, y + 44, 400, 56, q.progress / q.goal), text(scene, -50, y + 40, `${q.progress}/${q.goal}`, TYPE.body, true)]);
-        pair(scene, body, 275, y + (r.boosters.length ? 12 : 42), 'coin', `+${r.coins}`, TYPE.body, 220);
-        if (r.boosters.length) pair(scene, body, 275, y + 76, BOOSTER_ICON[r.boosters[0]], '+1', TYPE.body, 220);
+        body.add(addRewardRow(scene, 292, y + 44, gainsOf(r), { size: 72, max: 264 }));
       }
     });
     // Сундук за все три.

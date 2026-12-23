@@ -1,14 +1,12 @@
 // Товары фермы картинкой: культуры — crops/<имя>, продукты — goods/<имя> (лист goods.png); нет картинки — рисунок кодом.
-// Здесь же строка «вход → выход» для магазина и панелей. Данные — src/data/goods.ts.
+// Строка «вход → выход» — rewardRow.ts. Данные — src/data/goods.ts.
 
 import Phaser from 'phaser';
 import { isCrop, type Good } from '../data/goods';
 import { tk } from '../i18n';
 import { ART, artKey, hasArt } from './art';
 import { OUTLINE } from './icons';
-import { labelStyle } from './kit';
 import { drawCrop } from './levelArt';
-import { TYPE } from './typo';
 
 /** Кроме товаров на листе — ящик, полный амбар и листок заказа. */
 export type GoodPic = Good | 'crate' | 'barn_full';
@@ -86,30 +84,4 @@ export function addArrow(scene: Phaser.Scene, x: number, y: number, s: number): 
   g.fillStyle(OUTLINE, 1).fillRect(-s * 0.5, -s * 0.14, s * 0.55, s * 0.28).fillTriangle(0, -s * 0.42, 0, s * 0.42, s * 0.5, 0);
   g.fillStyle(0xf59a1f, 1).fillRect(-s * 0.42, -s * 0.06, s * 0.5, s * 0.12).fillTriangle(s * 0.08, -s * 0.24, s * 0.08, s * 0.24, s * 0.37, 0);
   return g;
-}
-
-/** Строка «вход → выход»: значки с числами; не шире max. Без входа (пасека) — просто выход. */
-export function addFlow(scene: Phaser.Scene, x: number, y: number, ins: readonly (readonly [Good, number])[], out: readonly [Good, number], size: number, max: number): Phaser.GameObjects.Container {
-  const c = scene.add.container(x, y);
-  let w = 0;
-  const item = ([g, n]: readonly [Good, number], first: boolean) => {
-    if (!first) w += size * 0.12;
-    c.add(addGood(scene, w + size / 2, 0, g, size));
-    w += size;
-    if (n > 1) {
-      const o = scene.add.text(w - size * 0.16, size * 0.3, `×${n}`, labelStyle(Math.max(TYPE.caption, size * 0.4))).setOrigin(0.3, 0.5);
-      c.add(o);
-      w = Math.max(w, o.x + o.width * 0.7);
-    }
-  };
-  ins.forEach((q, i) => item(q, !i));
-  if (ins.length) {
-    const s = size * 0.5;
-    c.add(addArrow(scene, w + size * 0.12 + s / 2, 0, s));
-    w += s + size * 0.24;
-  }
-  item(out, true);
-  for (const o of c.list) (o as Phaser.GameObjects.Image).x -= w / 2;
-  if (w > max) c.setScale(max / w);
-  return c;
 }

@@ -7,6 +7,7 @@ import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { solve, type MarketData } from '../src/core/market';
 import { ITEM_TYPES } from '../src/data/buildings';
+import { BARN } from '../src/data/goods';
 import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
 import { emptySave, type SaveData } from '../src/state/save';
@@ -36,8 +37,8 @@ async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', q
   if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`);
-  await page.waitForFunction(() => (window as any).game?.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').playBtn, null, { timeout: 20_000 });
+  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`, { timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).game?.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').playBtn, null, { timeout: 60_000 });
   // Кадры — только по команде: программная отрисовка съедает почти всё время. Твины идут по шагам сцены.
   await page.evaluate(() => {
     const game = (window as any).game;
@@ -118,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -407,6 +408,79 @@ try {
       expect(d.barn.carrot === 4 && d.buildings.filter((b) => b.crop).length === 8, `${w}: амбар заполнился — серп остановился`);
       await page.context().close();
     });
+    // Строка наград во всех окнах: число справа от своей картинки, следующая картинка — после числа.
+    const rewards = only('rewards').map(async (size) => {
+      const w = size.width;
+      const quests = { day: dayKey(Date.now()), list: [{ id: 'win', goal: 3, progress: 1, claimed: false }, { id: 'carrot', goal: 40, progress: 12, claimed: false }, { id: 'perfect', goal: 2, progress: 2, claimed: false }], chestClaimed: false };
+      const page = await open(size, { ...emptySave(), level: 34, coins: 900, farmerXp: 900, quests, barn: { wheat: 9, egg: 4, milk: 3, bread: 2 } });
+      /** Наезды и вылеты за экран в строках наград сцены. */
+      const bad = (scene: string) =>
+        page.evaluate((scene) => {
+          const s = (window as any).game.scene.getScene(scene);
+          const out: string[] = [];
+          let rows = 0;
+          const view = s.cameras.main.worldView;
+          const walk = (o: any) => {
+            if (o.name === 'reward_row') {
+              rows++;
+              const at = o.slots.map((q: any) => ({ pic: q.box.list[0].getBounds?.(), text: q.label?.getBounds() }));
+              at.forEach((q: any, i: number) => {
+                const name = o.slots[i].label?.text ?? '?';
+                if (q.pic && q.text && q.text.left < q.pic.right - 1) out.push(`${name}: число на картинке`);
+                const end = (q.text ?? q.pic)?.right ?? 0;
+                if (end > view.right - 20) out.push(`${name}: за экраном`);
+                const next = at[i + 1];
+                if (next?.pic && Math.abs(o.slots[i].box.y - o.slots[i + 1].box.y) < 1 && next.pic.left < end - 1) out.push(`${name}: под соседней картинкой`);
+              });
+            }
+            (o.list || []).forEach(walk);
+          };
+          s.children.list.forEach(walk);
+          return { rows, out };
+        }, scene);
+      const look = async (name: string, code: string, min = 1) => {
+        await page.evaluate(`(async () => { const s = window.game.scene.getScene('Farm'); const m = await import('/src/ui/progressWindows.ts'); const fw = await import('/src/ui/farmWindows.ts'); const dw = await import('/src/ui/dailyWindows.ts'); void (${code}); })()`);
+        await go(page, 2600);
+        await shot(page, `gain-${name}-${w}`);
+        const r = await bad('Farm');
+        expect(r.rows >= min && !r.out.length, `${w}: строка наград, ${name} (${r.rows}) ${r.out.join('; ')}`);
+        await page.evaluate(`import('/src/backNav.ts').then((m) => void m.popBack())`);
+        await go(page, 500);
+      };
+      await look('chest', `m.openReward(s, 'Сундук', { coins: 1240, boosters: ['tow', 'tow', 'shed', 'turn'], item: 'fountain' }, { chest: true })`);
+      await look('coins', `m.openReward(s, 'Награда', { coins: 60, boosters: [] })`);
+      await look('quests', `m.openQuests(s, '5 ч', () => {})`, 2);
+      await look('farmer', `m.openFarmer(s, s.save)`);
+      await look('orders', `s.orders(s.save.buildings.find((b) => b.type === 'orders'))`, 4);
+      await look('login', `dw.openLogin(s, s.save, '2026-12-31', () => {})`, 7);
+      await look('shop', `s.shop('build')`, 2);
+      const win = async (name: string, full: object, used: number) => {
+        await page.evaluate(
+          async ([full, used]) => {
+            const w = window as any;
+            const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+            SaveService.update((d: any) => Object.assign(d, { level: 34, barn: { wheat: used } }));
+            const was = ['Farm', 'Level'].map((k) => w.game.scene.getScene(k)).find((s: any) => w.game.scene.isActive(s.sys.settings.key));
+            was.scene.start('Level', { level: 34 });
+            w.game.scene.processQueue();
+            const s = w.game.scene.getScene('Level');
+            s.tweens.getDelta = () => 33;
+            s.full = full;
+            s.showWin();
+            for (let k = 0; k < 1800; k += 33) s.sys.step((w.hlNow += 33), 33);
+          },
+          [full, used] as const,
+        );
+        await shot(page, `win-${name}-${w}`);
+        const r = await bad('Level');
+        expect(r.rows === 2 && !r.out.length, `${w}: окно победы, ${name} ${r.out.join('; ')}`);
+      };
+      await win('barn', { carrot: 4, wheat: 3, tomato: 1 }, 10);
+      await win('many', { carrot: 1, wheat: 1, tomato: 1, eggplant: 1, blueberry: 1, cabbage: 1 }, 10);
+      await win('over', { wheat: 3, tomato: 1, blueberry: 2 }, BARN.base - 1);
+      expect((await state(page)).barn.wheat! >= BARN.base, `${w}: награда легла сверх вместимости`);
+      await page.context().close();
+    });
     // Цепочки: корм, сбор в амбар, продажа, рецепт, заказ с грузовиком, полный амбар.
     const chain = only('chain').map(async (size) => {
       const w = size.width;
@@ -479,7 +553,7 @@ try {
       await page.evaluate(async () => {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
         SaveService.update((d: any) => {
-          d.barn = { carrot: 45, egg: 20, milk: 10 };
+          d.barn = { carrot: 100, egg: 50, milk: 10 };
           d.buildings.find((b: any) => b.type === 'cowshed').jobs = [{ g: 'milk', n: 3, end: 1 }];
         });
       });
@@ -491,7 +565,7 @@ try {
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...beds, ...developed, ...chain, ...progress]);
+    await Promise.all([...basic, ...beds, ...rewards, ...developed, ...chain, ...progress]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     const store = only('store').map(async (size) => {
       const w = size.width;

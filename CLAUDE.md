@@ -138,6 +138,11 @@
 - Пузырь с культурами и серп — `src/ui/bedTool.ts` (только вид), жест — `Gesture.tool` в `FarmScene` (`takeTool` → `work` → `useTool` → `endTool`), правила — `bedsAlong`, `nearestBed`, `seedOrder` в `farm.ts`. Пока инструмент в руке, окна наград ждут (`nextReward`).
 - Урок с жестом — шаг `Coach` с `path`: рука ведёт по точкам, бот обучения повторяет. Проверка — `npm run e2e-farm -- beds`.
 
+## Строка наград (задание 3)
+
+- Картинка с числом для игрока (награда, цена товара «вход → выход») — только `addRewardRow` / `addFlow` из `src/ui/rewardRow.ts`: число справа от картинки, пары не наезжают. Раскладка без Phaser — `rowLayout.ts`, тест `tests/rewardRow.test.ts`. Проверка всех окон — `npm run e2e-farm -- rewards`.
+- Амбар новичка — `scripts/sim/newbie.ts` (цель в `sim-economy`): меняешь `BARN`, `BED_YIELD` или `LEVEL_GOODS` — перезапусти.
+
 ## Цепочки производства (задание 2)
 
 - Числа — `src/data/goods.ts` (`PRICE` — товары и цены лавки, `PENS`, `RECIPES`, `BARN`, `ORDERS`, `LEVEL_GOODS`). Правила — чистые функции `src/farm/chain.ts` (амбар, корм, рецепты, сбор, продажа) и `src/farm/orders.ts` (доска). Тест — `tests/chain.test.ts`. Менял числа → `npm run sim-economy`.
@@ -174,7 +179,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)

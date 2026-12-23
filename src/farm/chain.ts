@@ -42,13 +42,13 @@ export function sell(d: SaveData, g: Good, n: number): number {
 }
 
 /**
- * Урожай уровня в амбар: по единице за полный прицеп, по кругу по культурам, чтобы досталось каждой; не больше
- * положенного и сколько поместится.
+ * Урожай уровня в амбар: по единице за полный прицеп, по кругу по культурам, чтобы досталось каждой, не больше
+ * положенного. Заработанное не пропадает: ложится и сверх вместимости (55/50), а сбор на ферме ждёт места.
  */
 export function levelGoods(d: SaveData, full: Bag, replay: boolean): Bag {
   const left: Bag = { ...full };
   const got: Bag = {};
-  let room = Math.min(barnRoom(d), replay ? LEVEL_GOODS.replay : LEVEL_GOODS.max);
+  let room = replay ? LEVEL_GOODS.replay : LEVEL_GOODS.max;
   while (room > 0 && Object.values(left).some((n) => (n ?? 0) > 0)) {
     for (const g of GOODS) {
       if (room <= 0 || !left[g]) continue;
@@ -57,7 +57,7 @@ export function levelGoods(d: SaveData, full: Bag, replay: boolean): Bag {
       room--;
     }
   }
-  for (const [g, n] of Object.entries(got)) put(d, g as Good, n!);
+  for (const [g, n] of Object.entries(got)) put(d, g as Good, n!, true);
   return got;
 }
 
