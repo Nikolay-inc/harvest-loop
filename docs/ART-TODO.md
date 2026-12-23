@@ -49,3 +49,19 @@ Same style as the farm buildings you drew. Sprite sheet, transparent background,
 ```text
 Same style and the same red farm pickup truck with wooden crates in the back that you drew before. Sprite sheet, transparent background, 3×1 grid of the same truck in the same 3/4 top-down view, generous empty space between them, no ground, no grass, no shadow, no text, equal scale: 1) driving to the right, side view, nose on the right, 2) driving toward the camera, front view with headlights and windshield, 3) driving away from the camera, rear view with the crates and tailgate.
 ```
+
+## Иконка игры
+
+Две картинки в одном чате ChatGPT, к первой приложить `docs/art-ref/key_farm.png`. Сейчас вместо неё заглушка из кода (`scripts/make-icons.ts`): браузер, iPhone, Android, заставка.
+
+**app_icon — сама иконка**
+
+```text
+Mobile game app icon, square 1024×1024, same art style as the attached farm game screenshot: polished hand-painted cartoon 2D, glossy, bright and warm, soft shading, thick dark brown outline (#4A2E1B). One single big hero object: a cute chunky orange farm tractor (#FF8A1F) in a 3/4 front view facing slightly left, big dark tires with yellow hubs, round shiny headlights, pulling a small wooden wagon piled high with fluffy golden hay that rises behind the tractor. The tractor with the hay fills about 65% of the picture and is exactly centered; nothing important near the edges or corners. Background: a simple smooth sunny gradient from warm yellow in the center to fresh green at the edges, with soft light rays, no landscape, no small details. Strong contrast between the object and the background, bold simple silhouette that stays readable at 32×32 pixels. The background fills the whole square edge to edge. No text, no letters, no logo, no people, no frame, no border, no rounded corners, no transparency.
+```
+
+**app_icon_front — передний слой для Android**
+
+```text
+Now the exact same tractor with the hay wagon, same pose, colors and size, but on a fully transparent background: no gradient, no rays, no ground, no shadow. Square 1024×1024, centered, nothing cut off.
+```
