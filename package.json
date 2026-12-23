@@ -10,7 +10,7 @@
     "cap:sync": "npm run build:app && cap sync",
     "cap:android": "npm run cap:sync && cap open android",
     "cap:ios": "npm run ios:version && npm run cap:sync && cap open ios",
-    "icons": "vite-node scripts/make-icons.ts && capacitor-assets generate --android --ios",
+    "icons": "vite-node scripts/make-icons.ts && capacitor-assets generate --android --ios && vite-node scripts/android-icon.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "i18n-check": "vite-node scripts/i18n-check.ts",

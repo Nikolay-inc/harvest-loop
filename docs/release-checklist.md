@@ -58,8 +58,10 @@ npm run legal:sync
 1. **Ключ подписи** (один раз; потерять нельзя, копию и пароль — в менеджер паролей):
 
    ```bash
-   mkdir -p android/keystore && keytool -genkeypair -v -keystore android/keystore/harvestloop-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   mkdir -p android/keystore && /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/keytool -genkeypair -v -keystore android/keystore/harvestloop-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
    ```
+
+   Путь к `keytool` полный: отдельной Java в системе нет. Команда спросит пароль и имя; пароль ключа — тот же.
 
    Рядом файл `android/keystore.properties`:
 
@@ -78,10 +80,10 @@ npm run legal:sync
 ## 4. iOS
 
 1. В Apple Developer — App ID `com.severgames.harvestloop` с In-App Purchase; в App Store Connect — приложение «Hay Wagon: Tractor Farm».
-2. `npm run cap:ios` — версия, сборка и Xcode. В Signing & Capabilities выбрать команду, затем Product → Archive → Distribute.
+2. `npm run cap:ios` — версия, сборка и Xcode. Команда подписи (R457T4MLSR) уже в проекте: Product → Archive → Distribute App → App Store Connect → Upload. Первая сборка, 1.0.0 (98), отправлена 23.12.2026.
 3. App Privacy: почта, прогресс, рекламный ID (отслеживание — по запросу ATT), события, покупки.
 4. TestFlight: вход, покупка в песочнице, «Восстановить покупки», напоминания, вырез и полоска «домой».
-5. Покупки: пять черновиков уже созданы; заполнить цены и локализацию и отправить на проверку вместе с первой версией.
+5. Покупки: восемь черновиков уже созданы; заполнить цены и локализацию и отправить на проверку вместе с первой версией.
 
 ## 5. Картинки для сторов
 
