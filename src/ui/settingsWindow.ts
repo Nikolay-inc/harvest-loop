@@ -13,7 +13,9 @@ import { openAuthDialog } from './AuthDialog';
 import { button, fitText, openWindow, text } from './farmWindows';
 import { loadFontsFor } from './fonts';
 import { OUTLINE } from './icons';
+import { addScrollList } from './scrollList';
 import { TYPE } from './typo';
+import { currentView } from './viewport';
 
 const ALL = ['sound', 'music', 'vibration', 'reduceMotion', 'notify'] as const;
 const LABEL = { sound: 'set_sound', music: 'set_music', vibration: 'set_vibration', reduceMotion: 'set_motion', notify: 'set_notify' } as const;
@@ -65,19 +67,22 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
 
 /** Выбор языка: «как на устройстве» и 33 языка, каждый — своим именем. */
 function openLanguages(scene: Phaser.Scene) {
-  const win = openWindow(scene, { w: 960, h: 1700, title: t('set_language') });
+  const h = Math.min(1500, currentView(scene).h - 240);
+  const win = openWindow(scene, { w: 960, h, title: t('set_language') });
+  const scroll = addScrollList(scene, 0, -h / 2 + 70, 920, h - 150);
+  win.content.add(scroll);
   const now = SaveService.load().settings.lang;
   const list: [SavedLang, string][] = [['', t('lang_system')], ...LANGS.map((l): [SavedLang, string] => [l, names[l]])];
   const rows = Math.ceil(list.length / 2);
+  const row = 112;
   let busy = false;
-  list.forEach(([lang, name], i) => {
-    const x = i < rows ? -222 : 222;
-    const y = -715 + (i % rows) * 89;
+  const make = (lang: SavedLang, name: string, x: number) => () => {
+    const c = scene.add.container(x, 0);
     const g = scene.add.graphics();
     const on = lang === now;
-    g.fillStyle(on ? 0x5cb531 : 0xe0c69a, 1).fillRoundedRect(x - 212, y - 39, 424, 78, 22);
-    g.fillStyle(on ? 0xeaf7d6 : 0xfffdf6, 1).fillRoundedRect(x - 208, y - 35, 416, 68, 18);
-    const zone = scene.add.zone(x, y, 424, 86).setInteractive({ useHandCursor: true }).setName(`lang_${lang}`);
+    g.fillStyle(on ? 0x5cb531 : 0xe0c69a, 1).fillRoundedRect(-212, -48, 424, 96, 26);
+    g.fillStyle(on ? 0xeaf7d6 : 0xfffdf6, 1).fillRoundedRect(-208, -44, 416, 86, 22);
+    const zone = scene.add.zone(0, 0, 424, 100).setInteractive({ useHandCursor: true }).setName(`lang_${lang}`);
     zone.on('pointerup', async () => {
       if (busy) return;
       busy = true;
@@ -95,7 +100,11 @@ function openLanguages(scene: Phaser.Scene) {
       setLocale(next);
       scene.scene.restart();
     });
-    win.content.add([g, fitText(text(scene, x, y - 2, name, TYPE.body), 390), zone]);
-  });
+    c.add([g, fitText(text(scene, 0, -3, name, TYPE.body), 390), zone]);
+    return c;
+  };
+  list.forEach(([lang, name], i) => scroll.item(8 + (i % rows) * row, 100, make(lang, name, i < rows ? -222 : 222), lang));
+  scroll.finish(rows * row + 4);
+  scroll.reveal(now);
   return win;
 }

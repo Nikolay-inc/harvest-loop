@@ -526,6 +526,8 @@ export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; tit
   const root = scene.add.container(0, 0).setDepth(20000) as Window;
   const dim = scene.add.rectangle(cx, cy, cam.width / cam.zoom + 4, cam.height / cam.zoom + 4, 0x2a1a0e, 0.55).setInteractive();
   const win = scene.add.container(cx, cy);
+  // Тап по пустому месту окна не проваливается на затемнение и не закрывает его.
+  win.add(scene.add.zone(0, 0, opts.w, opts.h).setInteractive());
   win.add(addPanel(scene, 0, 0, opts.w, opts.h, 'cream'));
   const body = scene.add.container(0, opts.title ? 30 : 0);
   win.add(body);

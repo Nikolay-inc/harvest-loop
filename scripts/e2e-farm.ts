@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -704,6 +704,109 @@ try {
     });
     await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress]);
     // Покупки и ролики — на заглушках: деньги не списываются.
+    // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
+    const scroll = only('scroll').map(async (size) => {
+      const w = size.width;
+      const goods = Object.fromEntries(['wheat', 'carrot', 'cabbage', 'tomato', 'eggplant', 'blueberry', 'egg', 'milk', 'wool', 'truffle', 'honey', 'flour', 'bread'].map((g) => [g, 5]));
+      const stars = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 1, 3]));
+      const page = await open(size, { ...emptySave(), level: 61, coins: 9000, harvest: 9000, barn: goods, stars } as any);
+      const f = `window.game.scene.getScene('Farm')`;
+      const pos = () => page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).pos, named('list')) as Promise<number>;
+      const run = (code: string) => page.evaluate(`void ${f}.${code}`).then(() => go(page, 600));
+      const near = (p: { x: number; y: number }, dy: number) => ({ x: p.x, y: p.y + dy });
+      const flick = async (dy: number, hold = false) => {
+        const a = { x: w * 0.3, y: size.height * (dy < 0 ? 0.68 : 0.42) };
+        await draw(page);
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        for (let i = 1; i <= 6; i++) {
+          await page.mouse.move(a.x, a.y + (dy * i) / 6);
+          await go(page, 16);
+        }
+        if (hold) return;
+        await page.mouse.up();
+      };
+      const owned = async () => (await state(page)).buildings.length;
+      const ghost = () => page.evaluate(`!!${f}.ghost`) as Promise<boolean>;
+
+      await run(`shop('build')`);
+      await shot(page, `scroll-shop-${w}`);
+      const arrows = await page.evaluate(() => {
+        const hit: string[] = [];
+        const walk = (o: any) => (/^\d+\/\d+$/.test(o.text ?? '') && o.parentContainer?.list?.length === 3 && hit.push(o.text), (o.list || []).forEach(walk));
+        (window as any).game.scene.getScene('Farm').children.list.filter((o: any) => o.depth === 20000).forEach(walk);
+        return hit;
+      });
+      expect(!arrows.length, `${w}: страниц и стрелок в магазине нет`);
+      await flick(-150);
+      const thrown = await pos();
+      await go(page, 100);
+      const rolling = await pos();
+      await go(page, 2500);
+      const rest = await pos();
+      expect(thrown > 0 && rolling > thrown && rest > rolling, `${w}: список едет за пальцем и дальше по инерции (${[thrown, rolling, rest].map(Math.round)})`);
+      expect(!(await ghost()), `${w}: свайп по карточкам — не покупка`);
+      await shot(page, `scroll-shop-mid-${w}`);
+      // За краем — резинка и возврат.
+      await page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).scrollTo(0), named('list'));
+      await flick(150, true);
+      const inner = `${named('list')}.list[0].list[0].y`;
+      const pulled = await page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')), inner);
+      await shot(page, `scroll-shop-edge-${w}`);
+      await page.mouse.up();
+      await go(page, 1500);
+      const back = await page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')), inner);
+      expect(pulled > back + 40 && (await pos()) === 0, `${w}: у края пружинит (${Math.round(pulled)} → ${Math.round(back)})`);
+      // Карточка, уехавшая под вкладки, не нажимается.
+      await run('named("list").scrollTo(330)');
+      const hidden = await ui(page, `(() => { const l = ${named('list')}; const c = l.list[0].list.find((o) => o.visible); return c; })()`);
+      const tabs = await label(page, 'Декор');
+      expect(hidden.y < tabs.y + 60, `${w}: верхняя карточка частью под вкладками`);
+      await click(page, { x: w * 0.27, y: tabs.y + (w > 400 ? 26 : 24) }, 500);
+      expect(!(await ghost()), `${w}: под вкладками ничего не нажалось`);
+      // Покупка и возврат — то же место; другая вкладка — с начала.
+      await run('named("list").reveal("mill")');
+      const at = await pos();
+      const n = await owned();
+      const buy = await ui(page, named('buy_mill'));
+      await click(page, near(buy, 0), 700);
+      expect(await ghost(), `${w}: тап по карточке после прокрутки — покупка`);
+      await page.evaluate(`${f}.exitBuild?.()`);
+      await go(page, 400);
+      await run('shop()');
+      expect(at > 0 && Math.abs((await pos()) - at) < 2, `${w}: вернулись в магазин на то же место (${Math.round(at)})`);
+      expect((await owned()) === n, `${w}: без «Поставить» ничего не куплено`);
+      await click(page, await label(page, 'Декор'), 500);
+      expect((await pos()) === 0, `${w}: новая вкладка — с начала`);
+      await shot(page, `scroll-deco-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      // Амбар: продаём из нижнего ряда.
+      await page.evaluate(`import('/src/ui/farmWindows.ts').then((m) => void m.openBarn(${f}, 'barn', { sell: (g, n) => (window.hlSold = [g, n]), upgrade() {}, move() {} }))`);
+      await go(page, 600);
+      await shot(page, `scroll-barn-${w}`);
+      await flick(-150);
+      await go(page, 2500);
+      await click(page, await ui(page, named('sell_bread')), 400);
+      expect(String(await page.evaluate('window.hlSold')) === 'bread,5', `${w}: амбар — товар из нижнего ряда продаётся`);
+      await shot(page, `scroll-barn-end-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      for (const [name, open] of [['stars', 'stars()'], ['garage', 'garage()']]) {
+        await run(open);
+        const from = await pos();
+        await shot(page, `scroll-${name}-${w}`);
+        await flick(name === 'stars' ? 150 : -150);
+        await go(page, 2500);
+        expect((await pos()) !== from, `${w}: ${name} — список едет`);
+        await shot(page, `scroll-${name}-2-${w}`);
+        await page.keyboard.press('Escape');
+        await go(page, 400);
+      }
+      await page.context().close();
+    });
+    await Promise.all(scroll);
+    if (part === 'scroll') throw 0;
     const store = only('store').map(async (size) => {
       const w = size.width;
       const save: SaveData = { ...emptySave(), level: 16, coins: 300, farmerSeen: 9 };
@@ -731,8 +834,9 @@ try {
       expect(await page.evaluate(() => !(window as any).game.scene.getScene('Farm').children.getByName('gift')), `${w}: кнопка набора исчезла`);
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').garage());
       await go(page, 500);
-      // Стрелка «дальше» стоит в списке перед подписью страницы.
-      await click(page, await ui(page, "(() => { let b; const walk = (o) => { if (o.text === '1/2') b = o; (o.list || []).forEach(walk); }; s.children.list.forEach(walk); const l = b.parentContainer.list; return l[l.indexOf(b) - 1]; })()"));
+      // Особые модели — в конце списка.
+      await page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).scrollTo(1e6), named('list'));
+      await go(page, 100);
       await shot(page, `garage2-${w}`);
       // Победа: ×2 урожая за ролик.
       await page.evaluate(() => {
@@ -882,6 +986,8 @@ try {
         if (lang === LANGS[0]) await shot(page, `lang-settings-${w}`);
         await click(page, await ui(page, named('set_language')), 600);
         if (lang === LANGS[0]) await shot(page, `lang-list-${w}`);
+        await draw(page);
+        await page.evaluate(([q, lang]) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).reveal(lang), [named('list'), lang]);
         await draw(page);
         const at = await ui(page, named(`lang_${lang}`));
         await page.mouse.click(at.x, at.y);

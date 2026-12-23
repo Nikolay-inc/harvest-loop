@@ -19,6 +19,7 @@ import { addItemImage } from './itemArt';
 import { addButton, addCloseButton, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, type Button, type ButtonKind, type Window } from './kit';
 import { addFlow, addRewardRow } from './rewardRow';
 import { spanText } from '../farm/time';
+import { addScrollList } from './scrollList';
 import { addTimer } from './timer';
 import { TYPE } from './typo';
 import { currentView } from './viewport';
@@ -76,65 +77,64 @@ function effect(b: Pick<Building, 'type' | 'lv'>): { icon: IconName; text: strin
 // ── Магазин ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type ShopTab = 'build' | 'deco' | 'stock';
-/** Последняя открытая вкладка и страница — чтобы вернуться туда же. */
-const memory: { tab: ShopTab; page: Record<ShopTab, number> } = { tab: 'build', page: { build: 0, deco: 0, stock: 0 } };
+/** Последняя открытая вкладка и место в списке — чтобы после покупки вернуться туда же. Другая вкладка — с начала. */
+const memory: { tab: ShopTab; pos: number } = { tab: 'build', pos: 0 };
+const showTab = (tab: ShopTab) => {
+  if (tab !== memory.tab) memory.pos = 0;
+  memory.tab = tab;
+};
 
 export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType): void; unstore(index: number): void }, tab?: ShopTab): Window {
   const view = currentView(scene);
   const h = Math.min(1560, view.h - 240);
   const win = openWindow(scene, { w: 1010, h, title: t('shop_title') });
   const c = win.content;
-  if (tab) memory.tab = tab;
+  if (tab) showTab(tab);
   const body = scene.add.container(0, 0);
   c.add(body);
   const top = -h / 2 + 60;
-  const rows = h > 1450 ? 3 : 2;
   const cardW = 440;
-  const cardH = Math.min(360, (h - 420) / rows - 16);
+  // Карточке постройки нужна строка «вход → выход» — она выше.
+  let cardH = 0;
+  const list = addScrollList(scene, 0, top + 130, 940, h - 278, (pos) => (memory.pos = pos));
+  c.add(list);
 
   const draw = () => {
     body.removeAll(true);
     (['build', 'deco', 'stock'] as ShopTab[]).forEach((k, i) =>
       body.add(button(scene, (i - 1) * 300, top + 60, t(`tab_${k}`), () => {
-        memory.tab = k;
+        showTab(k);
         draw();
       }, 286, memory.tab === k ? 'orange' : 'cream', 104)),
     );
-    const list = cards();
-    const pages = Math.max(1, Math.ceil(list.length / (rows * 2)));
-    const page = Math.min(memory.page[memory.tab], pages - 1);
-    if (!list.length) body.add(text(scene, 0, 0, t('stock_empty')).setWordWrapWidth(760));
-    list.slice(page * rows * 2, (page + 1) * rows * 2).forEach((make, i) => {
-      const card = scene.add.container((i % 2 ? 1 : -1) * (cardW / 2 + 12), top + 150 + cardH / 2 + Math.floor(i / 2) * (cardH + 16));
-      make(card);
-      body.add(card);
-    });
-    if (pages > 1) {
-      const y = h / 2 - 125;
-      const go = (n: number) => () => {
-        memory.page[memory.tab] = n;
-        draw();
-      };
-      const prev = addRoundButton(scene, -170, y, 'back', go(page - 1), 56);
-      const next = addRoundButton(scene, 170, y, 'back', go(page + 1), 56);
-      (next.list[next.list.length - 1] as Phaser.GameObjects.Image).setScale(-(next.list[next.list.length - 1] as Phaser.GameObjects.Image).scaleX, (next.list[next.list.length - 1] as Phaser.GameObjects.Image).scaleY);
-      prev.setEnabled(page > 0);
-      next.setEnabled(page < pages - 1);
-      body.add([prev, next, text(scene, 0, y, `${page + 1}/${pages}`)]);
-    }
+    cardH = memory.tab === 'build' ? 480 : 360;
+    const all = cards();
+    const was = memory.pos;
+    list.reset();
+    if (!all.length) body.add(text(scene, 0, 0, t('stock_empty')).setWordWrapWidth(760));
+    all.forEach(([key, make], i) =>
+      list.item(14 + Math.floor(i / 2) * (cardH + 18), cardH, () => {
+        const card = scene.add.container((i % 2 ? 1 : -1) * (cardW / 2 + 11), 0);
+        make(card);
+        return card;
+      }, key),
+    );
+    list.finish(28 + Math.ceil(all.length / 2) * (cardH + 18));
+    list.scrollTo(was);
   };
 
   const base = (card: Phaser.GameObjects.Container, type: ItemType, name: string, dim: boolean) => {
     const g = scene.add.graphics();
     g.fillStyle(0xcfae7c, 1).fillRoundedRect(-cardW / 2, -cardH / 2, cardW, cardH, 26);
     g.fillStyle(dim ? 0xefe3cc : 0xfffdf6, 1).fillRoundedRect(-cardW / 2 + 4, -cardH / 2 + 4, cardW - 8, cardH - 12, 23);
-    g.fillStyle(0xa8d86c, dim ? 0.3 : 0.75).fillEllipse(-105, 40, 190, 74);
-    const img = addItemImage(scene, -105, -14, type, Math.min(def(type).kind === 'deco' || canUpgrade(type) ? 190 : 140, cardH - 170));
+    const y = -cardH / 2 + 166;
+    g.fillStyle(0xa8d86c, dim ? 0.3 : 0.75).fillEllipse(-105, y + 54, 190, 74);
+    const img = addItemImage(scene, -105, y, type, def(type).kind === 'deco' || canUpgrade(type) ? 190 : 140);
     if (dim) img.setTint(0x9a9a9a).setAlpha(0.8);
     card.add([g, img, fitText(text(scene, 0, -cardH / 2 + 36, name), cardW - 40)]);
   };
 
-  const cards = (): ((c: Phaser.GameObjects.Container) => void)[] => {
+  const cards = (): [string, (c: Phaser.GameObjects.Container) => void][] => {
     if (memory.tab === 'stock') {
       // Одинаковые предметы — одной карточкой с числом.
       const groups = new Map<string, { index: number; type: ItemType; lv: number; n: number }>();
@@ -144,28 +144,31 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
         if (g) g.n++;
         else groups.set(key, { index, type: typeOf(it), lv: it.lv, n: 1 });
       });
-      return [...groups.values()].map((g) => (card) => {
+      return [...groups].map(([key, g]) => [key, (card) => {
         base(card, g.type, itemName(g.type), false);
         card.add(text(scene, 110, -30, `×${g.n}`, TYPE.number));
         if (g.lv > 1) pair(scene, card, 110, 30, 'star', String(g.lv));
         card.add(button(scene, 0, cardH / 2 - 62, t('place'), () => (win.close(), on.unstore(g.index)), 380, 'green', 92));
-      });
+      }]);
     }
     // Один список по уровню, с которого продаётся: купленное и доступное сверху, ближайшее закрытое — следом.
-    const list = (memory.tab === 'build' ? SHOP_BUILD : SHOP_DECO).slice().sort((a, b) => def(a).level - def(b).level);
-    return list.map((type) => (card) => {
+    const types = (memory.tab === 'build' ? SHOP_BUILD : SHOP_DECO).slice().sort((a, b) => def(a).level - def(b).level);
+    return types.map((type) => [type, (card) => {
       const why = whyNot(d, type);
       const it = def(type);
       base(card, type, itemName(type), why === 'level');
-      // Производство: «вход → выход» значками, за какое время — строкой ниже.
+      // Справа от рисунка — за какое время и сколько уже стоит; под рисунком крупно — «вход → выход» или что даёт.
       const e = effect({ type, lv: 1 });
       const flow = flowOf({ type, lv: 1 });
       const timed = flow?.time ?? it.period;
-      if (flow) card.add(addFlow(scene, 100, -54, flow.ins, flow.out, 66, 200));
-      else if (e) pair(scene, card, 105, -54, e.icon, timed ? '+1' : e.text, TYPE.body, 210);
-      if (timed) card.add(fitText(text(scene, 105, 6, spanText(timed * 1000), TYPE.caption + 3), 210));
+      const mid = -cardH / 2 + 150;
+      if (memory.tab !== 'build') {
+        if (e) pair(scene, card, 105, mid - 8, e.icon, e.text, TYPE.body, 210);
+      } else if (flow) card.add(addFlow(scene, 0, 72, flow.ins, flow.out, 92, 400));
+      else if (e) pair(scene, card, 0, 72, e.icon, timed ? '+1' : e.text, TYPE.number, 400);
+      if (timed) card.add(fitText(text(scene, 105, mid - 14, spanText(timed * 1000), TYPE.body), 210));
       const max = limitOf(d, type);
-      if (Number.isFinite(max)) card.add(text(scene, 105, 50, `${owned(d, type)}/${max}`, TYPE.caption + 3));
+      if (Number.isFinite(max)) card.add(text(scene, 105, mid + (timed ? 50 : e && memory.tab !== 'build' ? 58 : 14), `${owned(d, type)}/${max}`, TYPE.body));
       const y = cardH / 2 - 62;
       if (why === 'level') return pair(scene, card, 0, y, 'lock', t('from_level', { n: it.level }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));
@@ -173,7 +176,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       pair(scene, b, 0, -4, currency(type) === 'harvest' ? 'harvest' : 'coin', String(priceOf(d, type)), TYPE.number, 340, true);
       if (why) b.setEnabled(false);
       card.add(b);
-    });
+    }]);
   };
   draw();
   return win;
@@ -302,11 +305,12 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
   const win = openWindow(scene, { w: 1010, h, title: itemName(at) });
   const top = -h / 2;
   const [cw, ch] = [298, 300];
-  let page = 0;
+  const list = addScrollList(scene, 0, top + 240, 960, h - 600);
+  win.content.add(list);
   const update = live(
     scene,
     win,
-    () => ((d) => JSON.stringify([d.barn, d.harvest >= (barnPrice(d) ?? 0), barnLevel(d), page]))(SaveService.load()),
+    () => ((d) => JSON.stringify([d.barn, d.harvest >= (barnPrice(d) ?? 0), barnLevel(d)]))(SaveService.load()),
     (c) => {
       const d = SaveService.load();
       const [used, size] = [barnUsed(d), barnSize(d)];
@@ -316,11 +320,9 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
       c.add(text(scene, bx, top + 126, `${used}/${size}`, TYPE.number, true).setColor(used > size ? '#ffd0c0' : '#ffffff'));
       if (bonus) pair(scene, c, 330, top + 130, 'harvest', `+${bonus}%`, TYPE.body, 220);
       c.add(fitText(text(scene, 0, top + 205, t(used ? 'barn_note' : 'barn_empty'), TYPE.caption + 5), 880));
-      const list = GOODS.filter((g) => have(d, g));
-      const pages = Math.max(1, Math.ceil(list.length / 9));
-      page = Math.min(page, pages - 1);
-      list.slice(page * 9, page * 9 + 9).forEach((g, i) => {
-        const [x, y] = [((i % 3) - 1) * (cw + 14), top + 395 + Math.floor(i / 3) * (ch + 12)];
+      const goods = GOODS.filter((g) => have(d, g));
+      const make = (g: Good, x: number) => () => {
+        const [y, c] = [0, scene.add.container(0, 0)];
         const n = have(d, g);
         c.add([card(scene, x, y, cw, ch), addGood(scene, x - 58, y - 62, g, 124), text(scene, x + 72, y - 72, `×${n}`, TYPE.number)]);
         c.add(fitText(text(scene, x, y + 26, goodName(g), TYPE.caption + 4), cw - 30));
@@ -337,18 +339,12 @@ export function openBarn(scene: Phaser.Scene, at: 'barn' | 'stall', on: { sell(g
           sale(-74, 126, 1, 'cream', `sell1_${g}`);
           sale(64, 146, n, 'orange', `sell_${g}`);
         }
-      });
+        return c;
+      };
+      list.reset();
+      goods.forEach((g, i) => list.item(4 + Math.floor(i / 3) * (ch + 12), ch, make(g, ((i % 3) - 1) * (cw + 14)), g));
+      list.finish(Math.ceil(goods.length / 3) * (ch + 12));
       const y = h / 2 - 290;
-      if (pages > 1)
-        for (const [dx, step] of [[-380, -1], [380, 1]] as const) {
-          const b = addRoundButton(scene, dx, y + 10, 'back', () => {
-            page += step;
-            update();
-          }, 50);
-          if (step > 0) (b.list[b.list.length - 1] as Phaser.GameObjects.Image).scaleX *= -1;
-          b.setEnabled(page + step >= 0 && page + step < pages);
-          c.add(b);
-        }
       const price = barnPrice(d);
       if (price === null) c.add(fitText(text(scene, 0, y + 6, t('max_level')), 600));
       else upgradeButton(scene, c, d, price, y, 640, () => (win.close(), on.upgrade()), t('barn_more', { n: BARN.perLevel }));
@@ -423,9 +419,10 @@ export function openCraft(scene: Phaser.Scene, id: string, on: ItemHooks & { cra
 export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; drop(i: number): void; move(): void }): Window {
   const n = orderSlots(SaveService.load());
   const row = 236;
-  const h = 330 + n * row;
+  const h = Math.min(330 + n * row, currentView(scene).h - 240);
   const win = openWindow(scene, { w: 1020, h, title: itemName('orders') }).setName('orders') as Window;
-  const top = -h / 2;
+  const list = addScrollList(scene, 0, -h / 2 + 116, 960, h - 280);
+  win.content.add(list);
   const update = live(
     scene,
     win,
@@ -433,14 +430,14 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
       const d = SaveService.load();
       return JSON.stringify([d.barn, d.orders.list.map((o) => [o.want, o.coins])]);
     },
-    (c) => {
+    () => {
       const d = SaveService.load();
-      for (let i = 0; i < n; i++) {
-        const y = top + 230 + i * row;
+      const make = (i: number) => () => {
+        const [y, c] = [0, scene.add.container(0, 0)];
         const o = d.orders.list[i];
         if (!o?.want.length) {
           c.add([card(scene, 0, y, 930, row - 18, true), addTimer(scene, 0, y - 4, () => (o?.at ?? 0) - farmNow(), { size: TYPE.body, max: 820, wrap: (time) => t('order_soon', { time }) })]);
-          continue;
+          return c;
         }
         const ok = canFill(d, o);
         c.add(card(scene, 0, y, 930, row - 18, false, ok ? 0x6fbf3a : undefined));
@@ -454,7 +451,11 @@ export function openOrders(scene: Phaser.Scene, on: { fill(i: number): void; dro
           on.drop(i);
           update();
         }, 36)]);
-      }
+        return c;
+      };
+      list.reset();
+      for (let i = 0; i < n; i++) list.item(i * row, row, make(i), String(i));
+      list.finish(n * row);
     },
   );
   win.content.add(button(scene, 0, h / 2 - 105, t('move'), () => (win.close(), on.move()), 420, 'cream', 100));

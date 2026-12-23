@@ -52,6 +52,7 @@ import { timeText } from '../farm/time';
 import { addTimer } from '../ui/timer';
 import { openFarmer, openGarage, openQuests, openReward, openStars, tractorName } from '../ui/progressWindows';
 import { C, FONT, W } from '../ui/theme';
+import type { ScrollList } from '../ui/scrollList';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 import { versionLabel } from '../version';
@@ -1217,6 +1218,8 @@ export class FarmScene extends Phaser.Scene {
 
   private shop(tab?: ShopTab) {
     openShop(this, this.save, { buy: (type) => this.startGhost(type), unstore: (i) => this.startGhost(F.typeOf(this.save.inventory[i]), i) }, tab);
+    // Урок ведёт к курятнику — он должен быть виден.
+    if (this.coach?.name === 'shop') (this.named('list') as ScrollList | null)?.reveal('coop');
   }
 
   private startGhost(type: ItemType, stock?: number, near?: { x: number; y: number }) {

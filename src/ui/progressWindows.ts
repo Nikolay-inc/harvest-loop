@@ -12,11 +12,12 @@ import { SaveService, type SaveData } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
 import { button, fitText, itemName, openWindow, pair, text } from './farmWindows';
 import { pop, pulse, shake } from './juice';
-import { addIcon, addProgressBar, addRoundButton, addStar, labelStyle, type Window } from './kit';
+import { addIcon, addProgressBar, addStar, labelStyle, type Window } from './kit';
 import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { sparkles } from './particles';
 import { addRewardRow, gainsOf } from './rewardRow';
+import { addScrollList } from './scrollList';
 import { addSkin } from './tractorSkins';
 import { addTimer } from './timer';
 import { TYPE } from './typo';
@@ -30,18 +31,6 @@ function plate(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, 
   g.fillStyle(edge, 1).fillRoundedRect(x - w / 2, y - h / 2, w, h, 26);
   g.fillStyle(dim ? 0xefe3cc : 0xfffdf6, 1).fillRoundedRect(x - w / 2 + 5, y - h / 2 + 5, w - 10, h - 13, 22);
   c.add(g);
-}
-
-/** Стрелки страниц: «‹ 1/3 ›». */
-function pager(scene: Phaser.Scene, c: Phaser.GameObjects.Container, y: number, page: number, pages: number, go: (n: number) => void) {
-  if (pages < 2) return;
-  const prev = addRoundButton(scene, -170, y, 'back', () => go(page - 1), 56);
-  const next = addRoundButton(scene, 170, y, 'back', () => go(page + 1), 56);
-  const arrow = next.list[next.list.length - 1] as Phaser.GameObjects.Image;
-  arrow.setScale(-arrow.scaleX, arrow.scaleY);
-  prev.setEnabled(page > 0);
-  next.setEnabled(page < pages - 1);
-  c.add([prev, next, text(scene, 0, y, `${page + 1}/${pages}`)]);
 }
 
 // ── Награда ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -116,20 +105,16 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
     c.add([bar, text(scene, 60, top + 146, `${have}/${CHEST.stars}`, TYPE.body, true), addIcon(scene, 350, top + 146, 'star', 76)]);
   }
   c.add(fitText(text(scene, 0, top + 285, t('replay_note'), TYPE.caption + 4), 860));
-  // Пройденные уровни: последняя страница — свежие.
-  const body = scene.add.container(0, 0);
-  c.add(body);
+  // Пройденные уровни; список открывается на последних.
   const cols = 5;
-  const rows = Math.max(3, Math.floor((h - 590) / 168));
   const last = Object.keys(d.stars).length ? Math.max(...Object.keys(d.stars).map(Number)) : 0;
-  const pages = Math.max(1, Math.ceil(last / (cols * rows)));
-  const draw = (page: number) => {
-    body.removeAll(true);
-    for (let i = 0; i < cols * rows; i++) {
-      const n = page * cols * rows + i + 1;
-      if (n > last) break;
+  if (last) {
+    const list = addScrollList(scene, 0, top + 325, 900, h - 460);
+    c.add(list);
+    const row = 168;
+    const make = (n: number, x: number) => () => {
       const got = d.stars[n] ?? 0;
-      const cell = scene.add.container(((i % cols) - (cols - 1) / 2) * 172, top + 400 + Math.floor(i / cols) * 168);
+      const cell = scene.add.container(x, 0);
       plate(scene, cell, 0, 0, 158, 152, false, got === 3 ? 0xf0b429 : 0xcfae7c);
       cell.add(text(scene, 0, -26, String(n), TYPE.number));
       for (let k = 0; k < 3; k++) cell.add(addStar(scene, (k - 1) * 43, 34, 42, k < got));
@@ -138,12 +123,13 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
         win.close();
         on.play(n);
       });
-      body.add(cell);
-    }
-    pager(scene, body, h / 2 - 115, page, pages, draw);
-  };
-  if (last) draw(pages - 1);
-  else body.add(text(scene, 0, top + 520, t('stars_empty')).setWordWrapWidth(740));
+      return cell;
+    };
+    for (let i = 0; i < last; i++) list.item(8 + Math.floor(i / cols) * row, 152, make(i + 1, ((i % cols) - (cols - 1) / 2) * 172), String(i + 1));
+    list.finish(Math.ceil(last / cols) * row);
+    list.scrollTo(Infinity);
+  }
+  else c.add(text(scene, 0, top + 520, t('stars_empty')).setWordWrapWidth(740));
   return win;
 }
 
@@ -238,7 +224,6 @@ export const questText = (q: { id: string; goal: number }) => {
 
 let lookCrop = 0;
 /** Коллекция тракторов: тап — выбрать свою, купить за монеты или узнать, где взять. */
-let garagePage = 0;
 export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void; buy(id: TractorId): void; how(text: string): void; /** Показывать ли особую модель, которой ещё нет. */ special(id: TractorId): boolean; shop(): void }): Window {
   const view = currentView(scene);
   const h = Math.min(1560, view.h - 240);
@@ -249,21 +234,20 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
   const crop = CROPS[lookCrop++ % CROPS.length];
   const top = -h / 2 + 70;
   const cw = 298;
-  const ch = Math.min(335, (h - 330) / 4 - 14);
+  const ch = 340;
+  const list = addScrollList(scene, 0, top + 85, 960, h - 220);
+  c.add(list);
   const draw = () => {
     body.removeAll(true);
     const d = SaveService.load();
     body.add(fitText(text(scene, 0, top + 45, t('garage_note', { n: d.tractorsOwned.filter((id) => COLLECTION.includes(id as TractorId)).length, all: COLLECTION.length }), TYPE.caption + 4), 880));
-    // Обычные модели — первой страницей; особые (набор, события) — отдельной, если такая есть или продаётся.
+    // Обычные модели, за ними — особые (набор, события): те, что есть или продаются.
     const special = TRACTOR_IDS.filter((id) => !COLLECTION.includes(id) && (d.tractorsOwned.includes(id) || on.special(id)));
-    const pages = special.length ? 2 : 1;
-    const page = Math.min(garagePage, pages - 1);
-    if (pages > 1) pager(scene, body, h / 2 - 125, page, pages, (n) => ((garagePage = n), draw()));
-    (page ? special : COLLECTION).forEach((id, i) => {
+    const make = (id: TractorId, x: number) => () => {
       const own = d.tractorsOwned.includes(id);
       const used = d.tractorSkin === id;
       const way = wayOf(id);
-      const card = scene.add.container(((i % 3) - 1) * (cw + 14), top + 95 + ch / 2 + Math.floor(i / 3) * (ch + 14));
+      const card = scene.add.container(x, 0);
       plate(scene, card, 0, 0, cw, ch, !own, used ? 0x6fbf3a : 0xcfae7c);
       card.add(addSkin(scene, id, crop, 'tractor', ch - 172).setY(-4).setAlpha(own ? 1 : 0.6));
       card.add(fitText(text(scene, 0, -ch / 2 + 34, tractorName(id), TYPE.caption + 6), cw - 34));
@@ -291,8 +275,14 @@ export function openGarage(scene: Phaser.Scene, on: { pick(id: TractorId): void;
         shake(scene, card, 8);
         on.how(way.by === 'stars' ? t('tractor_need_stars', { n: way.n }) : t(way.by === 'event' ? 'tractor_need_event' : 'tractor_need_chest'));
       });
-      body.add(card);
-    });
+      return card;
+    };
+    const all = [...COLLECTION, ...special];
+    const was = list.pos;
+    list.reset();
+    all.forEach((id, i) => list.item(8 + Math.floor(i / 3) * (ch + 14), ch, make(id, ((i % 3) - 1) * (cw + 14)), id));
+    list.finish(16 + Math.ceil(all.length / 3) * (ch + 14));
+    list.scrollTo(was);
   };
   draw();
   return win;
