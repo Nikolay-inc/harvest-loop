@@ -400,7 +400,7 @@
   "starter_left": "Liko laiko: {time}",
   "offer_title": "Tik tau",
   "offer_back": "Sveiki sugrįžę!",
-  "offer_left": "Baigsis po {time}",
+  "offer_left": "Liko laiko: {time}",
   "offer_deal": "{n}× įprastų rinkinių vertė",
   "noads_note": "Žaisk be reklamos pertraukų. Vaizdo įrašai už prizą lieka pasirenkami",
   "later": "Ne dabar",

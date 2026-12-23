@@ -20,15 +20,15 @@ describe('ролики за награду', () => {
     for (let i = 0; i < 5; i++) recordRewarded(d, 'speed_up', DAY, NOW);
     expect(rewardedLeft(d, 'double_harvest', DAY)).toBe(AD_RULES.daily - 11);
   });
-  it('клевер за ролик — три раза в день', () => {
+  it('клевер за ролик — раз в день', () => {
     const d = emptySave();
-    const left = [0, 1, 2, 3].map(() => {
+    const left = [0, 1].map(() => {
       const n = rewardedLeft(d, 'gems', DAY);
       if (n) recordRewarded(d, 'gems', DAY, NOW);
       return n;
     });
-    expect(left).toEqual([3, 2, 1, 0]);
-    expect(rewardedLeft(d, 'gems', '2026-12-23')).toBe(3);
+    expect(left).toEqual([1, 0]);
+    expect(rewardedLeft(d, 'gems', '2026-12-23')).toBe(1);
   });
 });
 

@@ -400,7 +400,7 @@
   "starter_left": "Tempo rimasto: {time}",
   "offer_title": "Solo per te",
   "offer_back": "Bentornato!",
-  "offer_left": "Scade tra {time}",
+  "offer_left": "Tempo rimasto: {time}",
   "offer_deal": "{n}× il valore dei pacchetti normali",
   "noads_note": "Gioca senza interruzioni pubblicitarie. I video premio restano facoltativi",
   "later": "Non ora",

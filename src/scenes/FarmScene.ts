@@ -317,7 +317,8 @@ export class FarmScene extends Phaser.Scene {
     const flag = `pass_end_${this.save.pass.season}`;
     if (this.passClock && !this.save.flags[flag] && this.settled && !this.coach && this.calm()) {
       SaveService.update((d) => void (d.flags[flag] = true));
-      this.say(t('pass_ending'));
+      // Напоминание одно за сезон — держим дольше обычной подсказки, чтобы успели прочитать.
+      this.say(t('pass_ending'), 4500);
       jump(this, this.passBtn!, 0.25);
     }
   }
@@ -720,10 +721,10 @@ export class FarmScene extends Phaser.Scene {
     c.once('destroy', () => this.toast === c && (this.toast = null));
   }
 
-  private say(text: string | (() => string)) {
+  private say(text: string | (() => string), hold = 1700) {
     this.toast?.destroy();
     const live = typeof text === 'string' ? null : text;
-    const toast = addToast(this, W / 2, this.toastY, live?.() ?? (text as string), 1700);
+    const toast = addToast(this, W / 2, this.toastY, live?.() ?? (text as string), hold);
     if (live) {
       const label = toast.getAll().find((o) => o.type === 'Text') as Phaser.GameObjects.Text;
       const ev = this.time.addEvent({ delay: 200, loop: true, callback: () => void label.setText(live()) });

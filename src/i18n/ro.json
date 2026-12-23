@@ -400,7 +400,7 @@
   "starter_left": "Timp rămas: {time}",
   "offer_title": "Doar pentru tine",
   "offer_back": "Bine ai revenit!",
-  "offer_left": "Expiră în {time}",
+  "offer_left": "Timp rămas: {time}",
   "offer_deal": "De {n}× valoarea pachetelor obișnuite",
   "noads_note": "Joacă fără pauze de reclame. Clipurile cu premii rămân opționale",
   "later": "Nu acum",

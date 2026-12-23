@@ -400,7 +400,7 @@
   "starter_left": "Še: {time}",
   "offer_title": "Samo zate",
   "offer_back": "Dobrodošli nazaj!",
-  "offer_left": "Konec čez {time}",
+  "offer_left": "Še: {time}",
   "offer_deal": "{n}× vrednost običajnih paketov",
   "noads_note": "Igraj brez oglasnih premorov. Videi za nagrado ostanejo po želji",
   "later": "Ne zdaj",

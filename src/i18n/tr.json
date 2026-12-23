@@ -400,7 +400,7 @@
   "starter_left": "Kalan süre: {time}",
   "offer_title": "Sana özel",
   "offer_back": "Tekrar hoş geldin!",
-  "offer_left": "Bitiş: {time}",
+  "offer_left": "Kalan süre: {time}",
   "offer_deal": "Normal paketlerin {n} katı değer",
   "noads_note": "Reklam arası olmadan oyna. Ödüllü videolar isteğe bağlı kalır",
   "later": "Şimdi değil",

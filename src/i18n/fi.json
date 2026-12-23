@@ -400,7 +400,7 @@
   "starter_left": "Aikaa jäljellä: {time}",
   "offer_title": "Vain sinulle",
   "offer_back": "Tervetuloa takaisin!",
-  "offer_left": "Päättyy: {time}",
+  "offer_left": "Aikaa jäljellä: {time}",
   "offer_deal": "{n}× tavallisten pakettien arvo",
   "noads_note": "Pelaa ilman mainoskatkoja. Palkintovideot ovat yhä vapaaehtoisia",
   "later": "Ei nyt",

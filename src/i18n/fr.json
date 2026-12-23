@@ -400,7 +400,7 @@
   "starter_left": "Temps restant : {time}",
   "offer_title": "Rien que pour toi",
   "offer_back": "Bon retour !",
-  "offer_left": "Fin dans {time}",
+  "offer_left": "Temps restant : {time}",
   "offer_deal": "{n}× la valeur des packs habituels",
   "noads_note": "Joue sans coupures pub. Les vidéos à récompense restent au choix",
   "later": "Plus tard",

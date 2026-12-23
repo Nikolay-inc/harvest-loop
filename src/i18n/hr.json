@@ -400,7 +400,7 @@
   "starter_left": "Preostalo: {time}",
   "offer_title": "Samo za tebe",
   "offer_back": "Dobro došli natrag!",
-  "offer_left": "Završava za {time}",
+  "offer_left": "Preostalo: {time}",
   "offer_deal": "{n}× vrijednost običnih paketa",
   "noads_note": "Igraj bez prekida za oglase. Videi za nagradu ostaju po želji",
   "later": "Ne sada",

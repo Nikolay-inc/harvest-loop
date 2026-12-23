@@ -400,7 +400,7 @@
   "starter_left": "Zostáva: {time}",
   "offer_title": "Len pre teba",
   "offer_back": "Vitaj späť!",
-  "offer_left": "Končí o {time}",
+  "offer_left": "Zostáva: {time}",
   "offer_deal": "{n}× hodnota bežných balíčkov",
   "noads_note": "Hraj bez reklamných prestávok. Videá za odmenu len keď chceš",
   "later": "Teraz nie",

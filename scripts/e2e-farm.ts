@@ -1266,10 +1266,10 @@ try {
       await shot(page, `bought-${w}`);
       expect((await state(page)).gems === 60, `${w}: горсть клевера куплена`);
       await click(page, await label(page, 'Забрать'), 600);
-      // Клевер за ролики — три в день; «Заработай на Ярмарке» закрывает магазин и открывает её.
+      // Клевер за ролик — раз в день; «Заработай на Ярмарке» закрывает магазин и открывает её.
       await click(page, await ui(page, "s.children.getByName('gems')"));
-      for (let i = 0; i < 4; i++) await click(page, await ui(page, "s.named('ad_gems')"), 300);
-      expect((await state(page)).gems === 63, `${w}: клевер за ролики — не больше трёх в день`);
+      for (let i = 0; i < 2; i++) await click(page, await ui(page, "s.named('ad_gems')"), 300);
+      expect((await state(page)).gems === 61, `${w}: клевер за ролик — раз в день`);
       await shot(page, `store-video-${w}`);
       await click(page, await ui(page, "s.named('store_fair')"), 700);
       expect(await page.evaluate(() => ((s) => !!s.named('pass') && !s.named('store'))((window as any).game.scene.getScene('Farm'))), `${w}: из магазина — на Ярмарку`);
@@ -1282,7 +1282,7 @@ try {
       await click(page, await ui(page, "s.children.getByName('gift')"));
       await click(page, await ui(page, "s.named('iap_starter')"), 700);
       const d = await state(page);
-      expect(d.shop.starter && d.tractorsOwned.includes('red') && d.coins === 1300 && d.gems === 213, `${w}: стартовый набор выдан`);
+      expect(d.shop.starter && d.tractorsOwned.includes('red') && d.coins === 1300 && d.gems === 211, `${w}: стартовый набор выдан`);
       await click(page, await label(page, 'Забрать'), 600);
       expect(await page.evaluate(() => !(window as any).game.scene.getScene('Farm').children.getByName('gift')), `${w}: кнопка набора исчезла`);
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').garage());
@@ -1366,13 +1366,17 @@ try {
       expect((await state(back)).offer.segment === 'back', `${w}: вернулся после перерыва`);
       await shot(back, `offer-back-${w}`);
       await back.context().close();
-      // Время вышло, пока окно открыто: закрывается и окно, и кнопка. Без магазина предложений нет.
-      const late = await open(size, base({ key: 'offer_m', segment: 'small', reward: { coins: 1500, gems: 300, boosters: ['tow', 'shed'] }, shownAt: Date.now() - 7_190_000, expiresAt: Date.now() + 9000, lastDay: day(0), lastAutoShowDay: day(0), seen: Date.now() }), 'ru', '&coach=off&store=fake');
+      // Время вышло, пока окно открыто: закрывается и окно, и кнопка. Запас 40 с — на медленную машину; ждать их
+      // незачем, часы страницы переводим вперёд. Без магазина предложений нет.
+      const late = await open(size, base({ key: 'offer_m', segment: 'small', reward: { coins: 1500, gems: 300, boosters: ['tow', 'shed'] }, shownAt: Date.now() - 7_160_000, expiresAt: Date.now() + 40_000, lastDay: day(0), lastAutoShowDay: day(0), seen: Date.now() }), 'ru', '&coach=off&store=fake');
       await go(late, 1500);
       expect(!(await has(late, 'offer')), `${w}: второй раз само не открывается`);
       await click(late, await ui(late, "s.children.getByName('offer_btn')"), 700);
       await shot(late, `offer-m-${w}`);
-      await late.waitForTimeout(Math.max(0, (await state(late)).offer.expiresAt - Date.now()) + 200);
+      await late.evaluate(() => {
+        const real = Date.now.bind(Date);
+        Date.now = () => real() + 41_000;
+      });
       await go(late, 2500);
       expect(!(await has(late, 'offer')) && !(await has(late, 'offer_btn')) && (await state(late)).offer.dismissStreak === 1, `${w}: время вышло — предложение снято`);
       await late.context().close();
@@ -1500,6 +1504,7 @@ try {
       const old = (days: number): SaveData => ({ ...save, pass: { ...save.pass, start: dayKey(Date.now() - days * 86_400_000), points: 3 * PASS.perTier, seen: Date.now() - 60_000 } });
       const late = await open(size, old(26));
       await go(late, 2600);
+      expect(await late.evaluate(() => (window as any).game.scene.getScene('Farm').toast?.alpha === 1), `${w}: «Ярмарка скоро закроется» — плашка видна целиком`);
       await shot(late, `pass-late-${w}`);
       expect((await state(late)).flags.pass_end_1 === true, `${w}: напомнили о конце ярмарки`);
       await late.context().close();

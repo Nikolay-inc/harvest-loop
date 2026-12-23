@@ -72,7 +72,7 @@ export const REMOTE = {
   gems_chest_min: [2, 1, 100],
   gems_chest_max: [5, 1, 100],
   gems_ad: [1, 0, 100],
-  gems_ad_daily: [3, 0, 20],
+  gems_ad_daily: [1, 0, 20],
   gems_farmer: [2, 0, 100],
   gems_farmer_every: [5, 1, 30],
   gems_pack_starter: [150, 1, 100_000],

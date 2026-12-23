@@ -360,6 +360,8 @@ const fairs = Array.from({ length: 12 }, (_, i) => [play(PER_DAY, 7 + 31 * i, tr
 const passDay = Math.round(mean(fairs.map(([f]) => f.full || 99)));
 const passTier = Math.round(mean(fairs.map(([, s]) => s.tier)));
 const freeGems = Math.round(mean(fairs.map(([f]) => f.gems)));
+/** То же с роликом за клевер каждый день: «около 70» — с допуском в пару штук. */
+const adGems = freeGems + PASS.days * AD_RULES.places.gems * GEMS.ad;
 const [quick, long] = [Math.min(...waits), Math.max(...waits)].map((x) => Math.round(x * 10) / 10);
 const first = (w: string) => log.find((e) => e.what === w);
 const sold = BUILD.map((t) => def(t).level).sort((a, b) => a - b);
@@ -381,7 +383,7 @@ const goals: [string, boolean][] = [
   [`монеты тратятся: на руках к 90-му уровню ${m90.coins} из ${total} (цель — меньше трети)`, m90.coins * 3 < total],
   [`«Ярмарку» обычный игрок закрывает на ${passDay}-й день из ${PASS.days} (цель — 22–25)`, passDay >= 22 && passDay <= 25],
   [`неторопливый (${SLOW} уровня в день) доходит до ${passTier}-й ступени из ${PASS.tiers} (цель — 20–24)`, passTier >= 20 && passTier <= 24],
-  [`клевера за сезон без покупок и роликов — ${freeGems}, с тремя роликами каждый день (только в приложениях) — ${freeGems + PASS.days * AD_RULES.places.gems * GEMS.ad} (цель — не больше 50: набор за $0.99 остаётся осмысленным)`, freeGems <= 50],
+  [`клевера за сезон без покупок и роликов — ${freeGems}, со всеми роликами (${AD_RULES.places.gems} в день, только в приложениях) — ${adGems} (цель — не больше 50 и около 70: набор за $0.99 остаётся осмысленным)`, freeGems <= 50 && adGems <= 73],
   [`к 60-му уровню на руках ${marks[60].coins} из ${marks[60].total} монет, у неторопливого ${slow.marks[60].coins} из ${slow.marks[60].total} (цель — не больше четверти)`, [marks, slow.marks].every((m) => m[60].coins * 4 <= m[60].total)],
   [`неторопливый игрок (${SLOW} уровня в день, ${slow.marks[90].day} дней): на руках ${slow.marks[90].coins} из ${slow.total} (цель — меньше трети)`, slow.marks[90].coins * 3 < slow.total],
 ];

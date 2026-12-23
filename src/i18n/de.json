@@ -400,7 +400,7 @@
   "starter_left": "Noch: {time}",
   "offer_title": "Nur für dich",
   "offer_back": "Willkommen zurück!",
-  "offer_left": "Endet in {time}",
+  "offer_left": "Noch: {time}",
   "offer_deal": "{n}× so viel wert wie normale Pakete",
   "noads_note": "Spiel ohne Werbepausen. Belohnungsvideos bleiben freiwillig",
   "later": "Jetzt nicht",

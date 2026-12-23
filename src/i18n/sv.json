@@ -400,7 +400,7 @@
   "starter_left": "Tid kvar: {time}",
   "offer_title": "Bara för dig",
   "offer_back": "Välkommen tillbaka!",
-  "offer_left": "Slutar om {time}",
+  "offer_left": "Tid kvar: {time}",
   "offer_deal": "{n}× värdet av vanliga paket",
   "noads_note": "Spela utan reklampauser. Belöningsfilmer är fortfarande frivilliga",
   "later": "Inte nu",

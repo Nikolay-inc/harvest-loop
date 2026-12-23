@@ -400,7 +400,7 @@
   "starter_left": "Tempo restante: {time}",
   "offer_title": "Só para você",
   "offer_back": "Que bom ter você!",
-  "offer_left": "Termina em {time}",
+  "offer_left": "Tempo restante: {time}",
   "offer_deal": "{n}× o valor dos pacotes normais",
   "noads_note": "Jogue sem pausas para anúncios. Os vídeos com prêmio continuam opcionais",
   "later": "Agora não",

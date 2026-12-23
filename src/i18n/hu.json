@@ -400,7 +400,7 @@
   "starter_left": "Hátralévő idő: {time}",
   "offer_title": "Csak neked",
   "offer_back": "Üdv újra itt!",
-  "offer_left": "Vége: {time}",
+  "offer_left": "Hátralévő idő: {time}",
   "offer_deal": "A szokásos csomagok értékének {n}×-e",
   "noads_note": "Játssz reklámszünetek nélkül. A jutalomvideók választhatók maradnak",
   "later": "Most nem",

@@ -400,7 +400,7 @@
   "starter_left": "Time left: {time}",
   "offer_title": "Just for you",
   "offer_back": "Welcome back!",
-  "offer_left": "Ends in {time}",
+  "offer_left": "Time left: {time}",
   "offer_deal": "{n}× the value of regular packs",
   "noads_note": "Play without ad breaks. Reward videos stay optional",
   "later": "Not now",

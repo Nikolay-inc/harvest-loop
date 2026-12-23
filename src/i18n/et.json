@@ -400,7 +400,7 @@
   "starter_left": "Aega jäänud: {time}",
   "offer_title": "Ainult sulle",
   "offer_back": "Tere tulemast tagasi!",
-  "offer_left": "Lõpeb: {time}",
+  "offer_left": "Aega jäänud: {time}",
   "offer_deal": "{n}× tavaliste pakkide väärtus",
   "noads_note": "Mängi ilma reklaamipausideta. Auhinnaklipid on endiselt vabatahtlikud",
   "later": "Mitte praegu",

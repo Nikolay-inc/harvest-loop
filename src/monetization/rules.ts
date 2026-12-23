@@ -27,7 +27,7 @@ export const AD_RULES = {
   graceMs: 3 * MIN,
   /** Роликов за награду в день: всего и по местам. */
   daily: 12,
-  places: { double_harvest: 5, continue: 5, speed_up: 5, free_booster: 1, gems: 3 } as Record<RewardPlace, number>,
+  places: { double_harvest: 5, continue: 5, speed_up: 5, free_booster: 1, gems: 1 } as Record<RewardPlace, number>,
 };
 
 export const SHOP_RULES = {
