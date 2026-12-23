@@ -169,6 +169,7 @@
 
 - Правила — чистые функции над `SaveData`: `src/data/chests.ts` (сундук, награды фермера, `Reward`, `grant`), `src/data/tractors.ts` (12 моделей, `TractorWay`), `src/data/quests.ts` (пул `QUESTS`, `rollQuests`, `questEvent`). Тест — `tests/progress.test.ts`. Окна — `src/ui/progressWindows.ts`.
 - Новое действие игрока, которое считает задание, — `questEvent(d, …)` в том же `SaveService.update`, где действие. Новое задание: строка в `QUESTS`, `quest_<id>` в i18n, значок в `QUEST_ICON`.
+- Сундук любой — `openChest` (`src/ui/chestScene.ts`), на ферме через `reward(…, { chest: true })`. Сцена — функция времени (`chestTime.ts`, тест на плавность), тап ускоряет время. Монеты сундука не видны в счётчике до «Забрать» (`FarmScene.held`). Проверка — `npm run e2e-farm -- chest`. Крупная вторая копия картинки с листа — `big` в манифесте.
 - Окна наград на ферме идут очередью: `FarmScene.reward(...)`; новые уровни фермера и модели выдаёт `progress()` — вызывать после действий, дающих опыт.
 - Модели тракторов — `src/ui/tractorSkins.ts`: детали на canvas поверх картинки (`SKINS`, координаты — точки картинки 169×223 и 156×203), текстура `skin:<модель>:<культура>:<звено>`. На уровне модель ставит `setTractorModel` из сохранения. Новая модель: `TRACTORS`, `SKINS`, `tractor_<id>` в i18n. Лист всех — `npm run e2e-farm -- --skins`, на уровне — `npm run e2e -- 44 --mid --skin=monster`.
 - Сохранение v3: `farmerSeen`, `chests`, у задания — `goal`.
@@ -184,7 +185,7 @@
 
 ## Звук и настройки (этап 8.5)
 
-- `src/audio/sfx.ts` — `sfx(имя)`: 21 звук (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
+- `src/audio/sfx.ts` — `sfx(имя)`: 22 звука (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
 - Окно настроек — `src/ui/settingsWindow.ts`; новая настройка — поле `Settings` и строка в `ROWS`.
 - `npm run perf` — обращения к видеокарте на кадр (до 60) и вес загрузки; вес считается по `dist/`, сначала `npm run build`.
 
@@ -192,7 +193,7 @@
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v4). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`.
 - Особые модели тракторов (`COLLECTION` их не считает) — после двенадцати обычных в `TRACTORS`, путь `shop` / `event`.
 
 ## Ежедневное и события (этап 10)

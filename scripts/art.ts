@@ -137,11 +137,14 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   }
   mkdirSync(dir, { recursive: true });
   clearOld(dir, names);
+  clearOld(dir, Object.keys(sheet.big ?? {}).map((n) => `${n}_big`));
   const scale = sheetScale(objects, size);
   let bytes = 0;
   for (let i = 0; i < objects.length; i++) {
     const cut = cropObject(img, labels, objects[i]);
     bytes += await writeWebp(join(dir, `${names[i]}.webp`), sheet.noGrass?.includes(names[i]) ? cutGrass(cut) : cut, scale);
+    const large = sheet.big?.[names[i]];
+    if (large) bytes += await writeWebp(join(dir, `${names[i]}_big.webp`), cut, Math.min(1, large / Math.max(cut.width, cut.height)));
   }
   const big = Math.max(...objects.map((o) => Math.max(o.w, o.h)));
   console.log(`  ✓ ${sheet.file}: ${objects.length} шт. → ${sheet.folder}/, масштаб ${scale.toFixed(2)} (крупнейший ${Math.round(big * scale)} px), ${kb(bytes)}`);

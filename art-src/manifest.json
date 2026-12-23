@@ -220,7 +220,11 @@
         "quests",
         "back"
       ],
-      "size": 128
+      "size": 128,
+      "big": {
+        "chest": 400,
+        "chest_open": 400
+      }
     },
     {
       "file": "dog.png",

@@ -50,8 +50,8 @@ describe('музыка', () => {
 });
 
 describe('звуки', () => {
-  it('их 21, без браузера не падают, выключенные не играют', () => {
-    expect(new Set(SFX).size).toBe(21);
+  it('их 22, без браузера не падают, выключенные не играют', () => {
+    expect(new Set(SFX).size).toBe(22);
     SaveService.update((d) => void (d.settings.sound = false));
     sfx('win');
     expect(sfxLog).toHaveLength(0);

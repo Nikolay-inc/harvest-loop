@@ -1,4 +1,4 @@
-// Звуки игры (этап 8.5) — синтез через WebAudio, без файлов: 21 короткий звук и к ним вибрация. Настройки —
+// Звуки игры (этап 8.5) — синтез через WebAudio, без файлов: 22 коротких звука и к ним вибрация. Настройки —
 // `settings.sound`, `settings.music`, `settings.vibration` (окно настроек). Контекст один на звуки и музыку, его
 // жизнь (фон, звонок, реклама, первое касание) — engine.ts.
 
@@ -7,7 +7,7 @@ import { AudioEngine, type HoldReason } from './engine';
 import { buzz, type Buzz } from './haptics';
 import { FarmBand, hz, type Mood } from './music';
 
-export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest', 'plant'] as const;
+export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest', 'plant', 'rattle'] as const;
 export type Sfx = (typeof SFX)[number];
 
 /** Последние звуки — для тестов и отладки. */
@@ -127,6 +127,8 @@ const PLAY: Record<Sfx, (c: AudioContext) => void> = {
   star: (c) => (tone(c, hz(84), 0.3, 0.11), tone(c, hz(91), 0.4, 0.06, 0.05), knock(c, 5000, 0.05, 0.1)),
   buy: (c) => (knock(c, 3000, 0.05, 0.2, 0, 8), tone(c, hz(83), 0.1, 0.08, 0.04), tone(c, hz(88), 0.3, 0.09, 0.12)),
   upgrade: (c) => ([0, 0.12].forEach((d) => knock(c, 900, 0.06, 0.4, d, 6)), [72, 79, 84].forEach((n, i) => tone(c, hz(n), 0.25, 0.09, 0.24 + i * 0.07))),
+  // Содержимое сундука бьётся о крышку.
+  rattle: (c) => (knock(c, 620, 0.06, 0.32, 0, 4), knock(c, 1900, 0.04, 0.14, 0.03, 7)),
   chest: (c) => (knock(c, 500, 0.12, 0.35), [67, 72, 76, 79, 84, 88].forEach((n, i) => tone(c, hz(n), 0.3, 0.08, 0.1 + i * 0.06))),
 };
 

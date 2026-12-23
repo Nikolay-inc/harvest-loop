@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -417,7 +417,7 @@ try {
         chestClaimed: false,
       };
       const page = await open(size, save);
-      await go(page, 900);
+      await go(page, 3600);
       await shot(page, `farmer-up-${w}`);
       await click(page, await label(page, 'Забрать'), 800);
       await shot(page, `tractor-new-${w}`);
@@ -429,7 +429,7 @@ try {
       await click(page, await ui(page, 's.rank.stars.parentContainer'));
       await shot(page, `stars-${w}`);
       const before = d.coins;
-      await click(page, await label(page, 'Открыть'), 1600);
+      await click(page, await label(page, 'Открыть'), 3200);
       await shot(page, `chest-${w}`);
       d = await state(page);
       expect(d.chests === 1 && d.coins > before, `${w}: сундук за звёзды открыт`);
@@ -560,15 +560,15 @@ try {
           return { rows, out };
         }, scene);
       const look = async (name: string, code: string, min = 1) => {
-        await page.evaluate(`(async () => { const s = window.game.scene.getScene('Farm'); const m = await import('/src/ui/progressWindows.ts'); const fw = await import('/src/ui/farmWindows.ts'); const dw = await import('/src/ui/dailyWindows.ts'); void (${code}); })()`);
-        await go(page, 2600);
+        await page.evaluate(`(async () => { const s = window.game.scene.getScene('Farm'); const m = await import('/src/ui/progressWindows.ts'); const fw = await import('/src/ui/farmWindows.ts'); const dw = await import('/src/ui/dailyWindows.ts'); const cs = await import('/src/ui/chestScene.ts'); void (${code}); })()`);
+        await go(page, 3000);
         await shot(page, `gain-${name}-${w}`);
         const r = await bad('Farm');
         expect(r.rows >= min && !r.out.length, `${w}: строка наград, ${name} (${r.rows}) ${r.out.join('; ')}`);
         await page.evaluate(`import('/src/backNav.ts').then((m) => void m.popBack())`);
         await go(page, 500);
       };
-      await look('chest', `m.openReward(s, 'Сундук', { coins: 1240, boosters: ['tow', 'tow', 'shed', 'turn'], item: 'fountain' }, { chest: true })`);
+      await look('chest', `cs.openChest(s, 'Сундук', { coins: 1240, boosters: ['tow', 'tow', 'shed', 'turn'], item: 'fountain' })`);
       await look('coins', `m.openReward(s, 'Награда', { coins: 60, boosters: [] })`);
       await look('quests', `m.openQuests(s, () => 5 * 3600_000, () => {})`, 2);
       await look('farmer', `m.openFarmer(s, s.save)`);
@@ -903,6 +903,84 @@ try {
     });
     await Promise.all(truck);
     if (part === 'truck') throw 0;
+    // ── Сундук: одна непрерывная сцена, тап ускоряет, награды улетают в счётчики ──
+    const chest = only('chest').map(async (size) => {
+      const w = size.width;
+      const f = `window.game.scene.getScene('Farm')`;
+      const save = { ...emptySave(), level: 24, coins: 100 } as SaveData;
+      const prize = `{ coins: 120, boosters: ['tow', 'shed'], item: 'fountain' }`;
+      /** Выдать и показать, как игра. */
+      const give = (page: Page) =>
+        page.evaluate(`(async () => { const s = ${f}; const { SaveService } = await import('/src/state/save.ts'); const { grant } = await import('/src/data/chests.ts'); const r = ${prize}; SaveService.update((d) => grant(d, r)); s.reward('Сундук', r, { chest: true }); })()`);
+      /** Кадры по 16 мс: где сундук и сколько наград на месте. */
+      const run = (page: Page, ms: number) =>
+        page.evaluate((ms) => {
+          const W = window as any;
+          const s = W.game.scene.getScene('Farm');
+          const root = s.children.getByName('chest_scene');
+          const stage = root.list[2];
+          const box = stage.list[3];
+          const row = root.list[3].list[1];
+          const out: { y: number; a: number; sx: number; n: number; done: boolean }[] = [];
+          for (let k = 0; k < ms; k += 16) {
+            s.sys.step((W.hlNow += 16), 16);
+            out.push({ y: box.y, a: box.angle, sx: box.scaleX, n: row.slots.filter((q: any) => q.label?.visible !== false && q.box.visible).length, done: root.list[4].visible });
+          }
+          return out;
+        }, ms);
+      const smooth = (list: { y: number; a: number; sx: number }[], k = 1) => list.every((q, i) => !i || (Math.abs(q.y - list[i - 1].y) < 110 * k && Math.abs(q.a - list[i - 1].a) < 8 * k && Math.abs(q.sx - list[i - 1].sx) < 0.12 * k));
+      const shown = (page: Page) => page.evaluate(`${f}.counters.coins.list.map((o) => o.text).find((t) => t)`) as Promise<string>;
+
+      const page = await open(size, save);
+      await page.evaluate(() => ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 16));
+      await give(page);
+      expect((await shown(page)) === '100', `${w}: монеты сундука ещё не в счётчике`);
+      const all: Awaited<ReturnType<typeof run>> = [];
+      let even = true;
+      for (const [name, ms] of [['fall', 288], ['land', 192], ['shake', 832], ['open', 224], ['loot', 480], ['end', 1000]] as const) {
+        const part = await run(page, ms);
+        // Снимок рисует лишний кадр, поэтому плавность — внутри отрезка.
+        even &&= smooth(part);
+        all.push(...part);
+        await shot(page, `chest-${name}-${w}`);
+      }
+      const len = (all.findIndex((q) => q.done) + 1) * 16;
+      expect(even, `${w}: сундук движется без рывков`);
+      expect(len > 2200 && len < 2900 && all[all.length - 1].n === 4, `${w}: сцена ${len} мс, награды на месте`);
+      const d = await state(page);
+      expect(d.coins === 220 && d.inventory.length === 1, `${w}: награда выдана`);
+      await click(page, await ui(page, named('chest_take')), 100);
+      await go(page, 260);
+      await shot(page, `chest-take-${w}`);
+      await go(page, 1800);
+      expect((await shown(page)) === '220' && !(await page.evaluate(`!!${f}.children.getByName('chest_scene')`)), `${w}: «Забрать» — монеты долетели в счётчик`);
+
+      // Тап посреди тряски: до конца — за 0,3 с, без обрыва.
+      await give(page);
+      const a = await run(page, 900);
+      await draw(page);
+      await page.mouse.click(w / 2, size.height * 0.15);
+      const b = await run(page, 480);
+      const left = (b.findIndex((q) => q.done) + 1) * 16;
+      expect(left > 200 && left <= 352 && smooth([a[a.length - 1], ...b], 7), `${w}: тап ускорил до конца за ${left} мс`);
+      expect(b[b.length - 1].n === 4, `${w}: после ускорения все награды на месте`);
+      await page.keyboard.press('Escape');
+      await go(page, 3000);
+      expect((await shown(page)) === '340', `${w}: «Назад» тоже забирает`);
+      await page.context().close();
+
+      // «Уменьшить движение»: коротко, без тряски и лучей.
+      const calm = await open(size, { ...save, settings: { ...save.settings, reduceMotion: true } });
+      await give(calm);
+      const c = await run(calm, 600);
+      expect(c.every((q) => q.a === 0 && q.sx === 1) && c.findIndex((q) => q.done) * 16 < 450, `${w}: «Уменьшить движение» — без тряски, коротко`);
+      await shot(calm, `chest-calm-${w}`);
+      await click(calm, await ui(calm, named('chest_take')), 400);
+      expect((await shown(calm)) === '220', `${w}: «Уменьшить движение» — награда в счётчике`);
+      await calm.context().close();
+    });
+    await Promise.all(chest);
+    if (part === 'chest') throw 0;
     const store = only('store').map(async (size) => {
       const w = size.width;
       const save: SaveData = { ...emptySave(), level: 16, coins: 300, farmerSeen: 9 };

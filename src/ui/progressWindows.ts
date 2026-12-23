@@ -14,8 +14,6 @@ import { button, fitText, itemName, openWindow, pair, text } from './farmWindows
 import { pop, pulse, shake } from './juice';
 import { addIcon, addProgressBar, addStar, labelStyle, type Window } from './kit';
 import { drawCrop } from './levelArt';
-import { motionOn } from './motion';
-import { sparkles } from './particles';
 import { addRewardRow, gainsOf } from './rewardRow';
 import { addScrollList } from './scrollList';
 import { addSkin } from './tractorSkins';
@@ -35,11 +33,11 @@ function plate(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, 
 
 // ── Награда ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Что выпало: окно с карточками. chest — сначала трясётся и открывается сундук. Награда уже выдана. */
-export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: { chest?: boolean; note?: string; onClose?: () => void } = {}): Window {
+/** Что выпало: окно с карточками; сундук — отдельной сценой, chestScene.ts. Награда уже выдана. */
+export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: { note?: string; onClose?: () => void } = {}): Window {
   const gains = gainsOf(r);
   const names = [r.item && itemName(r.item), r.tractor && tractorName(r.tractor)].filter((q) => !!q).join(' · ');
-  const top = opts.chest ? 330 : 90;
+  const top = 90;
   const note = opts.note ? 100 : 0;
   const rows = gains.length > 3 ? 2 : 1;
   const plateH = 110 + rows * 150 + (names ? 70 : 0);
@@ -47,33 +45,12 @@ export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: 
   const win = openWindow(scene, { w: 880, h, title, onClose: opts.onClose });
   const c = win.content;
   const y = -h / 2 + 60;
-  const show = (delay: number) => {
-    const mid = y + top - 60 + note + plateH / 2;
-    plate(scene, c, 0, mid, 760, plateH);
-    const row = addRewardRow(scene, 0, mid - (names ? 35 : 0), gains, { size: gains.length === 1 ? 180 : 140, max: 680 });
-    c.add(row);
-    row.slots.forEach((s, i) => pop(scene, s.box, delay + i * 130));
-    if (names) c.add(fitText(text(scene, 0, mid + plateH / 2 - 62, names, TYPE.body), 680));
-  };
-  if (opts.chest) {
-    const closed = addIcon(scene, 0, y + 140, 'chest', 270);
-    c.add(closed);
-    const open = () => {
-      if (!win.active) return;
-      closed.destroy();
-      const o = addIcon(scene, 0, y + 140, 'chest_open', 290);
-      c.add(o);
-      pop(scene, o);
-      const m = o.getWorldTransformMatrix();
-      sparkles(scene, m.tx, m.ty, 20001);
-      sfx('chest');
-      show(120);
-    };
-    if (motionOn()) {
-      shake(scene, closed, 10);
-      scene.time.delayedCall(600, open);
-    } else open();
-  } else show(150);
+  const mid = y + top - 60 + note + plateH / 2;
+  plate(scene, c, 0, mid, 760, plateH);
+  const row = addRewardRow(scene, 0, mid - (names ? 35 : 0), gains, { size: gains.length === 1 ? 180 : 140, max: 680 });
+  c.add(row);
+  row.slots.forEach((s, i) => pop(scene, s.box, 150 + i * 130));
+  if (names) c.add(fitText(text(scene, 0, mid + plateH / 2 - 62, names, TYPE.body), 680));
   if (opts.note) c.add(fitText(text(scene, 0, y + top - 60 + 45, opts.note), 780));
   c.add(button(scene, 0, h / 2 - 150, t('take'), () => win.close(), 460, 'green', 124));
   return win;

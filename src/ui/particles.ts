@@ -47,8 +47,12 @@ export const splash = (scene: Phaser.Scene, x: number, y: number, color: number,
 export const sparkles = (scene: Phaser.Scene, x: number, y: number, depth = 20000) =>
   burst(scene, x, y, TEX.star, { speed: { min: 120, max: 340 }, scale: { start: 1.1, end: 0 }, rotate: { min: 0, max: 360 }, tint: [0xffd23f, 0xfff1a8, 0xffffff], lifespan: 800 }, 16, depth);
 
-/** Конфетти сверху экрана (победа). */
-export const confetti = (scene: Phaser.Scene, x: number, y: number, width: number, depth = 20000) =>
+/** Искры из щели сундука: несколько мелких звёздочек вверх. */
+export const sparks = (scene: Phaser.Scene, x: number, y: number, depth = 20000) =>
+  burst(scene, x, y, TEX.star, { speed: { min: 160, max: 380 }, angle: { min: 215, max: 325 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 360 }, tint: [0xffd23f, 0xfff1a8], lifespan: 480, gravityY: 500 }, 3, depth);
+
+/** Конфетти: сверху экрана (победа); up — хлопком вверх из точки (сундук). */
+export const confetti = (scene: Phaser.Scene, x: number, y: number, width: number, depth = 20000, up = false) =>
   burst(
     scene,
     x,
@@ -56,13 +60,13 @@ export const confetti = (scene: Phaser.Scene, x: number, y: number, width: numbe
     TEX.chip,
     {
       x: { min: -width / 2, max: width / 2 },
-      speedY: { min: 200, max: 520 },
-      speedX: { min: -160, max: 160 },
+      speedY: up ? { min: -1150, max: -450 } : { min: 200, max: 520 },
+      speedX: up ? { min: -520, max: 520 } : { min: -160, max: 160 },
       rotate: { start: 0, end: 720 },
       scale: { min: 0.8, max: 1.4 },
       tint: [0xff8a1f, 0x45b844, 0xf0bf25, 0xe8423f, 0x8a4fd0, 0x3b78e0],
       lifespan: 1800,
-      gravityY: 500,
+      gravityY: up ? 1300 : 500,
     },
     70,
     depth,

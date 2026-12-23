@@ -24,6 +24,8 @@ export interface ArtSheet {
   holes?: boolean;
   /** У этих объектов убрать траву под ними (машина ездит по дороге). */
   noGrass?: string[];
+  /** Эти объекты нужны ещё и крупно: вторая картинка «имя_big» с такой наибольшей стороной. */
+  big?: Record<string, number>;
 }
 
 export const ART_SHEETS: readonly ArtSheet[] = manifest.sheets as ArtSheet[];
@@ -32,4 +34,4 @@ export const ART_SHEETS: readonly ArtSheet[] = manifest.sheets as ArtSheet[];
 export const sheetArtNames = (s: ArtSheet): string[] => (s.kind === 'reference' ? [] : (s.names ?? []).map((n) => `${s.folder}/${n}`));
 
 /** Все картинки, которых ждёт игра, по порядку листов. */
-export const EXPECTED_ART: readonly string[] = ART_SHEETS.flatMap(sheetArtNames);
+export const EXPECTED_ART: readonly string[] = ART_SHEETS.flatMap((s) => [...sheetArtNames(s), ...Object.keys(s.big ?? {}).map((n) => `${s.folder}/${n}_big`)]);
