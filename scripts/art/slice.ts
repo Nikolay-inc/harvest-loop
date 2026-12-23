@@ -138,29 +138,41 @@ export function keyOutBackground(img: Img, tol = 28, opts: WhiteOpts = {}): { im
 export interface WhiteOpts {
   shadow?: boolean;
   holes?: boolean;
+  /** Просвет — белое пятно не меньше стольких px (обычно HOLE). */
+  hole?: number;
+  /** Объекты листа: тень — только ниже `ground` (иначе за неё сойдут белые цветы), в `solid` просветов не ищем. */
+  zones?: readonly (Box & { ground: number; solid?: boolean })[];
 }
 
 /** Ширина каймы, где краска смешана с белым фоном, px (мягкий край травы под постройкой). */
 const FRINGE = 7;
 /** Просвет внутри объекта (между стойками лавки): белое пятно не меньше стольких px. */
 const HOLE = 500;
+/** Кайма вокруг мелкого просвета уже: рядом сразу начинается сам предмет. */
+const FRINGE_SMALL = 3;
 
 /**
  * Белый фон: у края объекта краска смешана с белым — на траве это светлая кайма. Возвращаем пикселю каймы его цвет и
  * прозрачность («белое → прозрачное»), внутрь идём, пока не встретили непрозрачную краску: тёмный контур не пускает
  * дальше, поэтому белая шерсть и перья целы. С `shadow` так же разбирается мягкая тень на земле любой ширины.
  */
-function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes }: WhiteOpts) {
+function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes, hole = HOLE, zones }: WhiteOpts) {
   const white = (p: number) => Math.min(src[p * 4], src[p * 4 + 1], src[p * 4 + 2]) > 243;
   const mask = new Uint8Array(w * h);
-  for (let p = 0; p < w * h; p++) mask[p] = holes && !isBg[p] && white(p) ? 1 : 0;
+  // Объект под пикселем: 0 — нет, иначе номер в zones + 1.
+  const zone = new Uint8Array(w * h);
+  zones?.forEach((z, i) => {
+    for (let y = Math.max(0, z.y - 2); y < Math.min(h, z.y + z.h + 2); y++) zone.fill(i + 1, y * w + Math.max(0, z.x - 2), y * w + Math.min(w, z.x + z.w + 2));
+  });
+  const ground = (p: number) => !zone[p] || p / w >= zones![zone[p] - 1].ground;
+  for (let p = 0; p < w * h; p++) mask[p] = holes && !isBg[p] && white(p) && !(zone[p] && zones![zone[p] - 1].solid) ? 1 : 0;
   const { labels, count } = label(mask, w, h);
   const area = new Int32Array(count + 1);
   for (let p = 0; p < w * h; p++) area[labels[p]]++;
   const seen = new Uint8Array(isBg);
   for (let p = 0; p < w * h; p++) {
-    if (!labels[p] || area[labels[p]] < HOLE) continue;
-    seen[p] = 1;
+    if (!labels[p] || area[labels[p]] < hole) continue;
+    seen[p] = area[labels[p]] < HOLE ? 2 : 1;
     data[p * 4 + 3] = 0;
   }
   let ring: number[] = [];
@@ -172,10 +184,11 @@ function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: numb
       for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
         if (q < 0 || q >= w * h || seen[q]) continue;
         const [r, g, b] = [src[q * 4], src[q * 4 + 1], src[q * 4 + 2]];
-        const soft = shadow && Math.min(r, g, b) > 125 && r >= g - 6 && g >= b - 6 && r - b < 75;
-        if (step >= FRINGE && !soft) continue;
+        const small = seen[p] === 2;
+        const soft = shadow && !small && ground(q) && Math.min(r, g, b) > 125 && r >= g - 6 && g >= b - 6 && r - b < 75;
+        if (step >= (small ? FRINGE_SMALL : FRINGE) && !soft) continue;
         const k = Math.min(1, soft ? ((255 - (r + g + b) / 3) / 255) * 1.15 : (1 - Math.min(r, g, b) / 255) * 1.12);
-        seen[q] = 1;
+        seen[q] = seen[p];
         data[q * 4 + 3] = src[q * 4 + 3];
         // Непрозрачная краска — контур: дальше не идём (у животных он светлее, порог ниже).
         if (k >= (shadow && !soft ? 0.6 : 0.8)) continue;

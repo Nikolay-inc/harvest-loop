@@ -111,7 +111,11 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   }
 
   const raw = await readRgba(file);
-  const { img, kind } = ensureAlpha(raw, sheet);
+  // Где искать тени и просветы, видно только по самим объектам: сначала находим их, потом убираем фон начисто.
+  const zones = sheet.ground
+    ? findObjects(ensureAlpha(raw).img, { expected: names.length }).objects.map((o, i) => ({ ...o, ground: o.y + o.h * (sheet.grounds?.[names[i]] ?? sheet.ground!), solid: sheet.solid?.includes(names[i]) }))
+    : undefined;
+  const { img, kind } = ensureAlpha(raw, { ...sheet, zones });
   if (kind !== 'alpha') {
     console.warn(
       kind === 'checker'

@@ -396,6 +396,152 @@
         "tex_water"
       ],
       "size": 512
+    },
+    {
+      "file": "decor_farm_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "scarecrow",
+        "lamp",
+        "well",
+        "bench",
+        "hay",
+        "beehive"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "grounds": {
+        "beehive": 0.82
+      }
+    },
+    {
+      "file": "decor_farm_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "mailbox",
+        "woodpile",
+        "cart",
+        "swing",
+        "pond",
+        "fountain"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "decor_village_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "birch",
+        "rooster",
+        "arch",
+        "pumpkins",
+        "cafe",
+        "pots"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "decor_village_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "vane",
+        "birdhouse",
+        "picnic",
+        "lanterns",
+        "gazebo",
+        "stage"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6
+    },
+    {
+      "file": "decor_town_1.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "clock",
+        "bust",
+        "citylamp",
+        "citybench",
+        "topiary",
+        "kiosk"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "solid": [
+        "citylamp",
+        "clock",
+        "kiosk"
+      ]
+    },
+    {
+      "file": "decor_town_2.png",
+      "kind": "sprites",
+      "grid": [
+        3,
+        2
+      ],
+      "folder": "decor",
+      "names": [
+        "column",
+        "rosearch",
+        "parasol",
+        "planter",
+        "bigfountain",
+        "balloon"
+      ],
+      "size": 320,
+      "shadow": true,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.6,
+      "grounds": {
+        "bigfountain": 0.82
+      },
+      "solid": [
+        "rosearch"
+      ]
     }
   ]
 }

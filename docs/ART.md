@@ -52,12 +52,20 @@ Reply only with the image.
 | 21 | goods.png | 2048×2048 | sprites 4×4 | goods | egg, milk, wool, bread, honey, truffle, flour, pie, cake, milk\_bottle, butter, cheese, sweater, crate, barn\_full, order\_note | 128 |
 | 22 | bridge.png | 1536×2736 | sprites 1×1 | map | bridge | 420 |
 | 23 | tex\_water.png | 2048×2048 | single | tiles | tex\_water | 512 |
+| 24 | decor\_farm\_1.png | 1536×1024 | sprites 3×2 | decor | scarecrow, lamp, well, bench, hay, beehive | 320 |
+| 25 | decor\_farm\_2.png | 1536×1024 | sprites 3×2 | decor | mailbox, woodpile, cart, swing, pond, fountain | 320 |
+| 26 | decor\_village\_1.png | 1536×1024 | sprites 3×2 | decor | birch, rooster, arch, pumpkins, cafe, pots | 320 |
+| 27 | decor\_village\_2.png | 1536×1024 | sprites 3×2 | decor | vane, birdhouse, picnic, lanterns, gazebo, stage | 320 |
+| 28 | decor\_town\_1.png | 1536×1024 | sprites 3×2 | decor | clock, bust, citylamp, citybench, topiary, kiosk | 320 |
+| 29 | decor\_town\_2.png | 1536×1024 | sprites 3×2 | decor | column, rosearch, parasol, planter, bigfountain, balloon | 320 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 
 Порядок для листа 11 полностью: ряд 1 — pile\_carrot\_1, pile\_cabbage\_1, pile\_wheat\_1, pile\_tomato\_1, pile\_eggplant\_1, pile\_blueberry\_1; ряд 2 — то же с \_2; ряд 3 — то же с \_3. Цифра — сколько из 3 мест в прицепе заполнено.
 
-Остальные постройки, декор, гараж и спецобъекты механик 11–90 добавим листами 18+ на этапах 4, 5, 6 и 8 — по списку из `docs/ART-TODO.md`.
+Листы 24–29 — декор магазина, тоже на белом фоне, по шесть предметов. В манифесте у них есть ещё `hole` (мелкие просветы — между рейками лавки), `ground` и `grounds` (тень бывает только у земли, иначе за неё сошли бы белые цветы и мрамор) и `solid` (белое внутри — краска: плафоны, циферблат, кованая арка).
+
+Чего ещё нет — в `docs/ART-TODO.md`.
 
 ## Промпты по листам
 

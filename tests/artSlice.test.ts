@@ -195,6 +195,21 @@ describe('лист на белом фоне', () => {
     expect(at(ensureAlpha(sheet(100, 100, rects), { holes: true }).img, 50, 50)[3]).toBe(0);
   });
 
+  it('мелкий просвет — по порогу hole, а в solid белое — краска', () => {
+    const img = () => sheet(100, 100, [[10, 10, 80, 80, 70, 40, 20], [45, 45, 10, 10, 252, 252, 250]]);
+    const zone = { x: 10, y: 10, w: 80, h: 80, ground: 70 };
+    expect(at(ensureAlpha(img(), { holes: true }).img, 50, 50)[3]).toBe(255);
+    expect(at(ensureAlpha(img(), { holes: true, hole: 60, zones: [zone] }).img, 50, 50)[3]).toBe(0);
+    expect(at(ensureAlpha(img(), { holes: true, hole: 60, zones: [{ ...zone, solid: true }] }).img, 50, 50)[3]).toBe(255);
+  });
+
+  it('тень — только у земли: светлый лепесток наверху цел', () => {
+    const img = sheet(100, 100, [[20, 20, 50, 60, 70, 40, 20], [70, 20, 20, 20, 235, 230, 215], [70, 60, 20, 20, 235, 230, 215]]);
+    const cut = ensureAlpha(img, { shadow: true, zones: [{ x: 20, y: 20, w: 70, h: 60, ground: 56 }] }).img;
+    expect(at(cut, 78, 30)).toEqual([235, 230, 215, 255]);
+    expect(at(cut, 78, 70)[3]).toBeLessThan(120);
+  });
+
   it('соседи, которые касаются краями, делятся по узкому месту', () => {
     const img = sheet(300, 100, [[10, 10, 60, 60, 70, 40, 20], [70, 40, 8, 4, 70, 40, 20], [78, 10, 60, 60, 70, 40, 20], [180, 10, 60, 60, 70, 40, 20]]);
     expect(findObjects(ensureAlpha(img).img, { expected: 3 }).objects.map((o) => o.w > 55 && o.w < 72)).toEqual([true, true, true]);

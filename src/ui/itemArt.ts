@@ -1,7 +1,7 @@
 // Рисунки предметов фермы (этап 5): у каждого типа каталога (src/data/buildings.ts) — картинка с листа или рисунок
 // кодом. Рисунок кодом один раз превращается в текстуру `item:<тип>`, поэтому и на карте, и в магазине, и призраком
 // при расстановке предмет — обычная картинка. Дорожки и заборы — текстуры по соседям (16 вариантов).
-// Листов новых построек и декора ещё нет — промпты в docs/ART-TODO.md; появятся файлы — подхватятся сами.
+// Кодом остались награды «Рынка» — лист decor_event в docs/ART-TODO.md; появится файл — подхватится сам.
 
 import Phaser from 'phaser';
 import type { ItemType } from '../data/buildings';
@@ -463,7 +463,11 @@ function garland(p: Pen, frame: number, flower: number) {
 // ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Ширина картинки в долях стороны предмета и точка опоры снизу. */
-const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93], ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary'] as const).map((t) => [t, [1.16, 0.93]])) };
+const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
+  // Узкий высокий декор: по ширине клетки он стал бы выше дома.
+  lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
+  lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], balloon: [1, 0.96],
+  ...Object.fromEntries((['cottage', 'garage', 'smithy', 'bakery', 'dairy', 'market', 'workshop', 'cheese', 'townhall', 'cowshed', 'sheepfold', 'pigsty', 'weaving', 'apiary'] as const).map((t) => [t, [1.16, 0.93]])) };
 
 export interface ItemLook {
   key: string;

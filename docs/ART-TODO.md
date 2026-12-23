@@ -23,25 +23,7 @@
 
 ## Новые листы для фермы (этап 5)
 
-Декор трёх этапов (постройки, мост и вода уже нарисованы). Генерировать в том же чате, где делали `farm_start.png`, — тогда стиль совпадёт. Готовые файлы — в `art-src/` под именами из заголовков; порядок объектов на листе — ровно как в промпте (слева направо, сверху вниз). Нарезку и подключение делает Claude. Порядок важности: `decor_farm.png` → `decor_village.png` → `decor_town.png` → `decor_event.png`.
-
-**decor_farm.png** · 1536×1024 · декор Хутора (`decor/`): `scarecrow`, `lamp`, `well`, `bench`, `hay`, `beehive`, `mailbox`, `woodpile`, `cart`, `swing`, `pond`, `fountain`
-
-```text
-Same style as the farm buildings you drew. Sprite sheet, transparent background, 4×3 grid of 12 separate farm decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) friendly scarecrow in a blue shirt and straw hat, 2) wooden post with a warm glowing lantern, 3) stone well with a small red roof and bucket, 4) wooden garden bench, 5) two round hay bales, 6) yellow beehive with two bees, 7) red mailbox on a post, 8) neat stack of firewood, 9) small wooden cart full of flowers, 10) rope swing hanging from a wooden frame, 11) small round pond with stones, water lilies and a duck, 12) round stone fountain with splashing water.
-```
-
-**decor_village.png** · 1536×1024 · декор Деревни (`decor/`): `birch`, `rooster`, `arch`, `pumpkins`, `cafe`, `pots`, `vane`, `birdhouse`, `picnic`, `lanterns`, `gazebo`, `stage`
-
-```text
-Same style as the farm decorations you just drew. Sprite sheet, transparent background, 4×3 grid of 12 separate village decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) white birch tree with light green leaves, 2) wooden rooster statue on a stone base, 3) garden arch covered with pink flowers, 4) pile of three pumpkins, 5) small round cafe table with two chairs, 6) group of three clay flower pots, 7) tall wooden pole with a metal wind vane, 8) colorful birdhouse on a pole with a small blue bird, 9) picnic blanket with a basket, 10) two poles with a string of colorful paper lanterns, 11) white wooden gazebo with a round roof, 12) small wooden music stage with bunting flags.
-```
-
-**decor_town.png** · 1536×1024 · декор Городка (`decor/`): `clock`, `bust`, `citylamp`, `citybench`, `topiary`, `kiosk`, `column`, `rosearch`, `parasol`, `planter`, `bigfountain`, `balloon`
-
-```text
-Same style as the farm decorations you just drew. Sprite sheet, transparent background, 4×3 grid of 12 separate small-town decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) street clock on a dark green iron post, 2) stone bust of a farmer in a straw hat on a pedestal, 3) elegant black iron street lamp with three glowing globes, 4) iron park bench with wooden seat, 5) green topiary bush trimmed into a ball on a ball, 6) small striped ice cream kiosk, 7) round poster column with a green dome, 8) white iron arch with red roses, 9) cafe table under a yellow parasol, 10) large stone planter with colorful flowers, 11) grand three-tier marble fountain, 12) small striped hot-air balloon tied to the ground with a basket.
-```
+Весь декор магазина уже нарисован. Остались награды события «Рынок». Генерировать в том же чате, где делали декор, — тогда стиль совпадёт. Готовый файл — в `art-src/` под именем из заголовка; порядок объектов — ровно как в промпте. Нарезку и подключение делает Claude.
 
 **decor_event.png** · 1024×1024 · награды «Рынка» (`decor/`): `fairtent`, `garland`, `giantpumpkin`
 
