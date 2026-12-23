@@ -302,6 +302,8 @@
   "coach_free": "Rydd veien først: send ut dette vogntoget",
   "coach_shed": "Ikke fullt, så det venter i skuret. Trykk for å sende",
   "coach_long": "Jo lengre vogntog, jo mer plass tar det i skuret",
+  "coach_shed_what": "Dette er skuret. Her venter vogntog som ikke er fulle",
+  "coach_shed_full": "Blir skuret fullt, taper du. Send vogntogene i tide",
   "coach_moves": "Hver utkjøring koster et trekk. Vent på åpne bed",
   "coach_tow": "Står du fast? Her er en gratis Kranbil, trykk på den",
   "coach_tow_pick": "Trykk på et vogntog, så drar kranbilen det ut",

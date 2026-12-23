@@ -302,6 +302,8 @@
   "coach_free": "Raivaa ensin reitti: lähetä tämä letka liikkeelle",
   "coach_shed": "Ei täynnä, joten odottaa katoksessa. Napauta ja lähetä",
   "coach_long": "Mitä pidempi letka, sitä enemmän tilaa se vie katoksessa",
+  "coach_shed_what": "Tämä on katos. Vajaat letkat odottavat täällä",
+  "coach_shed_full": "Jos tila loppuu, häviät. Lähetä letkat ajoissa",
   "coach_moves": "Jokainen lähtö vie siirron. Odota avoimia penkkejä",
   "coach_tow": "Jumissa? Tässä ilmainen Hinausauto, napauta sitä",
   "coach_tow_pick": "Napauta nyt letkaa, niin hinausauto vetää sen pois",

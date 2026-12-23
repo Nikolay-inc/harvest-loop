@@ -294,73 +294,80 @@ export function addRoad(scene: Phaser.Scene, l: LevelLayout): Phaser.GameObjects
   return g;
 }
 
-/** Навес: черепичная крыша, столбы и отсеки под ней (slots — длина навеса в клетках поездов). */
-export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.GameObject {
-  if (hasArt(scene, ART.yard('shed_roof')) && hasArt(scene, ART.yard('shed_post'))) return addShedArt(scene, l, slots);
-  const { x, y, w, h } = l.shed;
-  const g = scene.add.graphics();
-  const roof = h * 0.4;
-  const bay = (w - 16) / slots;
-  // Отсеки: утоптанная земля в тени.
-  g.fillStyle(0x000000, 0.18).fillRoundedRect(x, y + roof - 4, w, h - roof + 10, 10);
-  g.fillStyle(0x9b7448, 1).fillRect(x + 8, y + roof, w - 16, h - roof - 6);
-  for (let i = 0; i < slots; i++) {
-    g.fillStyle(i % 2 ? 0xb08655 : 0xa67d4e, 1).fillRect(x + 8 + i * bay + 6, y + roof + 6, bay - 12, h - roof - 18);
-    g.fillStyle(0x000000, 0.18).fillRect(x + 8 + i * bay + 6, y + roof + 6, bay - 12, (h - roof) * 0.25);
-  }
-  // Столбы на каменных подставках.
-  for (let i = 0; i <= slots; i++) {
-    const px = x + 8 + i * bay;
-    g.fillStyle(OUTLINE, 1).fillRect(px - 9, y + roof - 2, 18, h - roof - 4);
-    g.fillStyle(0xd08a42, 1).fillRect(px - 6, y + roof, 12, h - roof - 10);
-    g.fillStyle(0x9aa1a8, 1).fillRoundedRect(px - 12, y + h - 18, 24, 14, 4);
-    g.lineStyle(3, OUTLINE, 1).strokeRoundedRect(px - 12, y + h - 18, 24, 14, 4);
-  }
-  // Крыша: ряды черепицы.
-  g.fillStyle(OUTLINE, 1).fillRoundedRect(x - 6, y - 4, w + 12, roof + 8, 12);
-  g.fillStyle(0xa8452a, 1).fillRoundedRect(x - 2, y, w + 4, roof, 10);
-  const rows = 3;
-  const tw = 40;
-  for (let r = 0; r < rows; r++) {
-    const ty = y + 4 + r * ((roof - 10) / rows);
-    for (let k = 0; k * tw < w; k++) {
-      g.fillStyle(r % 2 ? 0xd0623a : 0xc9573a, 1).fillRoundedRect(x + 2 + k * tw + (r % 2) * (tw / 2), ty, tw - 6, (roof - 10) / rows - 2, 6);
-    }
-  }
-  g.fillStyle(0xffffff, 0.2).fillRect(x + 4, y + 2, w - 8, 5);
-  return g;
+/** Поезд под навесом: сколько мест занимает и цвет его культуры. */
+export interface Parked {
+  len: number;
+  crop: Crop;
 }
 
 /**
- * Навес из картинок: отсеки — утоптанная земля кодом, над ними столбы yard/shed_post на каждой границе отсеков и
- * крыша yard/shed_roof, уложенная внахлёст на всю ширину.
+ * Навес — открытая стоянка, как она видна сверху: светлый настил, пустые места размечены пунктиром, под каждым поездом —
+ * площадка цвета его культуры. Крыша — узкий карниз сзади, столбы только по краям: технику ничто не закрывает.
+ * slots — длина навеса в клетках поездов. Осталось не больше двух мест — разметка краснеет.
  */
-function addShedArt(scene: Phaser.Scene, l: LevelLayout, slots: number): Phaser.GameObjects.Container {
+export function addShed(scene: Phaser.Scene, l: LevelLayout, slots: number, parked: Parked[] = []): Phaser.GameObjects.Container {
   const { x, y, w, h } = l.shed;
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
-  const roofH = h * 0.5;
-  const bay = (w - 16) / slots;
-  g.fillStyle(0x000000, 0.2).fillRoundedRect(x, y + roofH * 0.55, w, h - roofH * 0.55 + 8, 10);
-  g.fillStyle(0x8a6540, 1).fillRoundedRect(x + 6, y + roofH * 0.6, w - 12, h - roofH * 0.6 - 4, 8);
-  for (let i = 0; i < slots; i++) {
-    g.fillStyle(i % 2 ? 0xb08655 : 0xa67d4e, 1).fillRoundedRect(x + 8 + i * bay + 5, y + roofH * 0.7, bay - 10, h - roofH * 0.7 - 12, 6);
-    g.fillStyle(0x000000, 0.22).fillRect(x + 8 + i * bay + 5, y + roofH * 0.7, bay - 10, (h - roofH) * 0.35);
-  }
   c.add(g);
-  for (let i = 0; i <= slots; i++) {
-    const post = scene.add.image(x + 8 + i * bay, y + h - 4, artKey(ART.yard('shed_post'))).setOrigin(0.5, 1);
-    post.setScale((h * 0.75) / post.height);
-    c.add(post);
+  const roof = h * 0.24;
+  const bay = (w - 16) / slots;
+  const [top, low] = [y + roof + 6, y + h - 8];
+  g.fillStyle(0x000000, 0.2).fillRoundedRect(x, y + roof * 0.5 + 8, w, h - roof * 0.5, 16);
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(x - 2, y + roof * 0.5, w + 4, h - roof * 0.5, 16);
+  g.fillStyle(0xe9c890, 1).fillRoundedRect(x + 3, y + roof * 0.5, w - 6, h - roof * 0.5 - 5, 12);
+  // Доски настила.
+  g.fillStyle(0xd9b377, 1);
+  for (let k = 1; k < 4; k++) g.fillRect(x + 8, y + roof + (k * (h - roof)) / 4 - 2, w - 16, 3);
+  // Площадки занятых мест.
+  let used = 0;
+  for (const p of parked) {
+    const px = x + 8 + used * bay + 4;
+    const color = CROP_COLOR[p.crop];
+    g.fillStyle(color, 0.32).fillRoundedRect(px, top, p.len * bay - 8, low - top, 16);
+    g.lineStyle(5, color, 1).strokeRoundedRect(px, top, p.len * bay - 8, low - top, 16);
+    used += p.len;
   }
-  // Крыша: куски по ширине внахлёст (20 %), крайние — по краям навеса.
-  const probe = scene.textures.getFrame(artKey(ART.yard('shed_roof')));
-  const s = roofH / probe.height;
-  const piece = probe.width * s;
-  const n = Math.max(1, Math.ceil((w + 12 - piece) / (piece * 0.8)) + 1);
-  const step = n > 1 ? (w + 12 - piece) / (n - 1) : 0;
-  for (let i = 0; i < n; i++) c.add(scene.add.image(x - 6 + piece / 2 + i * step, y + roofH / 2, artKey(ART.yard('shed_roof'))).setScale(s));
+  // Свободные места — пунктир.
+  const tight = parked.length > 0 && slots - used <= 2;
+  g.lineStyle(4, tight ? 0xd9382c : 0x9a6b36, tight ? 0.95 : 0.75);
+  for (let i = used; i < slots; i++) dashedRect(g, x + 8 + i * bay + 8, top + 3, bay - 16, low - top - 6);
+  // Тень от карниза и сам карниз.
+  g.fillStyle(0x4a2e1b, 0.22).fillRect(x + 4, y + roof - 2, w - 8, 9);
+  if (hasArt(scene, ART.yard('shed_roof'))) {
+    // Куски внахлёст (20 %), крайние — по краям навеса.
+    const probe = scene.textures.getFrame(artKey(ART.yard('shed_roof')));
+    const s = roof / probe.height;
+    const piece = probe.width * s;
+    const n = Math.max(2, Math.ceil((w + 16 - piece) / (piece * 0.8)) + 1);
+    const step = (w + 16 - piece) / (n - 1);
+    for (let i = 0; i < n; i++) c.add(scene.add.image(x - 8 + piece / 2 + i * step, y + roof / 2, artKey(ART.yard('shed_roof'))).setScale(s));
+    return c;
+  }
+  g.fillStyle(OUTLINE, 1).fillRoundedRect(x - 8, y - 3, w + 16, roof + 6, 10);
+  const tw = 40;
+  const row = (roof - 4) / 2;
+  for (let r = 0; r < 2; r++) {
+    for (let k = 0; k * tw < w + 8; k++) g.fillStyle(r % 2 ? 0xd0623a : 0xc9573a, 1).fillRoundedRect(x - 4 + k * tw, y + 1 + r * row, Math.min(tw - 4, w + 8 - k * tw), row - 1, 6);
+  }
+  g.fillStyle(0xffffff, 0.2).fillRect(x, y + 2, w, 4);
   return c;
+}
+
+/** Рамка пунктиром: место, которое ещё свободно. */
+function dashedRect(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number) {
+  const side = (x1: number, y1: number, x2: number, y2: number) => {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const n = Math.max(2, Math.round(len / 22));
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(i + 0.2) / n, (i + 0.8) / n];
+      g.lineBetween(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b);
+    }
+  };
+  side(x, y, x + w, y);
+  side(x, y + h, x + w, y + h);
+  side(x, y, x, y + h);
+  side(x + w, y, x + w, y + h);
 }
 
 /** Машинный двор: гравий в каменном бортике, едва заметные клетки. */

@@ -302,6 +302,8 @@
   "coach_free": "Röj vägen först: skicka ut det här ekipaget",
   "coach_shed": "Inte fullt, så det väntar i skjulet. Tryck för att köra",
   "coach_long": "Ju längre ekipage, desto mer plats tar det i skjulet",
+  "coach_shed_what": "Det här är skjulet. Här väntar ekipage som inte är fulla",
+  "coach_shed_full": "Tar platsen slut förlorar du. Skicka ekipagen i tid",
   "coach_moves": "Varje utkörning kostar ett drag. Vänta på öppna land",
   "coach_tow": "Fast? Här får du en gratis Bärgare, tryck på den",
   "coach_tow_pick": "Tryck på ett ekipage, så drar bärgaren ut det",

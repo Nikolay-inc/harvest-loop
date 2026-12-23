@@ -576,10 +576,10 @@ export class LevelScene extends Phaser.Scene {
     this.shedUnits = new Map();
     const { shed } = this.L;
     const SL = this.G.SL;
-    this.shedArt = setDepth(addShed(this, this.L, SL), Z.shed);
+    this.shedArt = setDepth(addShed(this, this.L, SL, this.G.shed.map((tr) => ({ len: tr.len, crop: this.crop(tr) }))), Z.shed);
     const bay = (shed.w - 16) / SL;
-    const size = Math.min(bay * 1.05, shed.h * 0.6);
-    const cy = shed.y + shed.h * 0.68;
+    const size = Math.min(bay * 1.04, shed.h * 0.72);
+    const cy = shed.y + shed.h * 0.61;
     let b = 0;
     this.G.shed.forEach((tr, i) => {
       const fill = this.fills(tr);
@@ -841,9 +841,13 @@ export class LevelScene extends Phaser.Scene {
     if (this.level >= 2 && save.level <= 10 && !tutDone('shed')) {
       const c = () => this.coach!;
       make('shed', [
+        // Сначала — что это за место, пока оно пустое.
+        { id: 'shed_what', text: say('shed_what'), tap: true, when: () => this.level === 2 && G.launched === 0, hole: () => this.L.shed },
         { id: 'shed', text: say('shed'), when: () => !this.shedSent && G.shed.length > 0 && !this.shedDirty && G.movesLeft() > 0 && G.room(G.shed[0]), hole: () => around(this.shedZones[0]) },
         { id: 'long', text: say('long'), tap: true, when: () => this.shedSent > 0, hole: () => box(W / 2, this.hud.shed.y, 330, 86) },
-      ], () => c().did('long'));
+        // Напоследок — чем это грозит.
+        { id: 'shed_full', text: say('shed_full'), tap: true, when: () => c().did('long'), hole: () => this.L.shed },
+      ], () => c().did('shed_full'));
     }
     this.nextLesson();
   }

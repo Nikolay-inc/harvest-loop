@@ -302,6 +302,8 @@
   "coach_free": "Tee enne tee vabaks: saada see rong teele",
   "coach_shed": "Pole täis, ootab kuuris. Puuduta, et saata",
   "coach_long": "Mida pikem rong, seda rohkem ruumi ta kuuris võtab",
+  "coach_shed_what": "See on kuur. Siin ootavad rongid, mis pole täis",
+  "coach_shed_full": "Kui ruum saab otsa, kaotad. Saada rongid õigel ajal",
   "coach_moves": "Iga väljasõit maksab käigu. Oota avatud peenraid",
   "coach_tow": "Rong kinni? Siin on tasuta Puksiir, puuduta seda",
   "coach_tow_pick": "Puuduta nüüd rongi ja puksiir tõmbab selle välja",

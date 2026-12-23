@@ -302,6 +302,8 @@
   "coach_free": "Əvvəlcə yolunu aç: bu traktoru göndər",
   "coach_shed": "Dolmadı, ona görə talvarda gözləyir. Toxun, getsin",
   "coach_long": "Traktor nə qədər uzundursa, talvarda o qədər çox yer tutur",
+  "coach_shed_what": "Bu talvardır. Dolmamış traktorlar burada gözləyir",
+  "coach_shed_full": "Yer qalmasa, uduzacaqsan. Traktorları vaxtında göndər",
   "coach_moves": "Hər çıxış bir gedişdir. Ləklərin açılmasını gözlə",
   "coach_tow": "Traktor ilişib? Bu “Evakuator” sənə hədiyyədir, toxun",
   "coach_tow_pick": "İndi traktora toxun, evakuator onu çıxaracaq",

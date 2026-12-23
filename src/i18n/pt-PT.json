@@ -302,6 +302,8 @@
   "coach_free": "Primeiro abre-lhe caminho: envia este trator",
   "coach_shed": "Não encheu, por isso espera no alpendre. Toca para enviar",
   "coach_long": "Quanto maior o trator, mais espaço ocupa no alpendre",
+  "coach_shed_what": "Este é o alpendre. Os tratores por encher esperam aqui",
+  "coach_shed_full": "Se faltar espaço, perdes. Envia os tratores a tempo",
   "coach_moves": "Cada saída custa uma jogada. Espera por canteiros livres",
   "coach_tow": "Trator preso? Toma um Reboque grátis, toca nele",
   "coach_tow_pick": "Agora toca num trator e o reboque tira-o",

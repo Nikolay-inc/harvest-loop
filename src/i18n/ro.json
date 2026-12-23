@@ -302,6 +302,8 @@
   "coach_free": "Eliberează-i drumul: trimite tractorul acesta",
   "coach_shed": "Nu e plin, așa că stă în șopron. Atinge-l să plece",
   "coach_long": "Cu cât e mai lung, cu atât ocupă mai mult șopron",
+  "coach_shed_what": "Acesta e șopronul. Aici așteaptă tractoarele care nu-s pline",
+  "coach_shed_full": "Dacă nu mai e loc, pierzi. Trimite tractoarele la timp",
   "coach_moves": "Fiecare plecare costă o mutare. Așteaptă straturile libere",
   "coach_tow": "Tractor blocat? Ai o Macara gratis, atinge-o",
   "coach_tow_pick": "Acum atinge un tractor și macaraua îl scoate",

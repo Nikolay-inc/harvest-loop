@@ -302,6 +302,8 @@
   "coach_free": "Avval uning yoʻlini och: mana bu traktorni joʻnat",
   "coach_shed": "U toʻlmadi, bostirmada kutyapti. Bossang, yoʻlga chiqadi",
   "coach_long": "Traktor qancha uzun boʻlsa, bostirmada shuncha koʻp joy oladi",
+  "coach_shed_what": "Bu bostirma. Toʻlmagan traktorlar shu yerda kutadi",
+  "coach_shed_full": "Joy qolmasa, yutqazasan. Traktorlarni vaqtida joʻnat",
   "coach_moves": "Har bir chiqish bitta yurish. Joʻyaklar ochilishini kut",
   "coach_tow": "Traktor tiqilib qoldimi? Mana bepul “Shatakchi”, bos",
   "coach_tow_pick": "Endi traktorni bos, shatakchi uni tortib chiqaradi",

@@ -302,6 +302,8 @@
   "coach_free": "Najprv mu uvoľni cestu: vyšli tento traktor",
   "coach_shed": "Nie je plný, čaká v prístrešku. Ťukni a pošli ho",
   "coach_long": "Čím dlhší traktor, tým viac miesta zaberie v prístrešku",
+  "coach_shed_what": "Toto je prístrešok. Čakajú tu traktory, ktoré nie sú plné",
+  "coach_shed_full": "Ak dôjde miesto, prehráš. Posielaj traktory včas",
   "coach_moves": "Každý výjazd stojí ťah. Počkaj na odkryté záhony",
   "coach_tow": "Traktor uviazol? Tu je Odťahovka zadarmo, ťukni",
   "coach_tow_pick": "Teraz ťukni na traktor a odťahovka ho vytiahne",

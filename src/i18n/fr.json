@@ -302,6 +302,8 @@
   "coach_free": "Libère d’abord sa voie : envoie ce convoi",
   "coach_shed": "Pas plein, il attend sous l’abri. Touche pour l’envoyer",
   "coach_long": "Plus le convoi est long, plus il prend de place à l’abri",
+  "coach_shed_what": "Voici l’abri. Les convois pas pleins attendent ici",
+  "coach_shed_full": "Plus de place ? C’est perdu. Renvoie les convois à temps",
   "coach_moves": "Chaque départ coûte un coup. Attends les bons carrés",
   "coach_tow": "Convoi coincé ? Voici une Dépanneuse offerte, touche-la",
   "coach_tow_pick": "Touche un convoi et la dépanneuse le sortira",

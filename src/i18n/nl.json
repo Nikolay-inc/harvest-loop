@@ -302,6 +302,8 @@
   "coach_free": "Maak eerst zijn weg vrij: stuur deze tractor weg",
   "coach_shed": "Niet vol, dus hij wacht onder het afdak. Tik om te rijden",
   "coach_long": "Hoe langer de tractor, hoe meer plek hij inneemt",
+  "coach_shed_what": "Dit is het afdak. Hier wachten tractors die niet vol zijn",
+  "coach_shed_full": "Is het afdak vol, dan verlies je. Stuur tractors op tijd weg",
   "coach_moves": "Elke rit kost een zet. Wacht op open bedden",
   "coach_tow": "Tractor vast? Hier is een gratis Takelwagen, tik erop",
   "coach_tow_pick": "Tik nu op een tractor en de takelwagen haalt hem eruit",

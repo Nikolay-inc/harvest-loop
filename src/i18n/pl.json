@@ -302,6 +302,8 @@
   "coach_free": "Najpierw zrób mu drogę: wyślij ten traktor",
   "coach_shed": "Niepełny, więc czeka pod wiatą. Stuknij, by ruszył",
   "coach_long": "Im dłuższy traktor, tym więcej miejsca zajmuje pod wiatą",
+  "coach_shed_what": "To wiata. Czekają tu traktory, które nie są pełne",
+  "coach_shed_full": "Gdy zabraknie miejsca, przegrasz. Wysyłaj traktory na czas",
   "coach_moves": "Każdy wyjazd to ruch. Czekaj na odkryte grządki",
   "coach_tow": "Traktor utknął? Masz darmowy Holownik, stuknij",
   "coach_tow_pick": "Teraz stuknij traktor, a holownik go wyciągnie",

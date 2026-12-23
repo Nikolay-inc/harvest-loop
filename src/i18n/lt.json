@@ -302,6 +302,8 @@
   "coach_free": "Pirma atlaisvink kelią: išsiųsk šį traukinuką",
   "coach_shed": "Nepilnas, tad laukia pastogėje. Bakstelėk ir siųsk",
   "coach_long": "Kuo ilgesnis traukinukas, tuo daugiau vietos pastogėje",
+  "coach_shed_what": "Tai pastogė. Čia laukia nepilni traukinukai",
+  "coach_shed_full": "Pritrūks vietos — pralaimėsi. Siųsk juos laiku",
   "coach_moves": "Kiekvienas išvažiavimas kainuoja ėjimą",
   "coach_tow": "Įstrigo? Štai nemokamas Vilkikas, bakstelėk",
   "coach_tow_pick": "Dabar bakstelėk traukinuką, vilkikas jį ištrauks",

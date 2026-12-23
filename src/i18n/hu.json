@@ -302,6 +302,8 @@
   "coach_free": "Előbb szabadítsd fel az útját: indítsd el ezt",
   "coach_shed": "Nincs tele, a fészerben vár. Koppints, hadd menjen",
   "coach_long": "Minél hosszabb a traktor, annál több hely kell neki",
+  "coach_shed_what": "Ez a fészer. Itt várnak a traktorok, amik nincsenek tele",
+  "coach_shed_full": "Ha elfogy a hely, veszítesz. Küldd ki őket időben",
   "coach_moves": "Minden indulás egy lépés. Várj a szabad ágyásokra",
   "coach_tow": "Beszorult egy traktor? Itt egy ingyen Daru, koppints rá",
   "coach_tow_pick": "Most koppints egy traktorra, a daru kiemeli",

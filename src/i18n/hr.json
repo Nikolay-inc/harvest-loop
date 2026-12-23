@@ -302,6 +302,8 @@
   "coach_free": "Prvo mu oslobodi put: pošalji ovaj traktor",
   "coach_shed": "Nije pun pa čeka pod krovom. Dodirni ga da krene",
   "coach_long": "Što je traktor s prikolicama dulji, to više mjesta zauzme",
+  "coach_shed_what": "Ovo je nadstrešnica. Ovdje čekaju traktori koji nisu puni",
+  "coach_shed_full": "Nestane li mjesta, gubiš. Šalji traktore na vrijeme",
   "coach_moves": "Svaki polazak troši potez. Čekaj otkrivene gredice",
   "coach_tow": "Traktor je zapeo? Evo besplatnog Šlepa, dodirni ga",
   "coach_tow_pick": "Sad dodirni traktor i šlep će ga izvući",

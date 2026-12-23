@@ -302,6 +302,8 @@
   "coach_free": "Clear its way first: send this train out",
   "coach_shed": "Not full, so it waits in the shed. Tap to send it",
   "coach_long": "The longer the train, the more shed space it takes",
+  "coach_shed_what": "This is the shed. Trains that aren't full wait here",
+  "coach_shed_full": "If the shed runs out of room, you lose. Send trains in time",
   "coach_moves": "Every launch costs a move. Wait for open beds",
   "coach_tow": "Train stuck? Here is a free Tow, tap it",
   "coach_tow_pick": "Now tap a train and the tow will pull it out",

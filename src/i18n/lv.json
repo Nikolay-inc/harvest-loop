@@ -302,6 +302,8 @@
   "coach_free": "Vispirms atbrīvo ceļu: palaid šo sastāvu",
   "coach_shed": "Nav pilns, tāpēc gaida nojumē. Pieskaries un sūti",
   "coach_long": "Jo garāks sastāvs, jo vairāk vietas nojumē",
+  "coach_shed_what": "Šī ir nojume. Te gaida sastāvi, kas nav pilni",
+  "coach_shed_full": "Ja pietrūks vietas, zaudēsi. Sūti sastāvus laikus",
   "coach_moves": "Katra izbraukšana maksā gājienu",
   "coach_tow": "Iestrēdzis? Te ir bezmaksas Evakuators, pieskaries",
   "coach_tow_pick": "Tagad pieskaries sastāvam, un tas tiks izvilkts",

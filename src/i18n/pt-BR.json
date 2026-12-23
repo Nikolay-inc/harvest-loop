@@ -302,6 +302,8 @@
   "coach_free": "Primeiro abra o caminho: mande este comboio",
   "coach_shed": "Não encheu, então espera no galpão. Toque para mandar",
   "coach_long": "Quanto maior o comboio, mais espaço no galpão",
+  "coach_shed_what": "Este é o galpão. Comboios que não encheram esperam aqui",
+  "coach_shed_full": "Se faltar espaço, você perde. Mande os comboios a tempo",
   "coach_moves": "Cada saída custa uma jogada. Espere canteiros livres",
   "coach_tow": "Comboio preso? Aqui vai um Guincho grátis, toque",
   "coach_tow_pick": "Agora toque num comboio e o guincho vai tirá-lo",

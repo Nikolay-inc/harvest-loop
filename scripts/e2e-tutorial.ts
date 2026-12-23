@@ -142,9 +142,11 @@ try {
       expect((await state(page)).flags.tut_l1, `${w}: обучение 1-го уровня пройдено`);
       await page.context().close();
       const l2 = await open(size, done(2, { flags: flags('l1') }), '&level=2', 'Level');
+      const what = await follow(l2, w, 200, 'shed_what');
+      await l2.evaluate(() => (window as any).hlGo(300));
       await rush(l2, 120);
-      const two = await follow(l2, w, 1500);
-      expect(two.join() === 'shed,long', `${w}: навес — ${two}`);
+      const two = [...what, ...(await follow(l2, w, 1500))];
+      expect(two.join() === 'shed_what,shed,long,shed_full', `${w}: навес — ${two}`);
       await l2.context().close();
     }),
     ...only('levels', SIZES).map(async (size) => {

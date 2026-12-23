@@ -302,6 +302,8 @@
   "coach_free": "Despeja antes su salida: envía este convoy",
   "coach_shed": "No va lleno y espera en el cobertizo. Toca para enviarlo",
   "coach_long": "Cuanto más largo el convoy, más sitio ocupa",
+  "coach_shed_what": "Este es el cobertizo. Aquí esperan los convoyes sin llenar",
+  "coach_shed_full": "Si se llena, pierdes. Envía los convoyes a tiempo",
   "coach_moves": "Cada salida cuesta una jugada. Espera a que haya bancales",
   "coach_tow": "¿Atascado? Aquí tienes una Grúa gratis, tócala",
   "coach_tow_pick": "Ahora toca un convoy y la grúa lo sacará",

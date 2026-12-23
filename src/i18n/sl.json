@@ -302,6 +302,8 @@
   "coach_free": "Najprej mu sprosti pot: pošlji ta traktor",
   "coach_shed": "Ni poln, zato čaka pod streho. Tapni ga, naj gre",
   "coach_long": "Daljši kot je traktor, več prostora zasede pod streho",
+  "coach_shed_what": "To je streha. Tu čakajo traktorji, ki niso polni",
+  "coach_shed_full": "Če zmanjka prostora, izgubiš. Pošiljaj traktorje pravočasno",
   "coach_moves": "Vsak odhod stane potezo. Počakaj na odkrite grede",
   "coach_tow": "Traktor je obtičal? Tu je brezplačna Vleka, tapni jo",
   "coach_tow_pick": "Zdaj tapni traktor in vleka ga potegne ven",

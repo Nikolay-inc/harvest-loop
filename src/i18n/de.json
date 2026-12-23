@@ -302,6 +302,8 @@
   "coach_free": "Mach ihm erst den Weg frei: Schick dieses Gespann los",
   "coach_shed": "Nicht voll, also wartet es im Unterstand. Tipp zum Losfahren",
   "coach_long": "Je länger das Gespann, desto mehr Platz braucht es",
+  "coach_shed_what": "Das ist der Unterstand. Hier warten Gespanne, die nicht voll sind",
+  "coach_shed_full": "Ist kein Platz mehr, verlierst du. Schick sie rechtzeitig los",
   "coach_moves": "Jede Abfahrt kostet einen Zug. Warte auf freie Beete",
   "coach_tow": "Gespann fest? Hier ein Gratis-Kran, tipp ihn an",
   "coach_tow_pick": "Tipp jetzt ein Gespann an, der Kran zieht es raus",

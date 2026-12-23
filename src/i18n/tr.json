@@ -302,6 +302,8 @@
   "coach_free": "Önce yolunu aç: bu traktörü gönder",
   "coach_shed": "Dolmadı, sundurmada bekliyor. Dokun, yola çıksın",
   "coach_long": "Traktör uzadıkça sundurmada daha çok yer kaplar",
+  "coach_shed_what": "Burası sundurma. Dolmayan traktörler burada bekler",
+  "coach_shed_full": "Yer kalmazsa kaybedersin. Traktörleri zamanında gönder",
   "coach_moves": "Her çıkış bir hamle. Açık tarhları bekle",
   "coach_tow": "Traktör mü sıkıştı? Bedava Çekici burada, dokun",
   "coach_tow_pick": "Şimdi bir traktöre dokun, çekici onu çıkarsın",

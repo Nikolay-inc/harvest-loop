@@ -302,6 +302,8 @@
   "coach_free": "Prima liberagli la via: manda questo trattore",
   "coach_shed": "Non è pieno, aspetta sotto la tettoia. Tocca per mandarlo",
   "coach_long": "Più è lungo il trattore, più posto occupa in tettoia",
+  "coach_shed_what": "Questa è la tettoia. Qui aspettano i trattori non pieni",
+  "coach_shed_full": "Se finisce il posto, perdi. Manda i trattori in tempo",
   "coach_moves": "Ogni partenza costa una mossa. Aspetta aiuole scoperte",
   "coach_tow": "Trattore bloccato? Ecco un Carro gru gratis, toccalo",
   "coach_tow_pick": "Ora tocca un trattore e la gru lo tira fuori",
