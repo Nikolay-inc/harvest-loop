@@ -46,7 +46,7 @@ describe('сорняки', () => {
     G.launchTrain(G.headOf(1)!);
     const log = run(G, 12);
     expect(log.at(-1)).toEqual({ type: 'pause', why: 'stuck' });
-    G.cont();
+    G.cont(5);
     expect(G.status).toBe('pause');
   });
 });

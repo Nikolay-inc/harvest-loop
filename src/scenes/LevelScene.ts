@@ -934,7 +934,7 @@ export class LevelScene extends Phaser.Scene {
     this.setHint('');
     const n = this.level;
     const G = this.G;
-    const left = Number.isFinite(G.MV) ? Math.max(0, G.movesLeft()) : 0;
+    const left = G.spareMoves();
     const stars = G.stars();
     const save = SaveService.load();
     // Уровень дня: награда текущего уровня, урожай двойной; второй раз сегодня — как повтор.
@@ -956,7 +956,7 @@ export class LevelScene extends Phaser.Scene {
       d.farmerXp += harvest;
       this.questProgress(d, harvest, left, stars);
     });
-    track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left });
+    track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left, moves_used: G.used, continues: G.continues });
     sfx('win');
     const ad = Ads.rewardedReady('double_harvest');
     // Строка «в амбар» — только если были полные прицепы; амбар переполнен — ещё строка с кнопкой в него.
@@ -1074,7 +1074,7 @@ export class LevelScene extends Phaser.Scene {
     const resume = (via: 'coins' | 'ad') => {
       track('continue_used', { level: this.level, reason: why, via });
       win.close();
-      this.G.cont();
+      this.G.cont(CONTINUE_MOVES);
       this.shedDirty = true;
       this.over = false;
     };
@@ -1085,7 +1085,7 @@ export class LevelScene extends Phaser.Scene {
       if (paid) resume('coins');
     }, { kind: 'orange', w: 340 });
     pay.setEnabled(coins >= CONTINUE.price);
-    c.add(pay);
+    c.add(pay.setName('continue_coins'));
     if (ad) {
       c.add(addButton(this, 200, 40, t('watch_ad'), () => {
         void Ads.showRewarded('continue').then((ok) => ok && resume('ad'));

@@ -277,8 +277,12 @@ export class LevelGame {
   shed: Train[] = [];
   status: Status = 'play';
   why: Why | null = null;
+  /** Потрачено ходов за попытку — только растёт. */
   used = 0;
+  /** Лимит ходов; продолжение его увеличивает. */
   MV: number;
+  /** Сколько раз за попытку продолжали после проигрыша. */
+  continues = 0;
   SL: number;
   readonly RC: number;
   readonly total: number;
@@ -373,6 +377,11 @@ export class LevelGame {
 
   movesLeft() {
     return this.MV - this.used;
+  }
+
+  /** Сбережённые ходы — за них бонус и задание дня. Без лимита и после продолжения — ноль: купленные ходы не заслуга. */
+  spareMoves() {
+    return Number.isFinite(this.MV) && !this.continues ? Math.max(0, this.movesLeft()) : 0;
   }
 
   /** Сколько клеток длины занято на дороге (на кольце, в очереди и выезжающими). */
@@ -642,10 +651,11 @@ export class LevelGame {
     this.emit({ type: 'pause', why });
   }
 
-  /** Продолжить после паузы: «ходы» — +5 ходов; «навес» — навес на длину застрявшего поезда, он встаёт под навес. */
-  cont() {
+  /** Продолжить после паузы: «ходы» — лимит больше на moves; «навес» — навес на длину застрявшего поезда, он встаёт под навес. */
+  cont(moves: number) {
     if (this.status !== 'pause' || this.why === 'stuck') return;
-    if (this.why === 'moves') this.used -= 5;
+    this.continues++;
+    if (this.why === 'moves') this.MV += moves;
     else if (this.pending) {
       this.SL += this.pending.len;
       this.pending.dead = true;
@@ -691,8 +701,9 @@ export class LevelGame {
     return true;
   }
 
-  /** Звёзды за пройденный уровень (план 2.3). */
+  /** Звёзды за пройденный уровень (план 2.3); с продолжением — одна. */
   stars(): 1 | 2 | 3 {
+    if (this.continues) return 1;
     return starsFor(this.used, this.data.best, this.data.moves);
   }
 }

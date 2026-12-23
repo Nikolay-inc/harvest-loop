@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -1114,6 +1114,65 @@ try {
       await page.context().close();
     });
     await Promise.all(store);
+    // Проигрыш и продолжение: доиграть после «+N ходов» — одна звезда и никакого бонуса за ходы.
+    const fail = only('fail').map(async (size) => {
+      const w = size.width;
+      const page = await open(size, { ...emptySave(), level: 13, coins: 5000 });
+      await page.evaluate(async () => {
+        const w = window as any;
+        const { botRandom, rng } = await (0, eval)(`import('/src/core/bots.ts')`);
+        w.game.scene.getScene('Farm').scene.start('Level', { level: 13 });
+        w.game.scene.processQueue();
+        const s = w.game.scene.getScene('Level');
+        s.tweens.getDelta = () => 33;
+        w.hlLevel = (ms: number) => {
+          for (let k = 0; k < ms; k += 33) s.sys.step((w.hlNow += 33), 33);
+        };
+        const bot = { i: 0, r: rng(1) };
+        /** Играть случайно, пока уровень не встанет. */
+        w.hlPlay = () => {
+          for (let k = 0; k < 9000 && s.G.status === 'play'; k++) {
+            botRandom(s.G, s.lv.E, bot);
+            w.hlLevel(66);
+          }
+          w.hlLevel(1800);
+          return { status: s.G.status, why: s.G.why, used: s.G.used, moves: s.G.MV, continues: s.G.continues };
+        };
+        w.hlTap = (name: string) => {
+          let b: any;
+          const walk = (o: any) => (o.name === name && (b = o), (o.list || []).forEach(walk));
+          s.children.list.forEach(walk);
+          b?.emit('pointerdown');
+          b?.emit('pointerup');
+          w.hlLevel(400);
+          return !!b;
+        };
+      });
+      const seen = new Set<string>();
+      for (let i = 0; i < 30; i++) {
+        const r = await page.evaluate(() => (window as any).hlPlay());
+        if (r.status === 'win') break;
+        if (!seen.has(r.why)) await shot(page, `fail-${r.why}-${w}`);
+        seen.add(r.why);
+        const before = await page.evaluate(() => ({ used: (window as any).game.scene.getScene('Level').G.used }));
+        const ok = await page.evaluate(() => (window as any).hlTap('continue_coins'));
+        const after = await page.evaluate(() => ({ used: (window as any).game.scene.getScene('Level').G.used, status: (window as any).game.scene.getScene('Level').G.status }));
+        if (!ok || after.status !== 'play' || after.used !== before.used) {
+          expect(false, `${w}: продолжение за монеты (${r.why})`);
+          break;
+        }
+      }
+      await shot(page, `fail-win-${w}`);
+      const end = await page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Level');
+        return { status: s.G.status, continues: s.G.continues, spare: s.G.spareMoves() };
+      });
+      const save = await page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
+      expect(seen.has('moves') && end.status === 'win', `${w}: проиграл по ходам, продолжил (${end.continues}) и прошёл`);
+      expect(save.stars[13] === 1 && end.spare === 0, `${w}: после продолжения — ${save.stars[13]}★, ходов в бонус ${end.spare}`);
+      await page.context().close();
+    });
+    await Promise.all(fail);
     // Вход, уровень дня и «Рынок» — в субботу события.
     const daily = only('daily').map(async (size) => {
       const w = size.width;

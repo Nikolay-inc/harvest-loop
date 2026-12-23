@@ -1,8 +1,10 @@
 // Правила уровня (этап 2.1): каждое правило из плана — отдельной проверкой на маленьких уровнях.
 
 import { describe, expect, it } from 'vitest';
-import { botGreedy, botPatient, botPlan, botRandom, sim } from '../src/core/bots';
+import { botGreedy, botPatient, botPlan, botRandom, rng, sim } from '../src/core/bots';
 import { genLayout, genLevel, lvCfg } from '../src/core/gen';
+import { levelData } from '../src/data/levels';
+import { levelReward } from '../src/data/rewards';
 import { exposedCells, LevelGame, ringGeometry, starsFor, type LevelData, type LevelEvent, type TrainSpec } from '../src/core/level';
 
 const train = (id: number, c: number, trailers: number, x: number, y: number, d: TrainSpec['d']): TrainSpec => ({ id, c, cap: trailers * 3, len: trailers + 1, x, y, d });
@@ -167,7 +169,7 @@ describe('навес', () => {
     run(G, 10);
     expect(G.status).toBe('pause');
     expect(G.why).toBe('shed');
-    G.cont();
+    G.cont(5);
     expect(G.status).toBe('play');
     expect(G.SL).toBe(3);
     expect(G.shed).toHaveLength(1);
@@ -196,9 +198,49 @@ describe('конец уровня', () => {
     run(G, 10);
     expect(G.status).toBe('pause');
     expect(G.why).toBe('moves');
-    G.cont();
+    G.cont(5);
     expect(G.movesLeft()).toBe(5);
+    expect(G.used).toBe(1);
     expect(G.launchTrain(G.headOf(2)!)).toBe(true);
+  });
+
+  it('уровень 13: проиграть по ходам, продолжить, доиграть — 1★ и ни одного сбережённого хода', () => {
+    const lv = levelData(13);
+    let seen = 0;
+    for (let seed = 1; seed <= 200 && seen < 5; seed++) {
+      const G = new LevelGame(lv);
+      const s = { i: 0, r: rng(seed) };
+      let byMoves = 0;
+      for (let k = 0; k < 9000 && G.status !== 'win'; k++) {
+        if (G.status === 'pause') {
+          if (G.why === 'moves') byMoves++;
+          const used = G.used;
+          G.cont(5);
+          expect(G.used).toBe(used);
+        }
+        botRandom(G, lv.E, s);
+        G.update(1 / 15);
+      }
+      if (G.status !== 'win' || !byMoves) continue;
+      seen++;
+      expect(G.continues).toBeGreaterThan(0);
+      expect(G.used).toBeGreaterThan(lv.moves);
+      expect(G.stars()).toBe(1);
+      expect(G.spareMoves()).toBe(0);
+      expect(levelReward(13, G.total, G.spareMoves(), 1, false).bonus).toBe(0);
+    }
+    expect(seen).toBe(5);
+  });
+
+  it('сбережённые ходы: без продолжения — остаток, без лимита — ноль', () => {
+    const one = level({ moves: 4, trains: [train(1, 0, 1, 0, 1, 0)], g: [[0, 0], [0, null]] });
+    for (const [moves, spare] of [[4, 3], [Infinity, 0]]) {
+      const G = new LevelGame({ ...one, moves });
+      G.launchTrain(G.headOf(1)!);
+      run(G, 8);
+      expect(G.status).toBe('win');
+      expect(G.spareMoves()).toBe(spare);
+    }
   });
 
   it('звёзды: 3 — не больше лучшего решения, 2 — не больше лучшего + половина запаса, иначе 1', () => {
