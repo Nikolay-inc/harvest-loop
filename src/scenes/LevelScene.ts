@@ -7,7 +7,7 @@
 
 import Phaser from 'phaser';
 import { track } from '../analytics';
-import { setMusic, sfx } from '../audio/sfx';
+import { COMBINE_PITCH, setMusic, sfx } from '../audio/sfx';
 import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, buyBoosterGems, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
@@ -414,7 +414,7 @@ export class LevelScene extends Phaser.Scene {
       full: { ...this.full },
       sent: this.sent,
     };
-    sfx('launch');
+    sfx('launch', tr.comb ? COMBINE_PITCH : 1);
     if (from === 'shed') {
       this.shedSent++;
       this.shedDirty = true;

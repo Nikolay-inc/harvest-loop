@@ -64,6 +64,8 @@ function hideSplash() {
 }
 
 async function boot() {
+  // Прослушивание звуков (?sounds) — только в разработке, в сборку не попадает.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('sounds')) return void (await import('./dev/soundsPage')).openSounds();
   // Страховка: заставка с launchAutoHide: false сама не уйдёт — если старт застрял или упал, прячем её через 10 с.
   if (isNative()) {
     setTimeout(hideSplash, 10_000);

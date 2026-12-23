@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, PENDING_MS, RENEW_GAP, RETRY_MS, WATCH_MS, type EngineContext } from '../src/audio/engine';
 import { BEATS, songEvents, SONGS, type Mood } from '../src/audio/music';
-import { SFX, sfx, sfxLog } from '../src/audio/sfx';
+import { COMBINE_PITCH, SFX, sfx, sfxLog } from '../src/audio/sfx';
 import { Ads, adTouched, setAdProvider, type AdProvider } from '../src/monetization/ads';
 import { emptySave, SaveService } from '../src/state/save';
 
@@ -68,6 +68,22 @@ describe('звуки', () => {
     expect(sfxLog).toHaveLength(SFX.length - 1);
     sfx('tap');
     expect(sfxLog, 'повтор сразу — не звучит').toHaveLength(SFX.length - 1);
+  });
+});
+
+describe('звук отправки', () => {
+  it('подряд — не чаще раза в 80 мс, трактор и комбайн пишут launch, заблокированный — blocked', () => {
+    let now = 1e6;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    sfxLog.length = 0;
+    sfx('launch');
+    now += 60;
+    sfx('launch', COMBINE_PITCH);
+    now += 30;
+    sfx('launch', COMBINE_PITCH);
+    sfx('blocked');
+    expect(sfxLog).toEqual(['launch', 'launch', 'blocked']);
+    clock.mockRestore();
   });
 });
 
