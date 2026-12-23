@@ -10,7 +10,7 @@ import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, withTrade } from '../farm/legacy';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -88,6 +88,8 @@ export interface ShopState {
   tx: string[];
   /** Начатые покупки без итога: приложение закрыли во время оплаты или её подтвердят позже. */
   pending: { key: string; at: number }[];
+  /** Клевер по операциям магазина: при слиянии устройств купленное не теряется (merge.ts). */
+  gems: Record<string, number>;
   ads: { day: string; places: Record<string, number>; wins: number; shown: number; lastInter: number; lastRewarded: number };
 }
 
@@ -110,6 +112,25 @@ export interface MarketState {
   help: number;
 }
 
+/** Пропуск «Ярмарка» (задание 6): правила — src/data/pass.ts. */
+export interface PassState {
+  /** Номер идущего сезона; 0 — ещё не начинался. */
+  season: number;
+  /** День, от которого считаются сезоны, если дату не прислал сервер. */
+  start: string;
+  points: number;
+  /** Платная дорожка открыта. */
+  premium: boolean;
+  /** Забранные ступени дорожек. */
+  free: number[];
+  paid: number[];
+  /** Понедельник недели заданий и сами задания; claimed — очки начислены. */
+  week: string;
+  tasks: Quests['list'];
+  /** Самое позднее время, которое видел сезон: назад часы его не вернут. */
+  seen: number;
+}
+
 export interface SaveData {
   version: number;
   /** Время последнего изменения (ISO) — по нему сливаются устройство и облако (merge.ts). */
@@ -117,6 +138,8 @@ export interface SaveData {
   /** Урожай: только с уровней, тратится на постройки. */
   harvest: number;
   coins: number;
+  /** Клевер — премиальная валюта (src/data/gems.ts). */
+  gems: number;
   /** Следующий уровень для кнопки «Играть» (первый непройденный), с 1. */
   level: number;
   /** Лучший результат уровня: номер → 1–3 звезды. */
@@ -144,6 +167,7 @@ export interface SaveData {
   shop: ShopState;
   daily: DailyState;
   market: MarketState;
+  pass: PassState;
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
   flags: Record<string, boolean>;
   settings: Settings;
@@ -153,13 +177,16 @@ export const DEFAULT_TRACTOR = 'classic';
 
 export const defaultSettings = (): Settings => ({ lang: '', sound: true, music: true, vibration: true, reduceMotion: false, notify: false, lastCrop: '' });
 
-export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], pending: [], ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
+export const emptyShop = (): ShopState => ({ noAds: false, starter: false, starterUntil: 0, offerAt: 0, tx: [], pending: [], gems: {}, ads: { day: '', places: {}, wins: 0, shown: 0, lastInter: 0, lastRewarded: 0 } });
+
+export const emptyPass = (): PassState => ({ season: 0, start: '', points: 0, premium: false, free: [], paid: [], week: '', tasks: [], seen: 0 });
 
 export const emptySave = (now = new Date()): SaveData => ({
   version: SAVE_VERSION,
   updatedAt: now.toISOString(),
   harvest: START_HARVEST,
   coins: START_COINS,
+  gems: 0,
   level: 1,
   stars: {},
   boosters: { ...START_BOOSTERS },
@@ -178,6 +205,7 @@ export const emptySave = (now = new Date()): SaveData => ({
   shop: emptyShop(),
   daily: { day: '', streak: 0, level: '', stars: 0, note: '' },
   market: { event: -1, stage: 0, beds: 0, help: 0 },
+  pass: emptyPass(),
   flags: {},
   settings: defaultSettings(),
 });
@@ -190,6 +218,7 @@ const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !
 /** Целое ≥ 0 (иначе fallback). */
 const count = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback);
 const str = (v: unknown, max = 64): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
 function normalizeStars(raw: unknown): Record<number, Stars> {
@@ -219,17 +248,33 @@ function normalizeOrder(raw: unknown): Order {
   return { ...o, coins: count(raw.coins), xp: count(raw.xp) };
 }
 
+function normalizeTasks(raw: unknown): Quests['list'] {
+  const out: Quests['list'] = [];
+  if (!Array.isArray(raw)) return out;
+  for (const it of raw) {
+    const id = isObj(it) ? str(it.id) : null;
+    const goal = isObj(it) ? count(it.goal) : 0;
+    if (id && goal) out.push({ id, goal, progress: Math.min(goal, count((it as Raw).progress)), claimed: (it as Raw).claimed === true });
+  }
+  return out;
+}
+
+function normalizePass(raw: unknown): PassState {
+  const p = emptyPass();
+  if (!isObj(raw)) return p;
+  for (const k of ['season', 'points', 'seen'] as const) p[k] = count(raw[k]);
+  for (const k of ['start', 'week'] as const) if (isDay(raw[k])) p[k] = raw[k] as string;
+  p.premium = raw.premium === true;
+  for (const k of ['free', 'paid'] as const) if (Array.isArray(raw[k])) p[k] = [...new Set((raw[k] as unknown[]).map((n) => count(n)).filter((n) => n > 0))].sort((a, b) => a - b);
+  p.tasks = normalizeTasks(raw.tasks);
+  return p;
+}
+
 function normalizeQuests(raw: unknown): Quests {
   const q: Quests = { day: '', list: [], chestClaimed: false };
   if (!isObj(raw)) return q;
-  if (typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day)) q.day = raw.day;
-  if (Array.isArray(raw.list)) {
-    for (const it of raw.list) {
-      const id = isObj(it) ? str(it.id) : null;
-      const goal = count((it as Raw).goal);
-      if (id && goal) q.list.push({ id, goal, progress: Math.min(goal, count((it as Raw).progress)), claimed: (it as Raw).claimed === true });
-    }
-  }
+  if (isDay(raw.day)) q.day = raw.day;
+  q.list = normalizeTasks(raw.list);
   q.chestClaimed = raw.chestClaimed === true;
   return q;
 }
@@ -243,6 +288,7 @@ function normalizeShop(raw: unknown): ShopState {
   s.offerAt = count(raw.offerAt);
   if (Array.isArray(raw.tx)) s.tx = raw.tx.map((x) => str(x, 200)).filter((x): x is string => !!x).slice(-100);
   if (Array.isArray(raw.pending)) s.pending = raw.pending.flatMap((p: unknown) => (isObj(p) && typeof p.key === 'string' && count(p.at) ? [{ key: p.key.slice(0, 20), at: count(p.at) }] : [])).slice(-10);
+  if (isObj(raw.gems)) for (const [tx, n] of Object.entries(raw.gems).slice(-100)) if (count(n)) s.gems[tx.slice(0, 200)] = count(n);
   if (isObj(raw.ads)) {
     const a = raw.ads;
     if (typeof a.day === 'string') s.ads.day = a.day.slice(0, 10);
@@ -267,6 +313,7 @@ export function normalize(raw: Raw): SaveData {
   if (isDate(raw.updatedAt)) d.updatedAt = new Date(raw.updatedAt).toISOString();
   d.harvest = count(raw.harvest);
   d.coins = count(raw.coins);
+  d.gems = count(raw.gems);
   d.boosters = { tow: 0, shed: 0, turn: 0 };
   d.level = Math.max(1, count(raw.level, 1));
   d.stars = normalizeStars(raw.stars);
@@ -314,6 +361,7 @@ export function normalize(raw: Raw): SaveData {
   if (isObj(raw.market)) {
     d.market = { event: raw.market.event === -1 ? -1 : count(raw.market.event), stage: Math.min(15, count(raw.market.stage)), beds: count(raw.market.beds), help: count(raw.market.help) };
   }
+  d.pass = normalizePass(raw.pass);
   if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
   d.settings = normalizeSettings(raw.settings);
   return d;
@@ -337,6 +385,7 @@ export type Migration = (data: Raw) => Raw;
  * v7 — цепочки производства: `barn`, `orders`, `jobs` у построек; лавка и доска заказов встают на свободное место.
  * v8 — одна ферма вместо трёх районов (задание 3): новая карта.
  * v9 — незавершённые покупки (задание 5): `shop.pending`.
+ * v10 — клевер и пропуск «Ярмарка» (задание 6): `gems`, `shop.gems`, `pass`; у старых сохранений клевера 0.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -360,6 +409,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   6: (d) => ({ ...withTrade(d), barn: { ...START_GOODS } }),
   7: toOneFarm,
   8: (d) => d,
+  9: (d) => ({ ...d, gems: 0 }),
 };
 
 /**

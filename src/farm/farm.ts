@@ -2,6 +2,7 @@
 // производство по времени, грядки, улучшения, уют. Функции меняют переданное сохранение (внутри SaveService.update)
 // и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
 
+import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
 import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
 import { BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
@@ -123,13 +124,14 @@ export function farmerLevel(xp: number): number {
 export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(16, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
 
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
-export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).price);
+export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? def(t).price);
 
 /** Почему нельзя купить: мал уровень, больше не положено, не хватает валюты. */
 export type Refusal = 'level' | 'limit' | 'money';
 export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   const it = def(t);
-  if (it.event) return 'level';
+  // Награды «Рынка» не продаются; декор сезона — за клевер, пока идёт сезон (магазин показывает его сам).
+  if (it.event && !it.gems) return 'level';
   if (d.level < it.level) return 'level';
   if (owned(d, t) >= limitOf(d, t)) return 'limit';
   if (d[currency(t)] < priceOf(d, t)) return 'money';
@@ -140,7 +142,9 @@ export function whyNot(d: SaveData, t: ItemType): Refusal | null {
 export function buy(d: SaveData, t: ItemType, x: number, y: number, now: number): Building | null {
   if (def(t).fixed || whyNot(d, t) || !fits(d, t, x, y)) return null;
   const price = priceOf(d, t);
-  d[currency(t)] -= price;
+  const pay = currency(t);
+  if (pay === 'gems') spendGems(d, price, 'deco');
+  else d[pay] -= price;
   if (canUpgrade(t)) d.farmerXp += Math.round(price / 10);
   const b: Building = { id: nextId(d), type: t, x, y, lv: 1, t0: now };
   d.buildings.push(b);
@@ -218,6 +222,16 @@ export function hurry(d: SaveData, id: string, now: number): boolean {
   if (b.jobs) for (const j of b.jobs) j.end -= left;
   else b.t0 -= left;
   return true;
+}
+
+/** Не ждать: ближайшее готово за клевер. Возвращает, сколько списано; 0 — нечего ускорять или не хватает. */
+export function rush(d: SaveData, id: string, now: number): number {
+  const b = d.buildings.find((q) => q.id === id);
+  const left = b ? waitLeft(b, now) : 0;
+  const price = rushPrice(left);
+  if (!left || !spendGems(d, price, 'rush')) return 0;
+  hurry(d, id, now);
+  return price;
 }
 
 export interface Collected {

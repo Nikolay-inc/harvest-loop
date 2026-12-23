@@ -10,10 +10,12 @@ import { track } from '../analytics';
 import { setMusic, sfx } from '../audio/sfx';
 import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
 import { DAILY, fromJson, levelData } from '../data/levels';
-import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
+import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, buyBoosterGems, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { GEO, LevelGame, mechanicsOf, PUMPKIN, PUMPKIN_PARTS, starSteps, TR, WEED, type LevelData, type LevelEvent, type Mechanic, type Train, type Why } from '../core/level';
 import type { Load } from '../level/trains';
+import { GEM, GEMS } from '../data/gems';
+import { addPoints, PASS } from '../data/pass';
 import { fmt, t } from '../i18n';
 import { APP_BACK } from '../lifecycle';
 import { questEvent } from '../data/quests';
@@ -829,16 +831,20 @@ export class LevelScene extends Phaser.Scene {
   private buyWindow(k: BoosterKind) {
     const price = BOOSTER_PRICE[k];
     const coins = SaveService.load().coins;
-    const win = addWindow(this, { w: 820, h: 700, title: t(`booster_${k}`) });
-    const c = win.content;
+    const free = Ads.rewardedReady('free_booster');
+    const win = addWindow(this, { w: 820, h: free ? 850 : 700, title: t(`booster_${k}`) });
+    const c = this.add.container(0, free ? -75 : 0);
+    win.content.add(c);
     c.add(addIcon(this, 0, -170, BOOSTER_ICON[k], 170));
     const note = this.add.text(0, -20, t(`booster_${k}_note`), labelStyle(TYPE.body, false)).setOrigin(0.5).setAlign('center').setWordWrapWidth(700);
     c.add(note);
-    c.add(this.coinLine(0, 90, t('have_coins', { n: coins })));
+    const gems = SaveService.load().gems;
+    // Что есть — над кнопкой с той же валютой.
+    pair(this, c, -200, 100, 'coin', fmt(coins), TYPE.body, 340);
+    pair(this, c, 200, 100, GEM.icon, fmt(gems), TYPE.body, 340);
     // Раз в день бустер можно получить за ролик.
-    const free = Ads.rewardedReady('free_booster');
     if (free) {
-      const b = button(this, 200, 210, '', () => {
+      const b = button(this, 0, 355, '', () => {
         void Ads.showRewarded('free_booster').then((ok) => {
           if (!ok) return;
           SaveService.update((d) => void d.boosters[k]++);
@@ -846,21 +852,26 @@ export class LevelScene extends Phaser.Scene {
           this.syncBadge(k);
           win.close();
         });
-      }, 360, 'orange').setName('ad_free');
-      pair(this, b, 0, -4, 'video', t('ad_free'), TYPE.body, 320, true);
+      }, 560, 'orange').setName('ad_free');
+      pair(this, b, 0, -4, 'video', t('ad_free'), TYPE.body + 4, 500, true);
       c.add(b);
     }
-    const buy = addButton(this, free ? -200 : 0, 210, t('buy_for', { n: price }), () => {
-      let ok = false;
-      SaveService.update((d) => void (ok = buyBooster(d, k)));
-      if (!ok) return;
-      sfx('buy');
-      this.syncBadge(k);
-      track('booster_buy', { level: this.level, booster: k, price });
-      win.close();
-    }, { kind: 'green', w: 360 });
-    buy.setEnabled(coins >= price);
-    c.add(buy);
+    const buyFor = (x: number, icon: IconName, cost: number, enough: boolean, pay: (d: SaveData) => boolean) => {
+      const b = button(this, x, 210, '', () => {
+        let ok = false;
+        SaveService.update((d) => void (ok = pay(d)));
+        if (!ok) return;
+        sfx('buy');
+        this.syncBadge(k);
+        track('booster_buy', { level: this.level, booster: k, price: cost, currency: icon });
+        win.close();
+      }, 360, 'green', 124).setName(`buy_${icon}`);
+      pair(this, b, 0, -4, icon, String(cost), TYPE.number, 320, true);
+      b.setEnabled(enough);
+      c.add(b);
+    };
+    buyFor(-200, 'coin', price, coins >= price, (d) => buyBooster(d, k));
+    buyFor(200, GEM.icon, GEMS.booster[k], gems >= GEMS.booster[k], (d) => buyBoosterGems(d, k));
   }
 
   /** Строка «значок монеты + текст» по центру. */
@@ -1114,6 +1125,7 @@ export class LevelScene extends Phaser.Scene {
     const harvest = base.harvest * (this.daily ? DAILY_HARVEST : 1);
     let goods: Bag = {};
     const anyFull = Object.keys(this.full).length > 0;
+    const points = save.pass.points;
     SaveService.update((d) => {
       goods = levelGoods(d, this.full, again);
       if (this.daily) winDaily(d, this.daily);
@@ -1125,7 +1137,9 @@ export class LevelScene extends Phaser.Scene {
       d.coins += coins;
       d.farmerXp += harvest;
       this.questProgress(d, harvest, left, stars);
+      addPoints(d, again ? PASS.replay : PASS.win);
     });
+    const earned = SaveService.load().pass.points - points;
     track(this.daily ? 'daily_win' : 'level_win', { level: n, stars, moves_left: left, moves_used: G.used, continues: G.continues });
     sfx('win');
     const ad = Ads.rewardedReady('double_harvest');
@@ -1170,7 +1184,7 @@ export class LevelScene extends Phaser.Scene {
       if (line.width > 780) line.setScale(780 / line.width);
       c.add(line);
     }
-    const got = addRewardRow(this, 0, 20, [{ icon: 'harvest', text: `+${harvest}` }, { icon: 'coin', text: `+${coins}` }], { size: 140, max: 740 });
+    const got = addRewardRow(this, 0, 20, [{ icon: 'harvest', text: `+${harvest}` }, { icon: 'coin', text: `+${coins}` }, ...(earned > 0 ? [{ icon: 'pass_point' as const, text: `+${earned}` }] : [])], { size: 140, max: 740, lines: 1 });
     c.add(got);
     got.slots.forEach((q, i) => pop(this, q.box, 250 + i * 130));
     if (bonus > 0) {

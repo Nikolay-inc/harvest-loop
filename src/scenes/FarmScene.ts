@@ -14,13 +14,15 @@ import { track } from '../analytics';
 import { setMusic, sfx } from '../audio/sfx';
 import { openWindows, popBack, pushBack } from '../backNav';
 import { BOOSTER_ICON } from '../data/boosters';
-import { CHEST, chestStars, chestsReady, claimFarmer, openStarChest, type Reward } from '../data/chests';
+import { CHEST, chestStars, chestsReady, claimFarmer, openStarChest, tractorsOf, type Reward } from '../data/chests';
+import { GEM } from '../data/gems';
+import { claimable, PASS, passDue, passLeft, passOn, syncPass, tierOf } from '../data/pass';
 import { COZY_STEPS, currency, def, type ItemType } from '../data/buildings';
 import { GOODS, ORDERS, recipesOf, type Good } from '../data/goods';
 import { cropsNear } from '../data/levels';
 import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
 import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
-import { farmNow } from '../farm/clock';
+import { clockSure, farmNow } from '../farm/clock';
 import * as Ch from '../farm/chain';
 import { STAGES } from '../core/market';
 import * as A from '../farm/alerts';
@@ -33,7 +35,7 @@ import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
 import { openChest, type Loot } from '../ui/chestScene';
-import { itemName, openBarn, openCraft, openItem, openOrders, openPlotWindow, openShop, type ItemHooks, type ShopTab } from '../ui/farmWindows';
+import { itemName, openBarn, openCraft, openGemInfo, openItem, openOrders, openRush, openPlotWindow, openShop, type ItemHooks, type ShopTab } from '../ui/farmWindows';
 import { addGood, type GoodPic } from '../ui/goodArt';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
@@ -52,6 +54,7 @@ import { openDaily, openLogin, openMarket, openNotifyAsk } from '../ui/dailyWind
 import { Store } from '../monetization/iap';
 import { AD_RULES, noAdsOfferDue, onSale, PRODUCTS, STARTER_TRACTOR, startStarter } from '../monetization/rules';
 import { confetti, dust, sparkles } from '../ui/particles';
+import { openPass } from '../ui/passWindow';
 import { openNoAds, openStarter, openStore, type StoreHooks } from '../ui/storeWindow';
 import { timeText } from '../farm/time';
 import { addTimer } from '../ui/timer';
@@ -125,10 +128,12 @@ export class FarmScene extends Phaser.Scene {
   /** Стройка включилась покупкой или переносом — закончится сама. */
   private brief = false;
   private undo: Undo[] = [];
-  private counters!: { harvest: Counter; coins: Counter; cozy: Counter };
+  private counters!: { harvest: Counter; coins: Counter; gems: Counter; cozy: Counter };
   private flying = 0;
   /** Монеты из сундука, который ещё на экране: в счётчик попадут по «Забрать». */
   private held = 0;
+  /** То же с клевером. */
+  private heldGems = 0;
   /** Под шапкой: уровень фермера и звёзды. */
   private rank!: { level: Phaser.GameObjects.Text; bar: ProgressBar; stars: Phaser.GameObjects.Text; chest: Phaser.GameObjects.Container; pulse: Phaser.Tweens.Tween | null };
   private questBtn!: RoundButton;
@@ -139,6 +144,9 @@ export class FarmScene extends Phaser.Scene {
   private shopBtn!: RoundButton;
   private garageBtn!: RoundButton;
   private gearBtn!: RoundButton;
+  /** «Ярмарка» — пока идёт сезон. */
+  private passBtn: RoundButton | null = null;
+  private passClock: Phaser.GameObjects.Text | null = null;
   private coach: Coach | null = null;
   private gift: RoundButton | null = null;
   private extra = new Map<string, RoundButton>();
@@ -184,11 +192,11 @@ export class FarmScene extends Phaser.Scene {
     this.mode = 'play';
     this.gesture = this.ghost = this.selected = this.toast = null;
     this.undo = [];
-    this.flying = this.held = this.vx = this.vy = 0;
+    this.flying = this.held = this.heldGems = this.vx = this.vy = 0;
     this.brief = this.rewarding = false;
     this.rewards = [];
     this.badges = [];
-    this.coach = this.gift = this.roadHint = null;
+    this.coach = this.gift = this.roadHint = this.passBtn = this.passClock = null;
     this.extra = new Map();
     this.askNotes = false;
     this.lessons = 2;
@@ -217,12 +225,12 @@ export class FarmScene extends Phaser.Scene {
     }
     this.listen();
 
-    // Шапка: урожай, монеты, уют.
-    const cw = (W - 80 - 2 * 20) / 3;
+    // Шапка: урожай, монеты, клевер, уют.
     this.counters = {
-      harvest: addCounter(this, 40, topY, 'harvest', this.save.harvest, cw).setDepth(HUD),
-      coins: this.coinCounter(cw, topY),
-      cozy: addCounter(this, 40 + 2 * (cw + 20), topY, 'cozy', F.cozy(this.save), cw).setDepth(HUD),
+      harvest: addCounter(this, 24, topY, 'harvest', this.save.harvest, 238, 96, 16).setDepth(HUD),
+      coins: addCounter(this, 274, topY, 'coin', this.save.coins, 282, 96, 16).setDepth(HUD),
+      gems: this.gemCounter(topY),
+      cozy: addCounter(this, 860, topY, 'cozy', F.cozy(this.save), 196, 96, 16).setDepth(HUD),
     };
     this.counters.cozy.setInteractive({ useHandCursor: true }).on('pointerup', () => {
       const next = COZY_STEPS[this.save.cozyClaimed];
@@ -252,9 +260,11 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
     this.settled = false;
+    this.syncPassButton();
     this.time.delayedCall(450, () => {
+      this.season();
       this.progress();
       this.settled = true;
       if (data.gain) this.toBarn(data.gain, data.goods);
@@ -264,16 +274,8 @@ export class FarmScene extends Phaser.Scene {
     });
     // Сохранение поменялось (действие здесь или слияние с облаком после входа).
     const off = SaveService.subscribe(() => this.refresh());
-    // Магазин ответил уже на ферме — у монет появляется «+».
-    let selling = Store.available();
-    const offStore = Store.onChange(() => {
-      if (selling !== Store.available()) {
-        selling = !selling;
-        this.counters.coins.destroy();
-        this.counters.coins = this.coinCounter(cw, topY);
-      }
-      this.syncStarter();
-    });
+    // Магазин ответил уже на ферме.
+    const offStore = Store.onChange(() => this.syncStarter());
     this.events.once('shutdown', () => {
       off();
       offStore();
@@ -283,12 +285,61 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
-  /** Монеты; с работающим магазином — кнопка лавки. */
-  private coinCounter(w: number, y: number) {
-    const on = Store.available();
-    const c = addCounter(this, 40 + w + 20, y, 'coin', this.save.coins - this.held, w, 96, on ? 72 : 22).setDepth(HUD);
-    if (on) c.add(addBadge(this, w / 2 - 34, -2, '+', 30)).setInteractive({ useHandCursor: true }).setName('coins').on('pointerup', () => this.openStore());
+  /** Клевер — кнопка: лавка, а без неё — откуда его брать. */
+  private gemCounter(y: number) {
+    const w = 280;
+    const c = addCounter(this, 568, y, GEM.icon, this.save.gems, w, 96, 66).setDepth(HUD);
+    c.add(addBadge(this, w / 2 - 36, -2, '+', 27)).setInteractive({ useHandCursor: true }).setName('gems').on('pointerup', () => this.moreGems());
     return c;
+  }
+  private moreGems() {
+    if (Store.available()) this.openStore();
+    else openGemInfo(this);
+  }
+
+  // ── «Ярмарка» (задание 6) ─────────────────────────────────────────────────────────────────────────────────────
+
+  /** Сезон и неделя — по времени; невзятое с прошлой ярмарки приходит само. */
+  private season() {
+    const now = farmNow();
+    if (passDue(this.save, now, clockSure())) {
+      let left: Reward | null = null;
+      SaveService.update((d) => void (left = syncPass(d, now, { sure: clockSure(), crops: cropsNear(d.level) })));
+      if (left) this.reward(t('pass_over'), left, { note: t('pass_over_note') });
+    }
+    this.syncPassButton();
+    // За три дня до конца — напомнить один раз за сезон; отсчёт под кнопкой останется.
+    const flag = `pass_end_${this.save.pass.season}`;
+    if (this.passClock && !this.save.flags[flag] && this.settled && !this.coach && this.calm()) {
+      SaveService.update((d) => void (d.flags[flag] = true));
+      this.say(t('pass_ending'));
+      jump(this, this.passBtn!, 0.25);
+    }
+  }
+
+  private syncPassButton() {
+    if (!passOn(this.save)) {
+      this.passBtn?.destroy();
+      this.passBtn = this.passClock = null;
+      return;
+    }
+    this.passBtn ??= addRoundButton(this, this.gearBtn.x, this.gearBtn.y + 160, 'pass_icon', () => this.openFair(), 68, 'green').setDepth(HUD).setName('pass_btn') as RoundButton;
+    const soon = passLeft(this.save, farmNow()) < PASS.remindDays * 24 * 3600_000;
+    if (soon && !this.passClock) this.passBtn.add((this.passClock = addTimer(this, 0, 78, () => passLeft(this.save, farmNow()), { size: TYPE.caption, light: true })));
+    if (!soon && this.passClock) {
+      this.passClock.destroy();
+      this.passClock = null;
+    }
+    setDot(this, this.passBtn, claimable(this.save).length > 0);
+  }
+
+  private openFair() {
+    if (!passOn(this.save)) return;
+    track('pass_open', { season: this.save.pass.season, tier: tierOf(this.save) });
+    openPass(this, {
+      got: (r, chest) => this.reward(t('pass_title'), r, chest ? { chest: true, gold: chest === 'gold' } : {}),
+      more: () => this.moreGems(),
+    });
   }
 
   private startLevel(level = this.save.level) {
@@ -353,7 +404,7 @@ export class FarmScene extends Phaser.Scene {
       if (!this.sys.isActive()) return;
       sfx('win');
       confetti(this, this.view.x + this.view.w / 2, this.view.y, this.view.w);
-      if (r.coins || r.boosters.length || r.tractor) this.reward(t('buy_done'), r);
+      if (r.coins || r.gems || r.tractor) this.reward(t('buy_done'), r);
       else this.say(t('buy_done'));
       if (key === 'starter' || key === 'noads') this.syncStarter();
     },
@@ -510,29 +561,33 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private reward(title: string, r: Reward, opts: { chest?: boolean; note?: string } = {}) {
-    if (r.tractor) track('tractor_unlock', { id: r.tractor, via: 'reward' });
+  private reward(title: string, r: Reward, opts: { chest?: boolean; gold?: boolean; note?: string } = {}) {
+    for (const id of tractorsOf(r)) track('tractor_unlock', { id, via: 'reward' });
     if (opts.chest) {
       this.held += r.coins;
+      this.heldGems += r.gems ?? 0;
       this.refresh();
-      this.rewards.push(() => openChest(this, title, r, { onTake: (loot) => this.takeLoot(loot, r.coins) }));
+      this.rewards.push(() => openChest(this, title, r, { gold: opts.gold, onTake: (loot) => this.takeLoot(loot, r) }));
     } else this.rewards.push(() => openReward(this, title, r, opts));
     this.nextReward();
   }
 
-  /** «Забрать»: монеты — в счётчик, бустеры — к кнопке уровня, предмет — в магазин (склад), трактор — в гараж. */
-  private takeLoot(loot: Loot[], coins: number) {
-    this.held -= coins;
+  /** «Забрать»: монеты и клевер — в счётчики, бустеры — к кнопке уровня, предмет — в магазин (склад), трактор — в гараж. */
+  private takeLoot(loot: Loot[], r: Reward) {
+    this.held -= r.coins;
+    this.heldGems -= r.gems ?? 0;
     for (const [i, q] of loot.entries()) {
       if (q.gain.icon === 'coin') {
-        this.flyCoins(q, coins, 20002);
+        this.flyCoins(q, r.coins, 20002);
         continue;
       }
-      const to = q.gain.item ? this.shopBtn : q.gain.tractor ? this.garageBtn : this.playBtn;
+      const counter = q.gain.icon === GEM.icon ? this.counters.gems : null;
+      const to = counter ?? (q.gain.item ? this.shopBtn : q.gain.tractor ? this.garageBtn : this.playBtn);
       const pic = this.add.container(q.x, q.y, [addGainPic(this, q.gain, q.size)]).setDepth(20002);
-      flyTo(this, pic, { x: to.x, y: to.y }, () => {
-        sfx('pop');
+      flyTo(this, pic, counter?.iconPoint() ?? { x: to.x, y: to.y }, () => {
+        sfx(counter ? 'coin' : 'pop');
         jump(this, to, 0.12);
+        this.refresh();
       }, i * 90);
     }
   }
@@ -552,6 +607,7 @@ export class FarmScene extends Phaser.Scene {
   private stars() {
     openStars(this, this.save, {
       play: (n) => this.startLevel(n),
+      pass: passOn(this.save) ? () => this.openFair() : undefined,
       chest: () => {
         let got: Reward | null = null;
         SaveService.update((d) => void (got = openStarChest(d)));
@@ -627,6 +683,7 @@ export class FarmScene extends Phaser.Scene {
       this.counters.coins.setValue(d.coins - this.held);
       this.counters.harvest.setValue(d.harvest);
     }
+    this.counters.gems.setValue(d.gems - this.heldGems);
     this.counters.cozy.setValue(F.cozy(d));
     this.syncRank();
     this.playBtn.setLabel(t('level_title', { n: d.level }));
@@ -647,6 +704,7 @@ export class FarmScene extends Phaser.Scene {
     // «Уровень дня» виден, только пока не пройден; у «Рынка» остались этапы.
     const [daily, market] = [this.extra.get('daily'), this.extra.get('market')];
     if (daily) setDot(this, daily, true);
+    if (this.passBtn) setDot(this, this.passBtn, claimable(d).length > 0);
     if (market) setDot(this, market, d.market.event !== marketEvent(farmNow()).id || d.market.stage < STAGES);
   }
 
@@ -666,7 +724,7 @@ export class FarmScene extends Phaser.Scene {
 
   /** Что закрывает карту: шапка, боковые кнопки, «Играть» и пёс. */
   private covered(): Rect[] {
-    const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
+    const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, this.passBtn, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
     const v = this.view;
     return [
       { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
@@ -937,6 +995,7 @@ export class FarmScene extends Phaser.Scene {
       store: () => this.store(b.id),
       road: () => this.layPath(b),
       hurry: Ads.rewardedReady('speed_up') ? () => this.hurry(b.id) : undefined,
+      rush: () => this.rush(b.id),
     };
     if (def(type).kind === 'craft') openCraft(this, b.id, { ...hooks, craft: (g) => this.craft(b.id, g) });
     else openItem(this, this.save, b, now, hooks);
@@ -1155,6 +1214,22 @@ export class FarmScene extends Phaser.Scene {
       SaveService.update((d) => void F.hurry(d, id, farmNow()));
       this.puff(id, true);
       sfx('full');
+    });
+  }
+
+  /** Не ждать за клевер — после подтверждения. */
+  private rush(id: string) {
+    const b = this.save.buildings.find((o) => o.id === id);
+    if (!b) return;
+    openRush(this, b, {
+      more: () => this.moreGems(),
+      yes: () => {
+        let paid = 0;
+        SaveService.update((d) => void (paid = F.rush(d, id, farmNow())));
+        if (!paid) return;
+        this.puff(id, true);
+        sfx('full');
+      },
     });
   }
 
@@ -1658,6 +1733,19 @@ export class FarmScene extends Phaser.Scene {
     if (timed) {
       const [k, tut] = timed;
       return { name: tut, steps: [tell(tut, () => ((b) => (b ? around(b) : null))(this.extra.get(k)))], finished: () => c().did(tut) || !this.extra.has(k) };
+    }
+    // «Ярмарка»: кнопка → что на ступени → золотая дорожка.
+    if (this.passBtn && !tutDone('pass')) {
+      const gold = () => this.named('pass_gold');
+      return {
+        name: 'pass',
+        steps: [
+          act('pass', () => calm() && !c().did('pass_row'), () => (this.passBtn ? around(this.passBtn) : null)),
+          tell('pass_row', () => around(this.named('pass_free_1')), () => !!this.named('pass_free_1')),
+          tell('pass_gold', () => around(gold()), () => !!gold()),
+        ],
+        finished: () => c().did('pass_gold') || !this.passBtn || (c().did('pass_row') && !gold()),
+      };
     }
     if (d.level >= 5 && !tutDone('build')) return { name: 'build', steps: [tell('build', () => around(this.buildBtn)), tell('road', () => ((b) => (b ? this.cellsRect(b.x, b.y, F.sizeOf(b)) : around(this.buildBtn)))(F.roadless(this.save)[0]))], finished: () => c().did('road') };
     return null;

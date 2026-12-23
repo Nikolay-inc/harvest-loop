@@ -8,10 +8,12 @@ import { ITEMS, SEEDS, type ItemDef, type ItemType } from '../data/buildings';
 import { PENS, PRICE, RECIPES, type Good } from '../data/goods';
 import { CHEST } from '../data/chests';
 import { setMovesExtra } from '../data/levels';
+import { GEMS } from '../data/gems';
 import { MARKET } from '../data/market';
+import { PASS } from '../data/pass';
 import { REWARD } from '../data/rewards';
 import { PLOT_PRICES } from '../farm/map';
-import { AD_RULES, SHOP_RULES } from '../monetization/rules';
+import { AD_RULES, PRODUCTS, SHOP_RULES } from '../monetization/rules';
 
 /** Ключ → [по умолчанию, от, до]; true/false — флаг; строка — как описано рядом. Вне границ — по умолчанию. */
 export const REMOTE = {
@@ -57,6 +59,33 @@ export const REMOTE = {
   market_anchor: '2026-01-02',
   market_every: [14, 1, 365],
   market_days: [3, 1, 365],
+  // Клевер: ускорение, бустеры, украшения сезона, находки и что в покупках.
+  gems_rush_minutes: [10, 1, 1440],
+  gems_booster_tow: [8, 1, 1000],
+  gems_booster_shed: [6, 1, 1000],
+  gems_booster_turn: [10, 1, 1000],
+  gems_deco_scarecrow: [120, 1, 5000],
+  gems_deco_arch: [160, 1, 5000],
+  gems_deco_carousel: [200, 1, 5000],
+  gems_chest_chance: [0.03, 0, 1],
+  gems_chest_min: [2, 1, 100],
+  gems_chest_max: [5, 1, 100],
+  gems_farmer: [2, 0, 100],
+  gems_farmer_every: [5, 1, 30],
+  gems_pack_starter: [150, 1, 100_000],
+  gems_pack_s: [60, 1, 100_000],
+  gems_pack_m: [200, 1, 100_000],
+  gems_pack_l: [500, 1, 100_000],
+  // Пропуск «Ярмарка»: номер первого сезона и день его начала (пусто — у каждого игрока свой).
+  pass_enabled: true,
+  season_id: [1, 1, 100_000],
+  season_start: '',
+  pass_premium_price: [300, 1, 100_000],
+  pass_tier_points: [200, 1, 100_000],
+  pass_points_quest: [30, 0, 10_000],
+  pass_points_chest: [50, 0, 10_000],
+  pass_points_win: [15, 0, 10_000],
+  pass_points_replay: [3, 0, 10_000],
 } as const satisfies Record<string, readonly [number, number, number] | boolean | string>;
 
 export type RemoteKey = keyof typeof REMOTE;
@@ -87,7 +116,7 @@ export function parseRemote(raw: Record<string, unknown>): RemoteValues {
       else if (['false', '0'].includes(String(v))) out[k] = false;
     } else if (typeof spec === 'string') {
       const s = String(v).trim();
-      if (k !== 'market_anchor' || (/^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)))) out[k] = s;
+      if (!['market_anchor', 'season_start'].includes(k) || (/^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)))) out[k] = s;
     } else {
       const n = Number(v);
       if (Number.isFinite(n) && n >= spec[1] && n <= spec[2]) out[k] = n;
@@ -126,6 +155,12 @@ export function applyRemote(v: RemoteValues) {
   Object.assign(CHEST, { secondBooster: v.chest_second_booster, decor: v.chest_decor, tractor: v.chest_tractor });
   Object.assign(AD_RULES, { interstitials_enabled: v.ads_interstitial_enabled, fromLevel: v.ads_interstitial_from_level, everyWins: v.ads_interstitial_every_wins, gapMs: v.ads_interstitial_gap_sec * 1000, daily: v.ads_rewarded_daily });
   SHOP_RULES.starterMs = v.starter_hours * 3600_000;
+  Object.assign(GEMS, { rushMs: v.gems_rush_minutes * 60_000, booster: { tow: v.gems_booster_tow, shed: v.gems_booster_shed, turn: v.gems_booster_turn }, chest: v.gems_chest_chance, chestN: [v.gems_chest_min, Math.max(v.gems_chest_min, v.gems_chest_max)], farmer: v.gems_farmer, farmerEvery: v.gems_farmer_every, packs: { starter: v.gems_pack_starter, gems_s: v.gems_pack_s, gems_m: v.gems_pack_m, gems_l: v.gems_pack_l } });
+  for (const k of ['starter', 'gems_s', 'gems_m', 'gems_l'] as const) PRODUCTS[k].reward.gems = GEMS.packs[k];
+  Object.assign(ITEMS.scarecrow_gold, { gems: v.gems_deco_scarecrow });
+  Object.assign(ITEMS.fair_arch, { gems: v.gems_deco_arch });
+  Object.assign(ITEMS.carousel, { gems: v.gems_deco_carousel });
+  Object.assign(PASS, { enabled: v.pass_enabled, id: v.season_id, start: v.season_start, price: v.pass_premium_price, perTier: v.pass_tier_points, quest: v.pass_points_quest, chest: v.pass_points_chest, win: v.pass_points_win, replay: v.pass_points_replay });
   Object.assign(MARKET, { enabled: v.market_enabled, anchor: v.market_anchor, every: v.market_every, days: v.market_days });
 }
 

@@ -10,6 +10,7 @@ import { ITEM_TYPES } from '../src/data/buildings';
 import { BARN } from '../src/data/goods';
 import { dayKey } from '../src/data/quests';
 import { TRACTOR_IDS } from '../src/data/tractors';
+import { LANES, PASS } from '../src/data/pass';
 import { emptySave, type SaveData } from '../src/state/save';
 import { LANGS } from '../src/i18n';
 import { richSave } from './richSave';
@@ -119,7 +120,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -1236,11 +1237,11 @@ try {
       await shot(page, `starter-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
-      await click(page, await ui(page, "s.children.getByName('coins')"));
+      await click(page, await ui(page, "s.children.getByName('gems')"));
       await shot(page, `store-${w}`);
-      await click(page, await ui(page, "s.named('iap_coins_s')"), 700);
+      await click(page, await ui(page, "s.named('iap_gems_s')"), 700);
       await shot(page, `bought-${w}`);
-      expect((await state(page)).coins === 2800, `${w}: мешок монет куплен`);
+      expect((await state(page)).gems === 60, `${w}: горсть клевера куплена`);
       await click(page, await label(page, 'Забрать'), 600);
       await click(page, await cell(page, 10, 10), 500);
       await shot(page, `hurry-${w}`);
@@ -1249,7 +1250,7 @@ try {
       await click(page, await ui(page, "s.children.getByName('gift')"));
       await click(page, await ui(page, "s.named('iap_starter')"), 700);
       const d = await state(page);
-      expect(d.shop.starter && d.tractorsOwned.includes('red') && d.coins === 3800, `${w}: стартовый набор выдан`);
+      expect(d.shop.starter && d.tractorsOwned.includes('red') && d.coins === 1300 && d.gems === 210, `${w}: стартовый набор выдан`);
       await click(page, await label(page, 'Забрать'), 600);
       expect(await page.evaluate(() => !(window as any).game.scene.getScene('Farm').children.getByName('gift')), `${w}: кнопка набора исчезла`);
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').garage());
@@ -1289,6 +1290,128 @@ try {
       await page.context().close();
     });
     await Promise.all(store);
+    if (part === 'store') throw 0;
+    // ── «Ярмарка» и клевер ──
+    const fair = only('pass').map(async (size) => {
+      const w = size.width;
+      const save: SaveData = { ...emptySave(), level: 24, coins: 300, gems: 330, farmerSeen: 99, chests: 9 };
+      save.stars = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [i + 1, 2]));
+      save.tractorsOwned = [...TRACTOR_IDS];
+      save.pass = { ...save.pass, season: 1, start: dayKey(Date.now()), points: 11 * PASS.perTier + 70, seen: Date.now() - 1000 };
+      save.buildings.push({ id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: Date.now() + 1_150_000 }] });
+      const page = await open(size, save);
+      await go(page, 1500);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(10, 10, 540, 960));
+      await shot(page, `pass-farm-${w}`);
+      const tap = async (name: string, wait = 600) => click(page, await ui(page, named(name)), wait);
+      await tap('pass_btn');
+      await shot(page, `pass-${w}`);
+      expect((await state(page)).pass.tasks.length === 6, `${w}: шесть заданий недели`);
+      const reveal = (key: string) => page.evaluate(([q, key]) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).reveal(key), [named('list'), key]);
+      await reveal('tier_1');
+      await go(page, 100);
+      await tap('pass_free_1');
+      expect((await state(page)).coins === 300 + LANES.free[0].coins!, `${w}: награда первой ступени`);
+      await click(page, await label(page, 'Забрать'), 600);
+      // Лента едет за пальцем вбок.
+      const pos = () => page.evaluate((q) => (0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')).pos, named('list')) as Promise<number>;
+      const [a, from] = [await ui(page, named('list')), await pos()];
+      const y = a.y + 60;
+      await drag(page, { x: a.x + 100, y }, { x: a.x - 100, y });
+      expect((await pos()) > from + 100, `${w}: лента прокручивается вбок`);
+      await tap('pass_tab_tasks');
+      await shot(page, `pass-tasks-${w}`);
+      await tap('pass_tab_rewards');
+      await tap('pass_gold');
+      await shot(page, `pass-gold-${w}`);
+      await tap('gold_yes');
+      const rich = await state(page);
+      expect(rich.pass.premium && rich.gems === 330 - PASS.price, `${w}: золотая дорожка открыта за клевер`);
+      await reveal('tier_5');
+      await go(page, 100);
+      await shot(page, `pass-open-${w}`);
+      await tap('pass_paid_5', 5000);
+      await shot(page, `pass-chest-${w}`);
+      await tap('chest_take', 1500);
+      await tap('pass_all', 900);
+      await shot(page, `pass-all-${w}`);
+      const all = await state(page);
+      expect(all.pass.free.length === 11 && all.pass.paid.length === 11, `${w}: «Забрать всё» — обе дорожки до 11-й ступени`);
+      expect(all.inventory.some((q) => q.type === 'scarecrow_gold'), `${w}: золотое пугало на складе`);
+      expect((await page.evaluate(outside)).length === 0, `${w}: подписи наград не вылезают`);
+      await click(page, await label(page, 'Забрать'), 600);
+      await shot(page, `pass-done-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 500);
+      // Ускорение за клевер — с подтверждением.
+      const was = (await state(page)).gems;
+      await click(page, await cell(page, 10, 10), 600);
+      await shot(page, `rush-item-${w}`);
+      await tap('gem_rush');
+      expect((await state(page)).gems === was, `${w}: до подтверждения клевер не тратится`);
+      await shot(page, `rush-${w}`);
+      await tap('rush_yes');
+      const fast = await state(page);
+      expect(fast.gems === was - 2 && fast.buildings.find((b) => b.id === 'b1')!.jobs![0].end <= Date.now(), `${w}: курятник готов за 2 клевера`);
+      // Украшения сезона — в магазине.
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').shop('deco'));
+      await go(page, 500);
+      await shot(page, `pass-shop-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').stars());
+      await go(page, 500);
+      await shot(page, `pass-stars-${w}`);
+      await page.keyboard.press('Escape');
+      await go(page, 400);
+      // Клевер без магазина — рассказ, откуда его брать.
+      await tap('gems');
+      await shot(page, `gem-info-${w}`);
+      // Бустер на уровне: монеты и клевер рядом.
+      await page.evaluate(() => {
+        const w = window as any;
+        w.game.scene.getScene('Farm').scene.start('Level', { level: 24 });
+        w.game.scene.processQueue();
+        const s = w.game.scene.getScene('Level');
+        s.tweens.getDelta = () => 33;
+        s.buyWindow('tow');
+        for (let k = 0; k < 600; k += 33) s.sys.step((w.hlNow += 33), 33);
+      });
+      await shot(page, `booster-gems-${w}`);
+      await page.evaluate(() => {
+        const w = window as any;
+        const s = w.game.scene.getScene('Level');
+        const all: any[] = [];
+        const walk = (o: any) => (all.push(o), (o.list || []).forEach(walk));
+        s.children.list.forEach(walk);
+        const b = all.find((o) => o.name === 'buy_gem');
+        b.emit('pointerdown');
+        b.emit('pointerup');
+        for (let k = 0; k < 400; k += 33) s.sys.step((w.hlNow += 33), 33);
+        s.showWin();
+        for (let k = 0; k < 1800; k += 33) s.sys.step((w.hlNow += 33), 33);
+      });
+      await shot(page, `win-pass-${w}`);
+      const won = await state(page);
+      expect(won.gems === fast.gems - 8 && won.pass.points > fast.pass.points, `${w}: буксир за 8 клевера, за победу — очки ярмарки`);
+      await page.context().close();
+
+      // Конец сезона: за два дня — отсчёт и напоминание, после — невзятое приходит само.
+      const old = (days: number): SaveData => ({ ...save, pass: { ...save.pass, start: dayKey(Date.now() - days * 86_400_000), points: 3 * PASS.perTier, seen: Date.now() - 60_000 } });
+      const late = await open(size, old(26));
+      await go(late, 2600);
+      await shot(late, `pass-late-${w}`);
+      expect((await state(late)).flags.pass_end_1 === true, `${w}: напомнили о конце ярмарки`);
+      await late.context().close();
+      const over = await open(size, old(28));
+      await go(over, 1500);
+      await shot(over, `pass-over-${w}`);
+      const next = await state(over);
+      expect(next.pass.season === 2 && next.pass.points === 0 && next.coins === 300 + LANES.free[0].coins!, `${w}: новый сезон, невзятое выдано`);
+      await over.context().close();
+    });
+    await Promise.all(fair);
+    if (part === 'pass') throw 0;
     // Браузер без WebGL: плашки, кнопки и окна на месте; отнятый контекст WebGL — картинка возвращается прежней.
     if (!part || part === 'canvas') {
       const plain = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });

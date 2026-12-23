@@ -6,6 +6,7 @@
 export const SKEW_TOLERANCE = 2 * 60_000;
 
 let offset = 0;
+let sure = false;
 
 /** Время для ферм, мс. */
 export const farmNow = () => Date.now() + offset;
@@ -17,4 +18,8 @@ export function skewOffset(serverMs: number, localMs: number): number {
 
 export function syncClock(serverMs: number, localMs = Date.now()) {
   offset = skewOffset(serverMs, localMs);
+  sure = true;
 }
+
+/** Время сверено с сервером: ему можно верить, даже если оно раньше виденного. */
+export const clockSure = () => sure;

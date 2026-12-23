@@ -23,7 +23,9 @@ export interface StoreHooks {
   say(text: string): void;
 }
 
-const ICON: Record<ProductKey, IconName> = { starter: 'gift', noads: 'noads', boosts_s: 'tow', boosts_l: 'chest', coins_s: 'coin', coins_l: 'coin' };
+const ICON: Record<ProductKey, IconName> = { starter: 'gift', noads: 'noads', gems_s: 'gems_s', gems_m: 'gems_m', gems_l: 'gems_l' };
+/** Чем больше набор, тем дешевле клевер в нём. */
+const DEAL: Partial<Record<ProductKey, 'gems_more' | 'gems_best'>> = { gems_m: 'gems_more', gems_l: 'gems_best' };
 
 async function buy(key: ProductKey, win: Window, on: StoreHooks) {
   const r = await Store.purchase(key);
@@ -50,18 +52,31 @@ export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks): Win
   const win = openWindow(scene, { w: 980, h, title: t('store_title') });
   const c = win.content;
   const step = Math.min(rowH, (h - 330) / list.length);
+  const later: Phaser.GameObjects.Container[] = [];
   list.forEach((key, i) => {
     const y = -h / 2 + 95 + step * (i + 0.5);
     const g = scene.add.graphics();
     g.fillStyle(0xcfae7c, 1).fillRoundedRect(-440, y - step / 2 + 6, 880, step - 12, 26);
     g.fillStyle(key === 'starter' ? 0xffeeb8 : 0xfffdf6, 1).fillRoundedRect(-435, y - step / 2 + 11, 870, step - 24, 22);
     c.add(g);
-    c.add(addIcon(scene, -355, y, ICON[key], Math.min(130, step - 40) * (key === 'coins_l' ? 1.15 : 1)));
-    const name = text(scene, -265, y - (PRODUCTS[key].reward.coins || PRODUCTS[key].reward.boosters.length ? 38 : 0), tk(`prod_${key}`), TYPE.body + 4).setOrigin(0, 0.5);
+    c.add(addIcon(scene, -355, y, ICON[key], Math.min(PRODUCTS[key].reward.gems && !PRODUCTS[key].once ? 156 : 130, step - 40)));
+    const name = text(scene, -265, y - (PRODUCTS[key].reward.coins || PRODUCTS[key].reward.gems ? 38 : 0), tk(`prod_${key}`), TYPE.body + 4).setOrigin(0, 0.5);
     c.add(fitText(name, 390));
     contents(scene, c, -52, y + 38, key, 72, 430);
-    c.add(button(scene, 300, y, Store.price(key), () => void buy(key, win, on), 240, 'green', 108).setName(`iap_${key}`));
+    const deal = DEAL[key];
+    if (deal) {
+      // Ценник на кнопке: выгода видна рядом с ценой.
+      const tag = scene.add.container(300, y - 58).setName(deal);
+      const label = fitText(text(scene, 0, -2, t(deal), TYPE.caption + 2, true), 236);
+      const w = label.displayWidth + 44;
+      const paper = scene.add.graphics();
+      paper.fillStyle(0x4a2e1b, 1).fillRoundedRect(-w / 2 - 4, -26, w + 8, 52, 26).fillStyle(key === 'gems_l' ? 0xe8662a : 0xf0a429, 1).fillRoundedRect(-w / 2, -22, w, 44, 22);
+      tag.add([paper, label]);
+      later.push(tag);
+    }
+    c.add(button(scene, 300, y + (deal ? 18 : 0), Store.price(key), () => void buy(key, win, on), 240, 'green', 108).setName(`iap_${key}`));
   });
+  c.add(later);
   c.add(
     button(scene, 0, h / 2 - 140, t('restore'), () => {
       void Store.restore().then((n) => {

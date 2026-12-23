@@ -3,6 +3,7 @@
 
 import { FARMER_MAX, farmerLevel, totalStars } from '../farm/farm';
 import type { SaveData } from '../state/save';
+import { addGems, GEMS, type GemSource } from './gems';
 import { boostersFor, type BoosterKind } from './boosters';
 import { def, ITEM_TYPES, stageOf, type ItemType } from './buildings';
 import { chestTractors, type TractorId } from './tractors';
@@ -12,6 +13,12 @@ export interface Reward {
   boosters: BoosterKind[];
   item?: ItemType;
   tractor?: TractorId;
+  /** Клевер и урожай — из сундуков, уровней фермера и пропуска. */
+  gems?: number;
+  harvest?: number;
+  /** Остальные предметы и модели, если наград несколько разом (sumRewards). */
+  items?: ItemType[];
+  tractors?: TractorId[];
 }
 
 export const CHEST = {
@@ -25,8 +32,6 @@ export const CHEST = {
   decor: 0.2,
   tractor: 0.12,
 };
-
-export const EMPTY_REWARD = (): Reward => ({ coins: 0, boosters: [] });
 
 /** Звёзды в счёт сундука: уровни и уровни дня. */
 export const chestStars = (d: SaveData) => totalStars(d) + d.daily.stars;
@@ -47,12 +52,50 @@ export function rollChest(d: SaveData, rand: () => number = Math.random): Reward
   if (rand() < CHEST.decor) r.item = deco[Math.floor((rand() * deco.length) / 2)];
   const models = chestTractors(d);
   if (models.length && rand() < CHEST.tractor) r.tractor = models[Math.floor(rand() * models.length)];
+  if (rand() < GEMS.chest) r.gems = GEMS.chestN[0] + Math.floor(rand() * (GEMS.chestN[1] - GEMS.chestN[0] + 1));
   return r;
 }
 
+/** Золотой сундук «Ярмарки»: вдвое больше монет, три бустера, украшение и модель — чаще. */
+export function rollGoldChest(d: SaveData, rand: () => number = Math.random): Reward {
+  const r = rollChest(d, rand);
+  const can = boostersFor(d.level);
+  const deco = ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event && def(t).level <= d.level);
+  const models = chestTractors(d);
+  delete r.gems;
+  r.coins *= 2;
+  while (r.boosters.length < 3) r.boosters.push(can[r.boosters.length % can.length]);
+  if (!r.item && deco.length && rand() < 0.5) r.item = deco[Math.floor(rand() * deco.length)];
+  if (!r.tractor && models.length && rand() < CHEST.tractor * 2) r.tractor = models[Math.floor(rand() * models.length)];
+  return r;
+}
+
+/** Все предметы и модели награды. */
+export const itemsOf = (r: Reward): ItemType[] => [...(r.item ? [r.item] : []), ...(r.items ?? [])];
+export const tractorsOf = (r: Reward): TractorId[] => [...(r.tractor ? [r.tractor] : []), ...(r.tractors ?? [])];
+
+/** Несколько наград одной: для окна «Забрать всё». Каждая уже выдана. */
+export function sumRewards(list: readonly Reward[]): Reward {
+  const items = list.flatMap(itemsOf);
+  const tractors = list.flatMap(tractorsOf);
+  const sum = (k: 'coins' | 'gems' | 'harvest') => list.reduce((s, r) => s + (r[k] ?? 0), 0);
+  return {
+    coins: sum('coins'),
+    boosters: list.flatMap((r) => r.boosters),
+    ...(sum('gems') ? { gems: sum('gems') } : {}),
+    ...(sum('harvest') ? { harvest: sum('harvest') } : {}),
+    ...(items.length ? { item: items[0] } : {}),
+    ...(items.length > 1 ? { items: items.slice(1) } : {}),
+    ...(tractors.length ? { tractor: tractors[0] } : {}),
+    ...(tractors.length > 1 ? { tractors: tractors.slice(1) } : {}),
+  };
+}
+
 /** Выдать награду; предмет — на склад. */
-export function grant(d: SaveData, r: Reward) {
+export function grant(d: SaveData, r: Reward, source: GemSource = 'chest') {
   d.coins += r.coins;
+  d.harvest += r.harvest ?? 0;
+  addGems(d, r.gems ?? 0, source);
   for (const b of r.boosters) d.boosters[b]++;
   if (r.item) {
     d.inventory.push({ type: r.item, lv: 1 });
@@ -72,22 +115,18 @@ export function openStarChest(d: SaveData, rand?: () => number): Reward | null {
 
 // ── Уровень фермера ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Награда за уровень фермера n (со 2-го): монеты, каждый третий — бустер. */
+/** Награда за уровень фермера n (со 2-го): монеты, каждый третий — бустер, каждый пятый — клевер. */
 export function farmerReward(n: number): Reward {
-  return { coins: 15 + 5 * n, boosters: n % 3 === 0 ? [n % 6 === 0 ? 'shed' : 'tow'] : [] };
+  return { coins: 15 + 5 * n, boosters: n % 3 === 0 ? [n % 6 === 0 ? 'shed' : 'tow'] : [], ...(n % GEMS.farmerEvery === 0 && GEMS.farmer ? { gems: GEMS.farmer } : {}) };
 }
 
 /** Выдать награды за все новые уровни фермера разом; null — новых нет. */
 export function claimFarmer(d: SaveData): { level: number; reward: Reward } | null {
   const level = Math.min(FARMER_MAX, farmerLevel(d.farmerXp));
   if (level <= d.farmerSeen) return null;
-  const sum = EMPTY_REWARD();
-  for (let n = d.farmerSeen + 1; n <= level; n++) {
-    const r = farmerReward(n);
-    sum.coins += r.coins;
-    sum.boosters.push(...r.boosters);
-  }
+  const from = d.farmerSeen + 1;
+  const sum = sumRewards(Array.from({ length: level - d.farmerSeen }, (_, i) => farmerReward(from + i)));
   d.farmerSeen = level;
-  grant(d, sum);
+  grant(d, sum, 'farmer');
   return { level, reward: sum };
 }

@@ -3,7 +3,8 @@
 
 import type Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { CHEST, chestStars, chestsReady, farmerReward, type Reward } from '../data/chests';
+import { CHEST, chestStars, chestsReady, farmerReward, itemsOf, tractorsOf, type Reward } from '../data/chests';
+import { claimable } from '../data/pass';
 import { claimQuest, claimQuestChest, questChestReady, questDone, questReward, QUESTS } from '../data/quests';
 import { COLLECTION, TRACTOR_IDS, wayOf, type TractorId } from '../data/tractors';
 import { lookAt, newTractors, SEEN } from '../farm/alerts';
@@ -13,7 +14,7 @@ import { SaveService, type SaveData } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from './art';
 import { button, fitText, itemName, openWindow, pair, text } from './farmWindows';
 import { pop, pulse, shake } from './juice';
-import { addDot, addIcon, addProgressBar, addStar, labelStyle, type Window } from './kit';
+import { addDot, addIcon, addProgressBar, addRoundButton, addStar, labelStyle, setDot, type Window } from './kit';
 import { drawCrop } from './levelArt';
 import { addRewardRow, gainsOf } from './rewardRow';
 import { addScrollList } from './scrollList';
@@ -37,7 +38,7 @@ function plate(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, 
 /** Что выпало: окно с карточками; сундук — отдельной сценой, chestScene.ts. Награда уже выдана. */
 export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: { note?: string; onClose?: () => void } = {}): Window {
   const gains = gainsOf(r);
-  const names = [r.item && itemName(r.item), r.tractor && tractorName(r.tractor)].filter((q) => !!q).join(' · ');
+  const names = [...itemsOf(r).map(itemName), ...tractorsOf(r).map(tractorName)].join(' · ');
   const top = 90;
   const note = opts.note ? 100 : 0;
   const rows = gains.length > 3 ? 2 : 1;
@@ -60,7 +61,7 @@ export function openReward(scene: Phaser.Scene, title: string, r: Reward, opts: 
 // ── Звёзды ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Звёзды: сколько до сундука и пройденные уровни — любой можно перепройти. */
-export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void; play(level: number): void }): Window {
+export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void; play(level: number): void; /** «Ярмарка» идёт — кнопка в углу. */ pass?: () => void }): Window {
   const view = currentView(scene);
   const h = Math.min(1500, view.h - 260);
   const win = openWindow(scene, { w: 980, h, title: t('stars_title') });
@@ -68,6 +69,11 @@ export function openStars(scene: Phaser.Scene, d: SaveData, on: { chest(): void;
   const top = -h / 2 + 70;
   const total = chestStars(d);
   const ready = chestsReady(d);
+  if (on.pass) {
+    const b = addRoundButton(scene, -490 + 26, -h / 2 + 4, 'pass_icon', () => (win.close(), on.pass!()), 62, 'green').setName('stars_pass');
+    setDot(scene, b, claimable(d).length > 0, 42, -42);
+    c.add(b);
+  }
   // Сундук: полоса до следующего или кнопка «Открыть».
   plate(scene, c, 0, top + 120, 860, 230);
   const chest = addIcon(scene, -320, top + 112, 'chest', 180);
@@ -134,7 +140,7 @@ export function openFarmer(scene: Phaser.Scene, d: SaveData): Window {
 
 // ── Задания дня ───────────────────────────────────────────────────────────────────────────────────────────────
 
-const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
+export const QUEST_ICON: Record<string, IconName> = { harvest: 'harvest', win: 'check', perfect: 'star', perfect2: 'star', spare: 'moves', train: 'garage', booster: 'tow', tow: 'tow', shed: 'shed_plus', upgrade: 'build', farmcoins: 'coin', bed: 'harvest', plant: 'shop', deco: 'heart', orders: 'crate' };
 
 /** left — сколько осталось до новых заданий, мс. */
 export function openQuests(scene: Phaser.Scene, left: () => number, onReward: (r: Reward, chest: boolean) => void): Window {

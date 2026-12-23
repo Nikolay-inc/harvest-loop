@@ -33,10 +33,13 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
   const remote = fromCloudPayload(cloud, local.settings);
   const cloudNewer = Date.parse(remote.updatedAt) > Date.parse(local.updatedAt);
   const base = cloudNewer ? remote : local;
+  const other = cloudNewer ? local : remote;
   const tractorsOwned = [...new Set([...base.tractorsOwned, ...local.tractorsOwned, ...remote.tractorsOwned])];
   return {
     ...JSON.parse(JSON.stringify(base)),
     updatedAt: cloudNewer ? remote.updatedAt : local.updatedAt,
+    // Клевер — как монеты, но купленный за деньги на втором устройстве добавляется.
+    gems: base.gems + Object.entries(other.shop.gems).reduce((s, [tx, n]) => s + (tx in base.shop.gems ? 0 : n), 0),
     level: Math.max(local.level, remote.level),
     stars: maxStars(local.stars, remote.stars),
     farmerXp: Math.max(local.farmerXp, remote.farmerXp),
@@ -53,12 +56,14 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
       starter: local.shop.starter || remote.shop.starter,
       starterUntil: local.shop.starterUntil && remote.shop.starterUntil ? Math.min(local.shop.starterUntil, remote.shop.starterUntil) : local.shop.starterUntil || remote.shop.starterUntil,
       tx: [...new Set([...remote.shop.tx, ...local.shop.tx])].slice(-100),
+      gems: { ...other.shop.gems, ...base.shop.gems },
       // Незавершённая оплата — дело этого устройства.
       pending: local.shop.pending,
     },
     // Награды дня и этапы события второй раз на другом устройстве не выдаются.
     daily: mergeDaily(local, remote),
     market: mergeMarket(local, remote, base),
+    pass: mergePass(base, other),
     flags: { ...remote.flags, ...local.flags },
     settings: { ...local.settings },
   };
@@ -72,6 +77,20 @@ function mergeDaily(a: SaveData, b: SaveData): SaveData['daily'] {
 function mergeMarket(a: SaveData, b: SaveData, base: SaveData): SaveData['market'] {
   if (a.market.event !== b.market.event) return { ...(a.market.event > b.market.event ? a.market : b.market) };
   return { ...base.market, stage: Math.max(a.market.stage, b.market.stage) };
+}
+
+/** Один сезон — очки по максимуму, забранное и платная дорожка объединяются; разные — более поздний. */
+function mergePass(base: SaveData, other: SaveData): SaveData['pass'] {
+  const [a, b] = [base.pass, other.pass];
+  const start = [a.start, b.start].filter(Boolean).sort()[0] ?? '';
+  const seen = Math.max(a.seen, b.seen);
+  if (a.season !== b.season) return { ...structuredClone(a.season > b.season ? a : b), start, seen };
+  const both = (x: number[], y: number[]) => [...new Set([...x, ...y])].sort((p, q) => p - q);
+  const week = a.week === b.week ? a.tasks.map((q) => {
+    const o = b.tasks.find((r) => r.id === q.id);
+    return { ...q, progress: Math.max(q.progress, o?.progress ?? 0), claimed: q.claimed || !!o?.claimed };
+  }) : structuredClone(a.week > b.week ? a.tasks : b.tasks);
+  return { ...a, start, seen, points: Math.max(a.points, b.points), premium: a.premium || b.premium, free: both(a.free, b.free), paid: both(a.paid, b.paid), week: a.week > b.week ? a.week : b.week, tasks: week };
 }
 
 /** Есть ли у гостя что терять (чтобы предложить войти и не потерять прогресс). */

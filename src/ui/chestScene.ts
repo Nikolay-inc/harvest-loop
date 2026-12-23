@@ -6,7 +6,7 @@ import type Phaser from 'phaser';
 import { buzz } from '../audio/haptics';
 import { sfx } from '../audio/sfx';
 import { pushBack } from '../backNav';
-import type { Reward } from '../data/chests';
+import { itemsOf, tractorsOf, type Reward } from '../data/chests';
 import { t } from '../i18n';
 import { artKey, hasArt } from './art';
 import { CHEST_T, chestEnd, chestPose, lootPose, SKIP_MS } from './chestTime';
@@ -65,15 +65,17 @@ function ensureTextures(scene: Phaser.Scene) {
   });
 }
 
-const addChest = (scene: Phaser.Scene, name: 'chest' | 'chest_open') => {
+const addChest = (scene: Phaser.Scene, name: 'chest' | 'chest_open' | 'chest_gold' | 'chest_gold_open') => {
   const big = `icons/${name}_big`;
-  if (!hasArt(scene, big)) return addIcon(scene, 0, 0, name, name === 'chest' ? SIZE : SIZE * 1.08);
-  const img = scene.add.image(0, 0, artKey(big));
+  // Золотой нарезан сразу крупным.
+  const key = hasArt(scene, big) ? big : `icons/${name}`;
+  if (!hasArt(scene, key)) return addIcon(scene, 0, 0, name, name.endsWith('open') ? SIZE * 1.08 : SIZE);
+  const img = scene.add.image(0, 0, artKey(key));
   // Оба рисунка одной ширины: открытый выше на крышку.
   return img.setScale(SIZE / img.width);
 };
 
-export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: { onTake?: (loot: Loot[]) => void } = {}): Window {
+export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: { onTake?: (loot: Loot[]) => void; gold?: boolean } = {}): Window {
   ensureTextures(scene);
   const move = motionOn();
   const cam = scene.cameras.main;
@@ -88,13 +90,13 @@ export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: {
   shade.fillStyle(0x140a04, 0.45).fillEllipse(0, 0, SIZE * 1.05, 62).setPosition(0, SIZE * 0.42);
   // Низ сундука — ноль контейнера: сжимается и качается от земли.
   const chest = scene.add.container(0, SIZE * 0.4);
-  const pics = [addChest(scene, 'chest'), addChest(scene, 'chest_open')];
+  const pics = opts.gold ? [addChest(scene, 'chest_gold'), addChest(scene, 'chest_gold_open')] : [addChest(scene, 'chest'), addChest(scene, 'chest_open')];
   for (const p of pics) p.setY(-((p as { displayHeight?: number }).displayHeight ?? SIZE) / 2);
   chest.add(pics);
   const flash = scene.add.image(0, -40, 'fx:glow').setVisible(false);
   const stage = scene.add.container(cx, cy - 215, [rays, glow, shade, chest, flash]);
 
-  const names = [r.item && itemName(r.item), r.tractor && tractorName(r.tractor)].filter((q) => !!q).join(' · ');
+  const names = [...itemsOf(r).map(itemName), ...tractorsOf(r).map(tractorName)].join(' · ');
   const plateH = 210 + (gains.length > 3 ? 140 : 0) + (names ? 84 : 0);
   const plate = scene.add.container(cx, cy + 60 + plateH / 2);
   const g = scene.add.graphics();

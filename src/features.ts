@@ -6,4 +6,9 @@ export const FEATURES = {
    * доставляет. Включить вместе с SMTP — docs/release-checklist.md.
    */
   passwordReset: false,
+  /**
+   * Сверять часы и без входа в аккаунт. Включить после того, как в Supabase выполнен supabase/003_guest_time.sql: до
+   * этого сервер гостю откажет.
+   */
+  guestClock: false,
 };

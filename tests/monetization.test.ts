@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hurry, waitLeft } from '../src/farm/farm';
 import { Ads, setAdProvider, type AdProvider } from '../src/monetization/ads';
-import { productId, setStoreProvider, Store, type StoreProvider } from '../src/monetization/iap';
-import { AD_RULES, applyPurchase, applyRestore, interstitialDue, noAdsOfferDue, onSale, recordInterstitial, recordRewarded, recordWin, rewardedLeft, SHOP_RULES, startStarter } from '../src/monetization/rules';
+import { productId, setStoreProvider, Store, type ProductKey, type StoreProvider } from '../src/monetization/iap';
+import { AD_RULES, applyPurchase, applyRestore, interstitialDue, noAdsOfferDue, onSale, PRODUCTS, recordInterstitial, recordRewarded, recordWin, rewardedLeft, SHOP_RULES, startStarter } from '../src/monetization/rules';
 import { mergeSaves, toCloudPayload } from '../src/state/merge';
 import { emptySave, migrate, SaveService } from '../src/state/save';
 
@@ -67,24 +67,35 @@ describe('покупки', () => {
     const was = structuredClone(d);
     expect(applyPurchase(d, 'starter', 't1')).not.toBeNull();
     expect(d.coins - was.coins).toBe(1000);
-    expect([d.boosters.tow - was.boosters.tow, d.boosters.shed - was.boosters.shed]).toEqual([3, 3]);
+    expect(d.gems - was.gems).toBe(150);
+    expect(d.boosters).toEqual(was.boosters);
     expect(d.tractorsOwned).toContain('red');
     expect(applyPurchase(d, 'starter', 't2')).toBeNull();
     expect(onSale(d, 'noads', NOW)).toBe(false);
   });
   it('одна операция выдаётся один раз, расходуемые — сколько куплено', () => {
     const d = emptySave();
-    const c = d.coins;
-    applyPurchase(d, 'coins_s', 'a');
-    expect(applyPurchase(d, 'coins_s', 'a')).toBeNull();
-    applyPurchase(d, 'coins_s', 'b');
-    expect(d.coins).toBe(c + 5000);
+    applyPurchase(d, 'gems_s', 'a');
+    expect(applyPurchase(d, 'gems_s', 'a')).toBeNull();
+    applyPurchase(d, 'gems_s', 'b');
+    expect(d.gems).toBe(120);
+  });
+  it('наборы клевера: 60, 200 и 500, чем больше — тем дешевле штука', () => {
+    const rate = (['gems_s', 'gems_m', 'gems_l'] as const).map((k) => PRODUCTS[k].reward.gems! / Number(PRODUCTS[k].price.slice(1)));
+    expect((['gems_s', 'gems_m', 'gems_l'] as const).map((k) => PRODUCTS[k].reward.gems)).toEqual([60, 200, 500]);
+    expect(rate[0] < rate[1] && rate[1] < rate[2]).toBe(true);
+  });
+  it('товар старой версии ничего не ломает', () => {
+    const d = emptySave();
+    const was = structuredClone(d);
+    expect(applyPurchase(d, 'coins_s' as ProductKey, 'x')).toBeNull();
+    expect([d.coins, d.gems, d.boosters]).toEqual([was.coins, was.gems, was.boosters]);
   });
   it('восстановление возвращает права и модель, но не монеты', () => {
     const d = emptySave();
     const c = d.coins;
-    expect(applyRestore(d, ['starter', 'coins_l'])).toBe(1);
-    expect(d.coins).toBe(c);
+    expect(applyRestore(d, ['starter', 'gems_l'])).toBe(1);
+    expect([d.coins, d.gems]).toEqual([c, 0]);
     expect(d.shop.starter && d.tractorsOwned.includes('red')).toBe(true);
     expect(applyRestore(d, ['starter'])).toBe(0);
   });
@@ -121,7 +132,7 @@ describe('поставщики SDK', () => {
     expect(await Ads.showRewarded('continue')).toBe(false);
     expect(await Ads.afterWin(50)).toBe(false);
     expect(Store.available()).toBe(false);
-    expect(await Store.purchase('coins_s')).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await Store.purchase('gems_s')).toEqual({ ok: false, reason: 'unavailable' });
   });
   it('недосмотренный или упавший ролик награды не даёт и лимит не тратит', async () => {
     const p: AdProvider = { rewardedLoaded: () => true, showRewarded: vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('sdk')).mockResolvedValue(true), interstitialLoaded: () => true, showInterstitial: async () => true };
@@ -134,11 +145,10 @@ describe('поставщики SDK', () => {
   it('отмена оплаты ничего не выдаёт, подтверждение — выдаёт', async () => {
     const p: StoreProvider = { sells: () => true, price: () => '3,99 €', purchase: vi.fn().mockResolvedValueOnce({ ok: false, reason: 'cancelled' }).mockResolvedValue({ ok: true, tx: 'x1' }), restore: async () => [productId('noads')] };
     setStoreProvider(p);
-    const c = SaveService.load().coins;
-    expect(await Store.purchase('coins_l')).toEqual({ ok: false, reason: 'cancelled' });
-    expect(SaveService.load().coins).toBe(c);
-    expect((await Store.purchase('coins_l')).ok).toBe(true);
-    expect(SaveService.load().coins).toBe(c + 8000);
+    expect(await Store.purchase('gems_l')).toEqual({ ok: false, reason: 'cancelled' });
+    expect(SaveService.load().gems).toBe(0);
+    expect((await Store.purchase('gems_l')).ok).toBe(true);
+    expect(SaveService.load().gems).toBe(500);
     expect(Store.price('starter')).toBe('3,99 €');
     expect(await Store.restore()).toBe(1);
     expect(SaveService.load().shop.noAds).toBe(true);

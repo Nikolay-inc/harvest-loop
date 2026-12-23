@@ -252,7 +252,8 @@ export function addRoundButton(
     }
     c.add(g);
   }
-  c.add(addIcon(scene, 0, -r * 0.03, icon, r * 0.95));
+  // Билет «Ярмарки» широкий: в общем размере он теряется.
+  c.add(addIcon(scene, 0, -r * 0.03, icon, r * (icon === 'pass_icon' ? 1.4 : 0.95)));
   c.setSize(r * 2, r * 2);
   pressable(c, onClick, MIN_HIT);
   c.setEnabled = (on: boolean) => {

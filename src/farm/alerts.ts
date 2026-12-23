@@ -5,6 +5,7 @@
 
 import { SHOP_BUILD, type ItemType } from '../data/buildings';
 import { chestsReady } from '../data/chests';
+import { claimable } from '../data/pass';
 import { questsReady } from '../data/quests';
 import { COLLECTION, wayOf, type TractorId } from '../data/tractors';
 import { SaveService, type Building, type SaveData } from '../state/save';
@@ -69,4 +70,4 @@ export const shopCalls = (d: SaveData) => newBuilds(d).length > 0 || stockNew(d)
 
 /** На ферме есть чем заняться — точка на «Ферма» в окне победы. */
 export const farmCalls = (d: SaveData) =>
-  shopCalls(d) || !!nextUpgrade(d) || newTractors(d).length > 0 || d.plots.some((_, p) => plotCalls(d, p)) || chestsReady(d) > 0 || questsReady(d) > 0 || ordersReady(d) > 0;
+  shopCalls(d) || !!nextUpgrade(d) || newTractors(d).length > 0 || d.plots.some((_, p) => plotCalls(d, p)) || chestsReady(d) > 0 || questsReady(d) > 0 || claimable(d).length > 0 || ordersReady(d) > 0;

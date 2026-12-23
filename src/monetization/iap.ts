@@ -7,7 +7,7 @@ import type { Reward } from '../data/chests';
 import { SaveService } from '../state/save';
 import { applyPending, applyPurchase, applyRestore, PRODUCTS, setNoAdsRight, type StoreTx } from './rules';
 
-export const PRODUCT_KEYS = ['starter', 'noads', 'boosts_s', 'boosts_l', 'coins_s', 'coins_l'] as const;
+export const PRODUCT_KEYS = ['starter', 'noads', 'gems_s', 'gems_m', 'gems_l'] as const;
 export type ProductKey = (typeof PRODUCT_KEYS)[number];
 
 export const productId = (key: ProductKey) => `com.severgames.harvestloop.${key}`;

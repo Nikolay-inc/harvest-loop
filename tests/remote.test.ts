@@ -11,10 +11,12 @@ import { levelData } from '../src/data/levels';
 import { MARKET } from '../src/data/market';
 import { levelReward } from '../src/data/rewards';
 import { PLOT_PRICES } from '../src/farm/map';
-import { AD_RULES } from '../src/monetization/rules';
+import { AD_RULES, PRODUCTS } from '../src/monetization/rules';
+import { GEMS } from '../src/data/gems';
+import { PASS } from '../src/data/pass';
 
 const set = (raw: Record<string, unknown>) => applyRemote(parseRemote(raw));
-const snapshot = () => JSON.stringify([def('coop'), def('bench'), SEEDS, PRICE, PENS, RECIPES, PLOT_PRICES, BOOSTER_PRICE, CONTINUE, CHEST, AD_RULES, MARKET, levelReward(10, 30, 2, 1, false), levelData(10).moves]);
+const snapshot = () => JSON.stringify([def('coop'), def('bench'), SEEDS, PRICE, PENS, RECIPES, PLOT_PRICES, BOOSTER_PRICE, CONTINUE, CHEST, AD_RULES, MARKET, GEMS, PASS, PRODUCTS, def('carousel'), levelReward(10, 30, 2, 1, false), levelData(10).moves]);
 afterEach(() => {
   applyRemote(remoteDefaults());
   setRemoteProvider(null);
@@ -42,6 +44,12 @@ describe('настройки с сервера', () => {
     expect(MARKET).toMatchObject({ every: 7, anchor: '2027-01-01' });
     expect(levelReward(1, 10, 0, 1, false).coins).toBe(104);
     expect(levelData(10).moves).toBe(moves + 2);
+  });
+  it('клевер и «Ярмарка»: цены, наборы, номер и начало сезона', () => {
+    set({ pass_premium_price: 250, season_id: 4, season_start: '2027-02-01', gems_pack_m: 220, gems_rush_minutes: 5, gems_deco_arch: 90 });
+    expect(PASS).toMatchObject({ price: 250, id: 4, start: '2027-02-01' });
+    expect([GEMS.packs.gems_m, PRODUCTS.gems_m.reward.gems, GEMS.rushMs, def('fair_arch').gems]).toEqual([220, 220, 300_000, 90]);
+    expect(parseRemote({ season_start: 'скоро' }).season_start).toBe('');
   });
   it('мусор и числа вне границ отбрасываются', () => {
     expect(parseRemote({ price_booster_tow: -5, price_continue: 'дорого', chest_decor: 7, market_anchor: 'завтра', market_enabled: 'может', чужое: 1 })).toEqual(remoteDefaults());

@@ -1,7 +1,8 @@
 // Правила рекламы и покупок без SDK и без Phaser (этап 9) — чистые функции над SaveData, тест tests/monetization.test.ts.
 // Числа — AD_RULES и SHOP_RULES (этап 11 подменит их из Remote Config).
 
-import type { Reward } from '../data/chests';
+import { grant, type Reward } from '../data/chests';
+import { GEMS } from '../data/gems';
 import type { TractorId } from '../data/tractors';
 import type { SaveData } from '../state/save';
 import type { ProductKey } from './iap';
@@ -83,17 +84,14 @@ export const noAdsOfferDue = (d: SaveData, now: number) => !adsRemoved(d) && d.s
 
 // ── Покупки ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const boosters = (n: number): Reward['boosters'] => [...Array<'tow'>(n).fill('tow'), ...Array<'shed'>(n).fill('shed')];
-
 export const STARTER_TRACTOR: TractorId = 'red';
 /** Что внутри покупки. */
 export const PRODUCTS: Record<ProductKey, { price: string; once: boolean; reward: Reward; noAds?: boolean }> = {
-  starter: { price: '$3.99', once: true, noAds: true, reward: { coins: 1000, boosters: boosters(3), tractor: STARTER_TRACTOR } },
+  starter: { price: '$3.99', once: true, noAds: true, reward: { coins: 1000, boosters: [], gems: GEMS.packs.starter, tractor: STARTER_TRACTOR } },
   noads: { price: '$4.99', once: true, noAds: true, reward: { coins: 0, boosters: [] } },
-  boosts_s: { price: '$1.99', once: false, reward: { coins: 0, boosters: boosters(5) } },
-  boosts_l: { price: '$4.99', once: false, reward: { coins: 0, boosters: boosters(15) } },
-  coins_s: { price: '$1.99', once: false, reward: { coins: 2500, boosters: [] } },
-  coins_l: { price: '$4.99', once: false, reward: { coins: 8000, boosters: [] } },
+  gems_s: { price: '$0.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_s } },
+  gems_m: { price: '$2.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_m } },
+  gems_l: { price: '$6.99', once: false, reward: { coins: 0, boosters: [], gems: GEMS.packs.gems_l } },
 };
 
 const owns = (d: SaveData, key: ProductKey) => (key === 'starter' ? d.shop.starter : key === 'noads' ? d.shop.noAds : false);
@@ -113,12 +111,13 @@ export function applyPurchase(d: SaveData, key: ProductKey, tx: string): Reward 
   // «Без рекламы» после возврата денег можно купить снова, поэтому её отметка не мешает.
   if (d.shop.tx.includes(tx) || (key === 'starter' && d.shop.starter)) return null;
   d.shop.tx = [...d.shop.tx, tx].slice(-100);
+  // Товар из старой версии (набор монет, оплаченный до обновления): выдавать нечего, но и падать нельзя.
+  if (!PRODUCTS[key]) return null;
   const { reward } = PRODUCTS[key];
   if (key === 'starter') d.shop.starter = true;
   if (key === 'noads') d.shop.noAds = true;
-  d.coins += reward.coins;
-  for (const b of reward.boosters) d.boosters[b]++;
-  if (reward.tractor && !d.tractorsOwned.includes(reward.tractor)) d.tractorsOwned.push(reward.tractor);
+  grant(d, reward, 'iap');
+  if (reward.gems) d.shop.gems[tx] = reward.gems;
   return reward;
 }
 
@@ -144,7 +143,7 @@ export function applyPending(d: SaveData, list: StoreTx[], now: number): Product
   return got;
 }
 
-/** Восстановление разовых покупок: права и модель возвращаются, монеты и бустеры — нет. Сколько вернулось нового. */
+/** Восстановление разовых покупок: права и модель возвращаются, монеты и клевер — нет. Сколько вернулось нового. */
 export function applyRestore(d: SaveData, keys: ProductKey[]): number {
   let n = 0;
   for (const key of keys) {

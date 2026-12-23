@@ -1,4 +1,4 @@
-// Список с прокруткой внутри окна: магазин, амбар, склад, доска заказов, гараж, звёзды, языки. Палец ведёт, инерция и
+// Список с прокруткой внутри окна: магазин, амбар, склад, доска заказов, гараж, звёзды, языки; лента «Ярмарки» — вбок. Палец ведёт, инерция и
 // упругий край — scroll.ts. Видна только область списка (обрезка при отрисовке), у краёв — мягкое затухание. Карточки
 // строятся, когда подъезжают к области; нажатия ловит одна зона поверх списка и отдаёт карточке под пальцем — поэтому
 // спрятанное не нажимается, а сдвиг пальца — это прокрутка, не нажатие.
@@ -37,7 +37,10 @@ export interface ScrollList extends Phaser.GameObjects.Container {
   readonly pos: number;
 }
 
-export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: number, h: number, onScroll?: (pos: number) => void): ScrollList {
+export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: number, h: number, onScroll?: (pos: number) => void, opts: { /** Лента вбок: y карточки — от левого края, h — её ширина. */ across?: boolean; fade?: number } = {}): ScrollList {
+  const { across = false, fade: tone = FADE } = opts;
+  /** Длина видимой части вдоль прокрутки. */
+  const span = across ? w : h;
   const list = scene.add.container(x, top) as ScrollList;
   list.setName('list');
   const inner = scene.add.container(0, 0);
@@ -64,16 +67,16 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
   const place = (force = false) => {
     if (!force && s.pos === shown) return;
     shown = s.pos;
-    inner.y = 0;
     for (const it of items) {
       const y = it.y - s.pos;
-      const near = y < h + 160 && y + it.h > -160;
+      const near = y < span + 160 && y + it.h > -160;
       if (near && !it.obj) {
         it.obj = it.make();
         targets.set(it.obj, quiet(it.obj, []));
         inner.add(it.obj);
       }
-      it.obj?.setY(y + it.h / 2).setVisible(y < h && y + it.h > 0);
+      const at = y + it.h / 2;
+      (across ? it.obj?.setX(at - w / 2) : it.obj?.setY(at))?.setVisible(y < span && y + it.h > 0);
     }
     fade.clear();
     const up = Math.min(1, Math.max(0, s.pos) / 40);
@@ -82,18 +85,24 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
       // Градиентов в Canvas у Phaser нет — затухание ступеньками.
       const step = FADE_H / 6;
       for (let i = 0; i < 6; i++) {
-        if (up) fade.fillStyle(FADE, up * (1 - (i + 0.5) / 6)).fillRect(-w / 2, i * step, w, step);
-        if (down) fade.fillStyle(FADE, down * (1 - (i + 0.5) / 6)).fillRect(-w / 2, h - (i + 1) * step, w, step);
+        const strip = (from: number) => (across ? fade.fillRect(-w / 2 + from, 0, step, h) : fade.fillRect(-w / 2, from, w, step));
+        if (up) fade.fillStyle(tone, up * (1 - (i + 0.5) / 6)), strip(i * step);
+        if (down) fade.fillStyle(tone, down * (1 - (i + 0.5) / 6)), strip(span - (i + 1) * step);
       }
+    } else if (across) {
+      if (up) fade.fillGradientStyle(tone, tone, tone, tone, up, 0, up, 0).fillRect(-w / 2, 0, FADE_H, h);
+      if (down) fade.fillGradientStyle(tone, tone, tone, tone, 0, down, 0, down).fillRect(w / 2 - FADE_H, 0, FADE_H, h);
     } else {
-      if (up) fade.fillGradientStyle(FADE, FADE, FADE, FADE, up, up, 0, 0).fillRect(-w / 2, 0, w, FADE_H);
-      if (down) fade.fillGradientStyle(FADE, FADE, FADE, FADE, 0, 0, down, down).fillRect(-w / 2, h - FADE_H, w, FADE_H);
+      if (up) fade.fillGradientStyle(tone, tone, tone, tone, up, up, 0, 0).fillRect(-w / 2, 0, w, FADE_H);
+      if (down) fade.fillGradientStyle(tone, tone, tone, tone, 0, 0, down, down).fillRect(-w / 2, h - FADE_H, w, FADE_H);
     }
     bar.clear();
     if (s.end > 0) {
-      const len = Math.max(70, (h * h) / (h + s.end));
-      const at = Phaser.Math.Clamp(s.pos / s.end, 0, 1) * (h - len - 16) + 8;
-      bar.fillStyle(0x7a5230, 0.55).fillRoundedRect(w / 2 - 10, at, 8, len, 4);
+      const len = Math.max(70, (span * span) / (span + s.end));
+      const at = Phaser.Math.Clamp(s.pos / s.end, 0, 1) * (span - len - 16) + 8;
+      bar.fillStyle(0x7a5230, 0.55);
+      if (across) bar.fillRoundedRect(at - w / 2, h - 10, len, 8, 4);
+      else bar.fillRoundedRect(w / 2 - 10, at, 8, len, 4);
     }
     onScroll?.(Phaser.Math.Clamp(s.pos, 0, s.end));
   };
@@ -104,8 +113,8 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
   let pressed = false;
   let caught = false;
   let since = 0;
-  /** Точка пальца по высоте в точках списка: окно может быть сжато. */
-  const localY = (p: Phaser.Input.Pointer) => list.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY).y;
+  /** Место пальца вдоль прокрутки в точках списка: окно может быть сжато. */
+  const along = (p: Phaser.Input.Pointer) => list.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY)[across ? 'x' : 'y'];
   const under = (p: Phaser.Input.Pointer): Obj | null => {
     for (const it of items) {
       if (!it.obj?.visible) continue;
@@ -134,14 +143,14 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
   zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
     if (finger >= 0) return;
     finger = p.id;
-    caught = s.down(localY(p), scene.time.now);
+    caught = s.down(along(p), scene.time.now);
     hit = caught ? null : under(p);
     since = 0;
   });
   const move = (p: Phaser.Input.Pointer) => {
     if (p.id !== finger) return;
     if (frozen()) return;
-    s.move(localY(p), scene.time.now);
+    s.move(along(p), scene.time.now);
     if (s.moved) release();
     place();
   };
@@ -158,7 +167,7 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
     // Нажатие может перестроить список или закрыть окно — после него ничего не трогаем.
     if (o.active) o.emit('pointerup');
   };
-  zone.on('wheel', (_p: unknown, _dx: number, dy: number) => void (frozen() || (s.wheel(dy), place())));
+  zone.on('wheel', (_p: unknown, dx: number, dy: number) => void (frozen() || (s.wheel(across && Math.abs(dx) > Math.abs(dy) ? dx : dy), place())));
   const tick = (_t: number, ms: number) => {
     if (hit && !pressed && (since += ms) > PRESS) press();
     s.step(Math.min(ms, 50));
@@ -182,7 +191,7 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
     targets.clear();
   };
   list.finish = (height) => {
-    s.resize(h, height);
+    s.resize(span, height);
     place(true);
   };
   list.scrollTo = (pos) => {
@@ -193,7 +202,7 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
   list.reveal = (key) => {
     const it = items.find((o) => o.key === key);
     if (!it) return false;
-    if (it.y < s.pos + FADE_H || it.y + it.h > s.pos + h - FADE_H) list.scrollTo(it.y + it.h / 2 - h / 2);
+    if (it.y < s.pos + FADE_H || it.y + it.h > s.pos + span - FADE_H) list.scrollTo(it.y + it.h / 2 - span / 2);
     return true;
   };
   Object.defineProperty(list, 'pos', { get: () => Phaser.Math.Clamp(s.pos, 0, s.end) });

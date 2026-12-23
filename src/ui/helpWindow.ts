@@ -3,6 +3,8 @@
 
 import type Phaser from 'phaser';
 import { boostersFor } from '../data/boosters';
+import { GEM } from '../data/gems';
+import { passOn } from '../data/pass';
 import type { Mechanic } from '../core/level';
 import { t, tk } from '../i18n';
 import { SaveService } from '../state/save';
@@ -58,6 +60,8 @@ function topics(): [Pic, string][] {
   ];
   const boosters = { tow: 'tow', shed: 'shed_plus', turn: 'turn' } as const;
   for (const b of boostersFor(d.level)) list.push([icon(boosters[b]), `${tk(`booster_${b}`)}. ${tk(`booster_${b}_note`)}`]);
+  if (passOn(d)) list.push([icon('pass_icon'), `${t('coach_pass_row')}. ${t('pass_points_note')}`]);
+  if (d.level >= 5) list.push([icon(GEM.icon), `${t(GEM.name)}. ${t('gem_note')}`]);
   for (const m of Object.keys(MECHANICS) as Mechanic[]) if (d.flags[`mech_${m}`]) list.push([MECHANICS[m], tk(`hint_mech_${m}`).replace('\n', ' ')]);
   return list;
 }

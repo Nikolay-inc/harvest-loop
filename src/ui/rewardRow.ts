@@ -4,7 +4,8 @@
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import type { ItemType } from '../data/buildings';
-import type { Reward } from '../data/chests';
+import { itemsOf, tractorsOf, type Reward } from '../data/chests';
+import { GEM } from '../data/gems';
 import type { Good } from '../data/goods';
 import type { TractorId } from '../data/tractors';
 import type { IconName } from './art';
@@ -30,8 +31,10 @@ export function gainsOf(r: Reward): Gain[] {
     const n = r.boosters.filter((b) => b === k).length;
     if (n) out.push({ icon: BOOSTER_ICON[k], text: `+${n}` });
   }
-  if (r.item) out.push({ item: r.item });
-  if (r.tractor) out.push({ tractor: r.tractor });
+  if (r.gems) out.push({ icon: GEM.icon, text: `+${r.gems}` });
+  if (r.harvest) out.push({ icon: 'harvest', text: `+${r.harvest}` });
+  for (const item of itemsOf(r)) out.push({ item });
+  for (const tractor of tractorsOf(r)) out.push({ tractor });
   return out;
 }
 export const gainsOfBag = (bag: Partial<Record<Good, number>>): Gain[] => (Object.entries(bag) as [Good, number][]).filter(([, n]) => n > 0).map(([good, n]) => ({ good, text: `+${n}` }));

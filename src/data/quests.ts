@@ -4,6 +4,7 @@
 
 import { canUpgrade, SEEDS, type Seed } from './buildings';
 import { grant, rollChest, type Reward } from './chests';
+import { addPoints, PASS, passEvent } from './pass';
 import { typeOf, upgradePrice } from '../farm/farm';
 import type { SaveData } from '../state/save';
 
@@ -58,7 +59,7 @@ export function dayKey(ms: number): string {
 }
 
 /** Случайность дня: одинаковый список, сколько раз ни открой. */
-function seeded(day: string) {
+export function seeded(day: string) {
   let s = [...day].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
   return () => {
     s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0;
@@ -87,10 +88,11 @@ export function rollQuests(d: SaveData, now: number, crops: readonly string[] = 
   return true;
 }
 
-/** Что-то произошло — подвинуть подходящие задания. */
+/** Что-то произошло — подвинуть подходящие задания дня и недели. */
 export function questEvent(d: SaveData, on: QuestEvent, n = 1) {
   if (n <= 0) return;
   for (const q of d.quests.list) if (QUESTS[q.id]?.on === on) q.progress = Math.min(q.goal, q.progress + n);
+  passEvent(d, on, n);
 }
 
 export const questDone = (q: { progress: number; goal: number }) => q.progress >= q.goal;
@@ -99,8 +101,10 @@ export const questChestReady = (d: SaveData) => d.quests.list.length > 0 && !d.q
 /** Сколько наград ждёт — число на кнопке. */
 export const questsReady = (d: SaveData) => d.quests.list.filter((q) => questDone(q) && !q.claimed).length + (questChestReady(d) ? 1 : 0);
 
+/** Доля прежней награды: остальное отдаёт «Ярмарка». */
+export const QUEST_SHARE = 0.7;
 export function questReward(d: SaveData): Reward {
-  return { coins: 25 + 5 * Math.min(15, Math.ceil(d.level / 5)), boosters: [] };
+  return { coins: Math.round((25 + 5 * Math.min(15, Math.ceil(d.level / 5))) * QUEST_SHARE), boosters: [] };
 }
 
 export function claimQuest(d: SaveData, i: number): Reward | null {
@@ -109,6 +113,7 @@ export function claimQuest(d: SaveData, i: number): Reward | null {
   q.claimed = true;
   const r = questReward(d);
   grant(d, r);
+  addPoints(d, PASS.quest);
   return r;
 }
 
@@ -117,5 +122,6 @@ export function claimQuestChest(d: SaveData, rand?: () => number): Reward | null
   d.quests.chestClaimed = true;
   const r = rollChest(d, rand);
   grant(d, r);
+  addPoints(d, PASS.chest);
   return r;
 }

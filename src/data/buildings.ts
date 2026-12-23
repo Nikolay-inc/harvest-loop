@@ -108,9 +108,9 @@ export const ITEMS = {
   garland: { ...deco(300, 15, 1), event: true },
   giantpumpkin: { ...deco(300, 15, 1), event: true },
   // Декор сезона «Ярмарки»: в пропуске или в магазине за клевер (src/data/pass.ts)
-  scarecrow_gold: { ...deco(0, 14, 1), event: true, gems: 120 },
-  fair_arch: { ...deco(0, 18, 1), event: true, gems: 160 },
-  carousel: { ...deco(0, 24, 1, 2), event: true, gems: 200 },
+  scarecrow_gold: { ...deco(0, 14, 1), event: true, gems: 120, max: 1 },
+  fair_arch: { ...deco(0, 18, 1), event: true, gems: 160, max: 1 },
+  carousel: { ...deco(0, 24, 1, 2), event: true, gems: 200, max: 1 },
 } satisfies Record<string, ItemDef>;
 
 export type ItemType = keyof typeof ITEMS;
@@ -125,8 +125,8 @@ export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t)
 export const MAX_LEVEL = 3;
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */
 export const canUpgrade = (t: ItemType) => ['home', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind);
-/** Постройки платят урожаем, остальное — монетами. */
-export const currency = (t: ItemType): 'harvest' | 'coins' => (canUpgrade(t) ? 'harvest' : 'coins');
+/** Постройки — за урожай, декор сезона — за клевер, остальное — за монеты. */
+export const currency = (t: ItemType): 'harvest' | 'coins' | 'gems' => (def(t).gems ? 'gems' : canUpgrade(t) ? 'harvest' : 'coins');
 
 /** Культуры грядок фермы: время роста (с), опыт, с какого уровня. Пшеница — корм кур, поэтому с самого начала. */
 export const SEEDS = {

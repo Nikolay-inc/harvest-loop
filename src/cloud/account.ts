@@ -7,6 +7,8 @@ import { isNative } from '../platform';
 import { emptySave, SaveService } from '../state/save';
 import { track } from '../analytics';
 import { cloudConfigured, redirectUrl, SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
+import { syncClock } from '../farm/clock';
+import { FEATURES } from '../features';
 import { CloudSync, type SyncStatus } from './sync';
 import { supabaseStore } from './store';
 import { authErrorMessage, normalizeEmail } from './validate';
@@ -68,7 +70,9 @@ class AccountService {
         storage: isNative() ? preferencesAuthStorage : undefined,
       },
     });
-    this.sync = new CloudSync(supabaseStore(this.client));
+    const store = supabaseStore(this.client);
+    this.sync = new CloudSync(store);
+    if (FEATURES.guestClock) void store.serverNow!().then((ms) => ms !== null && syncClock(ms), () => undefined);
     this.sync.onStatus((status) => this.emit({ type: 'sync', status }));
     this.client.auth.onAuthStateChange((event, session) => {
       const u = session?.user ?? null;

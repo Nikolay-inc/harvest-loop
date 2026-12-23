@@ -8,6 +8,7 @@
 // монеты или ролик; переполнился навес, а «Навес +2» есть в запасе — сначала предлагается он.
 
 import type { SaveData } from '../state/save';
+import { GEMS, spendGems } from './gems';
 
 export type BoosterKind = 'tow' | 'shed' | 'turn';
 
@@ -38,6 +39,13 @@ export function boostersFor(level: number): BoosterKind[] {
 export function buyBooster(d: SaveData, k: BoosterKind): boolean {
   if (d.coins < BOOSTER_PRICE[k]) return false;
   d.coins -= BOOSTER_PRICE[k];
+  d.boosters[k]++;
+  return true;
+}
+
+/** Купить один бустер за клевер; false — не хватает. */
+export function buyBoosterGems(d: SaveData, k: BoosterKind): boolean {
+  if (!spendGems(d, GEMS.booster[k], 'booster')) return false;
   d.boosters[k]++;
   return true;
 }
