@@ -36,4 +36,9 @@ Same style and the same red farm pickup truck with wooden crates in the back tha
 
 ## Иконка игры
 
-Готова: исходник — `assets/src/app_icon.jpg`, `npm run icons` вырезает из него трактор и собирает иконки браузера, iPhone, Android, заставку и `artifacts/store/icon-512.png` для Google Play. Новая картинка — под тем же именем, на светлом фоне и с тёмным контуром вокруг предмета.
+Сейчас стоит трактор с сеном (`assets/src/app_icon.jpg`), `npm run icons` вырезает его по контуру. Новая — цельная сцена на весь квадрат (просьба пользователя: нынешняя пустовата). Когда придёт: сцену не вырезать, а ставить целиком — в `scripts/make-icons.ts` фоном Android становится она сама, главное — в средних двух третях.
+
+```text
+Mobile game app icon, square 1:1, full-bleed illustration filling the whole square to every edge. Same art style as the attached farm game screenshot: polished hand-painted cartoon, glossy, warm sunny colors, soft shading and bright highlights, thick dark brown outline (#4A2E1B). Main subject, very large and in the center: a cute happy cartoon puppy farmer with floppy brown ears, a straw hat and blue overalls, sitting at the wheel of a chunky toy-like bright orange tractor that drives toward the viewer at a slight 3/4 angle, big round friendly headlights, oversized black tires with yellow rims. Right behind the tractor a wooden wagon piled high with a colorful harvest: golden wheat, orange pumpkins, red tomatoes, carrots, corn. Background, simple and softer: a red barn with a white-trimmed roof on one side, rolling green fields with neat crop rows, a big glowing golden sun with soft rays, light blue sky. Strong clear silhouette, high contrast between the orange tractor and the green fields, easy to recognize at a very small size. Puppy face, tractor and the top of the harvest stay inside the central two thirds of the image, only background near the edges. No text, no letters, no numbers, no logo, no frame, no border, no rounded corners, no realistic photo look.
+```
+
