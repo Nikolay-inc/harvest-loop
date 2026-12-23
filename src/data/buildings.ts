@@ -69,11 +69,11 @@ export const ITEMS = {
   icecream: { kind: 'craft', size: 2, price: 290, level: 68, build: 6 * HOUR, max: 2 },
   fishpond: { kind: 'pen', size: 2, price: 310, level: 75, build: 6 * HOUR, max: 2 },
   tailor: { kind: 'craft', size: 2, price: 340, level: 84, build: 8 * HOUR, max: 2 },
-  restaurant: { kind: 'craft', size: 2, price: 420, level: 92, build: 8 * HOUR, max: 2 },
-  school: { kind: 'civic', size: 2, price: 460, level: 102, build: 8 * HOUR, cozy: 40, max: 1 },
-  florist: { kind: 'craft', size: 2, price: 480, level: 112, build: 10 * HOUR, max: 2 },
-  observatory: { kind: 'civic', size: 2, price: 560, level: 124, build: 10 * HOUR, cozy: 50, max: 1 },
-  ferris: { kind: 'civic', size: 2, price: 640, level: 136, build: 12 * HOUR, cozy: 60, max: 1 },
+  restaurant: { kind: 'craft', size: 2, price: 480, level: 92, build: 8 * HOUR, max: 2 },
+  school: { kind: 'civic', size: 2, price: 560, level: 102, build: 8 * HOUR, cozy: 40, max: 1 },
+  florist: { kind: 'craft', size: 2, price: 640, level: 112, build: 10 * HOUR, max: 2 },
+  observatory: { kind: 'civic', size: 2, price: 760, level: 124, build: 10 * HOUR, cozy: 50, max: 1 },
+  ferris: { kind: 'civic', size: 2, price: 960, level: 136, build: 12 * HOUR, cozy: 60, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, price: 5, level: 1 },
@@ -146,6 +146,8 @@ export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t)
 export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000 };
 
 export const MAX_LEVEL = 3;
+/** Строим за урожай, улучшаем за монеты: цена постройки × столько за 2-й и за 3-й уровень. */
+export const UPGRADE_COINS: readonly number[] = [4, 10];
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */
 export const canUpgrade = (t: ItemType) => ['home', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind);
 /** Постройки — за урожай, декор сезона — за клевер, остальное — за монеты. */

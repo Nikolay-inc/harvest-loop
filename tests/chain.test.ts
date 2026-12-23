@@ -38,7 +38,7 @@ describe('данные', () => {
 
 describe('амбар', () => {
   it('вмещает BARN.base и ещё perLevel за улучшение; лишнее не кладётся', () => {
-    const d = farm();
+    const d = farm({ coins: 9999 });
     expect(Ch.barnSize(d)).toBe(BARN.base);
     expect(Ch.put(d, 'egg', BARN.base - 2)).toBe(BARN.base - 2);
     expect(Ch.put(d, 'milk', 5)).toBe(2);
@@ -58,7 +58,7 @@ describe('амбар', () => {
     expect(Ch.barnSize(d)).toBe(size + 3 * BARN.more);
     expect(F.barnBonus(d)).toBeCloseTo(1.2);
     barn.lv = 60;
-    expect(F.barnCoins(barn)).toBe(BARN.coins + 57 * BARN.step);
+    expect(F.upgradePrice(barn)).toBe(BARN.coins + 57 * BARN.step);
     // Высокий уровень переживает загрузку, у остальных построек потолок прежний.
     d.buildings.find((b) => b.type === 'house')!.lv = 60;
     const back = migrate(JSON.parse(JSON.stringify(d)));
@@ -72,11 +72,11 @@ describe('амбар', () => {
     expect(d.barn).toEqual({});
     expect(Ch.sell(d, 'egg', 1)).toBe(0);
   });
-  it('уровень кладёт по единице за полный прицеп, не больше 5, поровну культур, и сверх вместимости', () => {
+  it('уровень кладёт по единице за полный прицеп, не больше 3, поровну культур, и сверх вместимости', () => {
     const d = farm();
-    expect(Ch.levelGoods(d, { carrot: 9, wheat: 9, cabbage: 1 }, false)).toEqual({ carrot: 2, wheat: 2, cabbage: 1 });
-    expect(Ch.barnUsed(d)).toBe(5);
-    expect(Ch.barnUsed({ ...d, barn: Ch.levelGoods(farm(), { carrot: 9 }, true) })).toBe(2);
+    expect(Ch.levelGoods(d, { carrot: 9, wheat: 9, cabbage: 1 }, false)).toEqual({ carrot: 1, wheat: 1, cabbage: 1 });
+    expect(Ch.barnUsed(d)).toBe(3);
+    expect(Ch.barnUsed({ ...d, barn: Ch.levelGoods(farm(), { carrot: 9 }, true) })).toBe(1);
     // Награда не теряется: 119 + 3 = 122/120, а грядки и загоны ждут места.
     d.barn = { egg: BARN.base - 1 };
     expect(Ch.levelGoods(d, { carrot: 3 }, false)).toEqual({ carrot: 3 });

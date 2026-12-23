@@ -6,7 +6,7 @@ import { rushPrice } from '../src/data/gems';
 import { planNotes } from '../src/data/daily';
 import { buildDone, buildLeft, buildsDue, buildTime, finishBuilds, hurryBuild, isSite, rushBuild } from '../src/farm/build';
 import { canFeed, craft, feed, known } from '../src/farm/chain';
-import { buy, cozy, findSpot, healClock, ready, store, upgrade } from '../src/farm/farm';
+import { buy, cozy, findSpot, healClock, ready, store, upgrade, upgradePrice } from '../src/farm/farm';
 import { emptySave, normalize, type SaveData } from '../src/state/save';
 
 const MIN = 60_000;
@@ -70,9 +70,9 @@ describe('стройка', () => {
     const b = put(d, 'cowshed', 0);
     finishBuilds(d, buildTime('cowshed'));
     const now = buildTime('cowshed');
-    const had = d.harvest;
+    const had = d.coins;
     expect(upgrade(d, b.id, now)).toBe(true);
-    expect([b.lv, isSite(b), d.harvest]).toEqual([1, false, had - def('cowshed').price]);
+    expect([b.lv, isSite(b), d.coins]).toEqual([1, false, had - upgradePrice(b)!]);
     expect(upgrade(d, b.id, now)).toBe(false);
     expect(feed(d, b.id, now)).toBe(2);
     finishBuilds(d, now + buildTime('cowshed', 2));

@@ -21,17 +21,17 @@ export const touchesRoad = (x: number, y: number) => y + 1 === ROAD_Y || (x === 
 
 /** С какого уровня продаётся участок (1 — открыт с начала): от середины во все стороны, соседние пары — вместе. */
 export const PLOT_LEVELS: readonly number[] = [
-  87, 71, 53, 53, 62, 81,
-  65, 20, 7, 7, 17, 40,
-  48, 12, 1, 1, 2, 32,
-  48, 12, 1, 1, 4, 32,
-  68, 37, 27, 23, 27, 58,
-  84, 74, 43, 43, 58, 78,
+  140, 110, 62, 62, 78, 126,
+  86, 20, 7, 7, 17, 43,
+  54, 12, 1, 1, 2, 32,
+  54, 12, 1, 1, 4, 32,
+  94, 38, 27, 23, 27, 70,
+  133, 118, 48, 48, 70, 102,
 ];
 export const START_PLOTS = PLOT_LEVELS.flatMap((l, p) => (l === 1 ? [p] : []));
 
-/** Цена участка по счёту: каждый следующий дороже на 77, от 300 до 2687 монет — чтобы на любой копить 1–6 уровней (sim-economy). */
-export const PLOT_PRICES: number[] = Array.from({ length: PLOT_COUNT - START_PLOTS.length }, (_, k) => 300 + 77 * k);
+/** Цена участка по счёту: от 300 монет, каждый следующий дороже на 77, а с 10-го — растёт быстрее, как и доход большой фермы (sim-economy). */
+export const PLOT_PRICES: number[] = Array.from({ length: PLOT_COUNT - START_PLOTS.length }, (_, k) => (k < 9 ? 300 + 77 * k : Math.round((300 + 77 * k + 24 * (k - 8) ** 1.5) / 50) * 50));
 
 /** Участок клетки; −1 — за краем карты, на дороге или реке. */
 export function plotOf(x: number, y: number): number {

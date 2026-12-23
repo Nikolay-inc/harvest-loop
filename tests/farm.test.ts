@@ -1,7 +1,7 @@
 // Правила фермы (этап 5): карта, расстановка, покупки, склад, участки, звания, производство, грядки, уют, часы.
 
 import { describe, expect, it } from 'vitest';
-import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
+import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, UPGRADE_COINS } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
 import { BRIDGE_X, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
@@ -232,13 +232,37 @@ describe('производство', () => {
 });
 
 describe('улучшения и уют', () => {
-  it('улучшение стоит цена × уровень, до 3-го уровня; амбар даёт +10 % урожая', () => {
-    const d = rich();
+  it('улучшения — за монеты: 2-й и 3-й уровень, дальше некуда; урожай не тратится', () => {
+    const d = rich({ harvest: 500, coins: 5000 });
+    d.buildings.push({ id: 'c', type: 'coop', x: 9, y: 9, lv: 1, t0: 0 });
+    const b = d.buildings.at(-1)!;
+    let left = 5000;
+    for (const [i, k] of UPGRADE_COINS.entries()) {
+      expect(F.upgradePrice(b)).toBe(def('coop').price * k);
+      const xp = d.farmerXp;
+      expect(F.upgrade(d, b.id, 0)).toBe(true);
+      expect([d.harvest, d.coins, d.farmerXp > xp]).toEqual([500, (left -= def('coop').price * k), true]);
+      b.build = undefined;
+      b.lv = i + 2;
+    }
+    expect([F.upgradePrice(b), F.upgrade(d, b.id, 0)]).toEqual([null, false]);
+    const house = d.buildings.find((q) => q.type === 'house')!;
+    d.coins = F.upgradePrice(house)! - 1;
+    expect(F.upgrade(d, house.id, 0)).toBe(false);
+  });
+  it('амбар: каждое место дороже прежнего, +10 % урожая за 2-й и 3-й уровень', () => {
+    const d = rich({ coins: 99999 });
+    const b = d.buildings.find((q) => q.id === 's2')!;
     expect(F.barnBonus(d)).toBe(1);
-    expect(F.upgrade(d, 's2', 0)).toBe(true);
-    expect(F.upgrade(d, 's2', 0)).toBe(true);
-    expect(d.harvest).toBe(9999 - 180 - 360);
-    expect(F.upgradePrice(d.buildings.find((b) => b.id === 's2')!)).toBeNull();
+    const paid: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      paid.push(F.upgradePrice(b)!);
+      expect(F.upgrade(d, 's2', 0)).toBe(true);
+      if (b.build) Object.assign(b, { build: undefined, lv: i + 2 });
+    }
+    expect(b.lv).toBe(7);
+    for (let i = 1; i < paid.length; i++) expect(paid[i]).toBeGreaterThan(paid[i - 1]);
+    expect(d.coins).toBe(99999 - paid.reduce((s, n) => s + n, 0));
     expect(F.barnBonus(d)).toBeCloseTo(1.2);
   });
   it('пороги уюта растут и выдают монеты один раз', () => {
@@ -248,6 +272,7 @@ describe('улучшения и уют', () => {
     const first = F.claimCozy(d);
     expect(d.coins).toBe(first?.coins ?? 0);
     expect(F.claimCozy(d)).toBeNull();
+    d.coins = 9999;
     F.upgrade(d, 's1', 0);
     F.upgrade(d, 's1', 0);
     expect(F.claimCozy(d)!.coins).toBeGreaterThan(0);

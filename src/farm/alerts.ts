@@ -3,7 +3,7 @@
 // и точка не гасла бы. Готовое на карте отмечают пузыри, сундуки и задания — кружки с числом.
 // Точка зовёт посмотреть, а не купить: увидел товар, когда на него хватало, — погасла насовсем (SEEN, lookAt).
 
-import { SHOP_BUILD, type ItemType } from '../data/buildings';
+import { MAX_LEVEL, SHOP_BUILD, type ItemType } from '../data/buildings';
 import { chestsReady } from '../data/chests';
 import { claimable } from '../data/pass';
 import { questsReady } from '../data/quests';
@@ -56,13 +56,15 @@ export const newTractors = (d: SaveData) => canBuyTractors(d).filter((id) => !d.
 /** Участок можно купить, и на эту цену игрок ещё не смотрел. */
 export const plotCalls = (d: SaveData, p: number) => plotWhyNot(d, p) === null && !d.flags[SEEN.plot(d)];
 
-/** Самое дешёвое улучшение, на которое хватает урожая и которое ещё не смотрели: точка на карте одна, чтобы не пестрило.
- * Расширение амбара за монеты точку не зажигает: конца у него нет, и она горела бы всегда. */
+/** Самое дешёвое улучшение, на которое хватает монет и которое ещё не смотрели: точка на карте одна, чтобы не пестрило.
+ * Амбар после 3-го уровня точку не зажигает: он расширяется без конца, и она горела бы всегда. */
 export function nextUpgrade(d: SaveData): Building | null {
   let best: Building | null = null;
+  let least = Infinity;
   for (const b of d.buildings) {
     const price = upgradePrice(b);
-    if (!b.build && price !== null && price <= d.harvest && !d.flags[SEEN.upgrade(b)] && (!best || price < upgradePrice(best)!)) best = b;
+    if (b.build || b.lv >= MAX_LEVEL || price === null || price > d.coins || price >= least || d.flags[SEEN.upgrade(b)]) continue;
+    [best, least] = [b, price];
   }
   return best;
 }

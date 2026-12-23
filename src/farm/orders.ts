@@ -23,7 +23,8 @@ function makeOrder(d: SaveData, rand: () => number): Order {
     const kinds = Math.min(pool.length, 1 + (rand() < 0.6 ? 1 : 0) + (pool.length > 8 && rand() < 0.4 ? 1 : 0));
     while (want.length < kinds) {
       // Продукты — втрое чаще культур: ради них и цепочки.
-      const left = pool.filter((g) => !want.some(([k]) => k === g)).flatMap((g) => (isCrop(g) ? [g] : [g, g, g]));
+      // И чаще то, что уже лежит в амбаре: заказ, который можно выполнить, ищут глазами по всей доске.
+      const left = pool.filter((g) => !want.some(([k]) => k === g)).flatMap((g) => Array<Good>((isCrop(g) ? 1 : 3) * (have(d, g) ? 6 : 1)).fill(g));
       const g = left[Math.floor(rand() * left.length)];
       want.push([g, isCrop(g) ? int(3, 6) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)]);
     }

@@ -17,7 +17,7 @@ import { BOOSTER_ICON } from '../data/boosters';
 import { CHEST, chestStars, chestsReady, claimFarmer, openStarChest, tractorsOf, type Reward } from '../data/chests';
 import { GEM } from '../data/gems';
 import { claimable, PASS, passDue, passLeft, passOn, syncPass, tierOf } from '../data/pass';
-import { COZY_STEPS, currency, def, type ItemType } from '../data/buildings';
+import { COZY_STEPS, currency, def, MAX_LEVEL, type ItemType } from '../data/buildings';
 import { GOODS, ORDERS, recipesOf, type Good } from '../data/goods';
 import { cropsNear } from '../data/levels';
 import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
@@ -1128,7 +1128,7 @@ export class FarmScene extends Phaser.Scene {
   /** Открыли окно с улучшением, на которое хватает: точка на карте уходит к следующему. */
   private lookUpgrade(b: Building) {
     const price = F.upgradePrice(b);
-    if (price !== null && price <= this.save.harvest) A.lookAt([A.SEEN.upgrade(b)]);
+    if (price !== null && b.lv < MAX_LEVEL && price <= this.save.coins) A.lookAt([A.SEEN.upgrade(b)]);
   }
 
   // ── Грядки: посадка и сбор жестом ─────────────────────────────────────────────────────────────────────────

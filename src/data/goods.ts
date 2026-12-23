@@ -116,10 +116,10 @@ export const recipesOf = (t: string) => GOODS.filter((g) => RECIPES[g]?.at === t
 /** Грядка даёт столько единиц культуры. */
 export const BED_YIELD = { n: 2 };
 /**
- * Амбар: мест на 1-м уровне и за улучшение. До 3-го уровня — за урожай, как все постройки; дальше — за монеты и без
- * потолка: more мест за раз, цена coins, каждое следующее дороже на step. max — только защита сохранения от мусора.
+ * Амбар: мест на 1-м уровне и за улучшение, цены 2-го и 3-го уровня — early. Дальше — без потолка: more мест за раз,
+ * цена coins, каждое следующее дороже на step. max — только защита сохранения от мусора.
  */
-export const BARN = { base: 150, perLevel: 40, more: 50, coins: 500, step: 250, max: 999 };
+export const BARN = { base: 150, perLevel: 40, more: 50, early: [300, 400], coins: 500, step: 250, max: 999 };
 /** Подъезд и клумбы у пасеки ускоряют: доля времени. */
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
@@ -135,7 +135,7 @@ export const ORDERS = {
 };
 
 /** Победа на уровне: единица культуры за каждый полный прицеп, не больше стольких; за повтор — меньше. */
-export const LEVEL_GOODS = { max: 5, replay: 2 };
+export const LEVEL_GOODS = { max: 3, replay: 1 };
 
 /** Запас нового игрока: два раза покормить кур. */
 export const START_GOODS: Partial<Record<Good, number>> = { wheat: 6 };

@@ -4,7 +4,7 @@
 
 import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed } from '../data/buildings';
 import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
@@ -303,29 +303,27 @@ export const emptyBeds = (d: SaveData) => d.buildings.filter((b) => b.type === '
 
 // ── Улучшения и уют ──────────────────────────────────────────────────────────
 
-/** Цена следующего уровня в урожае: цена × текущий уровень; null — дальше некуда (амбар — за монеты, barnCoins). */
-export const upgradePrice = (b: Pick<Building, 'type' | 'lv'>) => (canUpgrade(typeOf(b)) && b.lv < MAX_LEVEL ? def(typeOf(b)).price * b.lv : null);
-
-/** Амбар после 3-го уровня: цена следующего расширения в монетах; null — ещё за урожай или это не амбар. */
-export const barnCoins = (b: Pick<Building, 'type' | 'lv'>) => (b.type === 'barn' && b.lv >= MAX_LEVEL && b.lv < BARN.max ? BARN.coins + BARN.step * (b.lv - MAX_LEVEL) : null);
+/** Цена следующего уровня в монетах; null — дальше некуда. Амбар после 3-го уровня расширяется без потолка. */
+export function upgradePrice(b: Pick<Building, 'type' | 'lv'>): number | null {
+  const t = typeOf(b);
+  if (!canUpgrade(t)) return null;
+  if (t === 'barn') return b.lv >= BARN.max ? null : (BARN.early[b.lv - 1] ?? BARN.coins + BARN.step * (b.lv - MAX_LEVEL));
+  return b.lv < MAX_LEVEL ? def(t).price * UPGRADE_COINS[b.lv - 1] : null;
+}
 
 /** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). Пока идёт стройка — второй раз нельзя. */
 export function upgrade(d: SaveData, id: string, now: number): boolean {
   const b = d.buildings.find((q) => q.id === id);
   if (b?.build) return false;
-  const coins = b && barnCoins(b);
-  if (b && coins) {
-    // За монеты опыта нет, как и за остальные траты монет.
-    if (d.coins < coins) return false;
-    d.coins -= coins;
-    b.lv++;
-    return true;
-  }
   const price = b && upgradePrice(b);
-  if (!b || !price || d.harvest < price) return false;
-  d.harvest -= price;
-  d.farmerXp += Math.round(price / 10);
-  startBuild(d, b, now, true);
+  if (!b || !price || d.coins < price) return false;
+  d.coins -= price;
+  // Новые места в большом амбаре — сразу и без опыта: конца у них нет. Остальное строится.
+  if (b.lv >= MAX_LEVEL) b.lv++;
+  else {
+    d.farmerXp += Math.round((def(typeOf(b)).price * b.lv) / 10);
+    startBuild(d, b, now, true);
+  }
   return true;
 }
 

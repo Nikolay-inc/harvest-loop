@@ -64,12 +64,15 @@ describe('точки «доступно»', () => {
     d.tractorsOwned.push('mini');
     expect(canBuyTractors(d)).toEqual(['racer']);
   });
-  it('улучшение на карте — одно, самое дешёвое', () => {
+  it('улучшение на карте — одно, самое дешёвое; большой амбар точку не зажигает', () => {
     const d = poor();
-    d.harvest = 100_000;
+    d.coins = 100_000;
     const b = nextUpgrade(d)!;
     for (const q of d.buildings) expect(upgradePrice(q) ?? Infinity).toBeGreaterThanOrEqual(upgradePrice(b)!);
-    d.harvest = upgradePrice(b)! - 1;
+    d.coins = upgradePrice(b)! - 1;
+    expect(nextUpgrade(d)).toBeNull();
+    d.coins = 100_000;
+    for (const q of d.buildings) q.lv = 3;
     expect(nextUpgrade(d)).toBeNull();
   });
   it('посмотрел и не купил — точка гаснет, купить по-прежнему можно', () => {

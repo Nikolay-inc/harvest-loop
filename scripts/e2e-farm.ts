@@ -594,7 +594,7 @@ try {
     // Стройка по времени: котлован, окно, ролик и клевер; улучшение, пока постройка работает.
     const building = only('build').map(async (size) => {
       const w = size.width;
-      const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 500, gems: 60, barn: { wheat: 12, cabbage: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
+      const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 5000, gems: 60, barn: { wheat: 12, cabbage: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
       save.plots = save.plots.map(() => true);
       const now = Date.now();
       save.buildings.push({ id: 'b1', type: 'cowshed', x: 9, y: 9, lv: 1, t0: 0 });
@@ -946,7 +946,7 @@ try {
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
       await page.keyboard.press('Escape');
       await go(page, 400);
-      // Высший уровень за урожай — дальше места за монеты, окно не закрывается; на третье не хватает.
+      // После 3-го уровня — места без потолка, окно не закрывается; на третье не хватает.
       await page.evaluate(async () => {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
         SaveService.update((d: any) => {

@@ -6,9 +6,9 @@ import { emptySave, type SaveData } from '../src/state/save';
 
 export function richSave(): SaveData {
   const d = emptySave();
-  Object.assign(d, { level: 66, harvest: 4000, coins: 9000, gems: 85, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
-  for (let i = 1; i <= 65; i++) d.stars[i] = 3;
-  d.plots = PLOT_LEVELS.map((l, p) => l <= 65 && p !== 29);
+  Object.assign(d, { level: 71, harvest: 4000, coins: 9000, gems: 85, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
+  for (let i = 1; i <= 70; i++) d.stars[i] = 3;
+  d.plots = PLOT_LEVELS.map((l, p) => l <= 70 && p !== 29);
   const add = (type: string, x: number, y: number, lv = 1, jobs?: [Good, number, number][]) =>
     d.buildings.push({ id: `b${d.buildings.length}`, type, x, y, lv, t0: 0, ...(jobs ? { jobs: jobs.map(([g, n, min]) => ({ g, n, end: Date.now() + min * 60_000 })) } : {}) });
   d.barn = { carrot: 7, cabbage: 5, wheat: 9, tomato: 4, blueberry: 3, egg: 6, milk: 8, wool: 3, flour: 4, bread: 2, milk_bottle: 1 };
