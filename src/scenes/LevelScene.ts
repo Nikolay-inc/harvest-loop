@@ -1019,11 +1019,13 @@ export class LevelScene extends Phaser.Scene {
       pair(this, double, 0, -4, 'video', t('ad_double'), TYPE.body + 6, 500, true);
       c.add(double);
     }
-    const farm = addButton(this, this.daily ? 0 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily ? 'green' : 'cream', w: this.daily ? 420 : 340 }).setName('win_farm');
+    // После самого первого уровня главный путь — на ферму: там ждёт её урок (главная кнопка — зелёная справа).
+    const home = n === 1 && !again && !this.daily;
+    const farm = addButton(this, this.daily ? 0 : home ? 200 : -200, low, t('to_farm'), leave(() => this.toFarm(gained, goods)), { kind: this.daily || home ? 'green' : 'cream', w: this.daily ? 420 : 340 }).setName('win_farm');
     // На ферме есть что построить или забрать.
     setDot(this, farm, farmCalls(SaveService.load()), farm.width / 2 - 18, -farm.height / 2 + 12);
     c.add(farm);
-    if (!this.daily) c.add(addButton(this, 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: 'green', w: 340 }));
+    if (!this.daily) c.add(addButton(this, home ? -200 : 200, low, t('next'), leave(() => this.scene.restart({ level: n + 1 })), { kind: home ? 'cream' : 'green', w: 340 }).setName('win_next'));
     const view = currentView(this);
     confetti(this, view.x + view.w / 2, view.y, view.w);
   }
