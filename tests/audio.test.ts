@@ -1,12 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, PENDING_MS, RETRY_MS, type EngineContext } from '../src/audio/engine';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AudioEngine, PENDING_MS, RENEW_GAP, RETRY_MS, WATCH_MS, type EngineContext } from '../src/audio/engine';
 import { BEATS, songEvents, SONGS, type Mood } from '../src/audio/music';
 import { SFX, sfx, sfxLog } from '../src/audio/sfx';
-import { SaveService } from '../src/state/save';
+import { Ads, adTouched, setAdProvider, type AdProvider } from '../src/monetization/ads';
+import { emptySave, SaveService } from '../src/state/save';
 
 class Fake implements EngineContext {
   state = 'suspended';
+  currentTime = 0;
   resumes = 0;
+  closed = false;
   fns: (() => void)[] = [];
   resume() {
     this.resumes++;
@@ -14,6 +17,11 @@ class Fake implements EngineContext {
   }
   suspend() {
     this.set('suspended');
+    return Promise.resolve();
+  }
+  close() {
+    this.closed = true;
+    this.state = 'closed';
     return Promise.resolve();
   }
   addEventListener(_: 'statechange', fn: () => void) {
@@ -100,5 +108,175 @@ describe('контекст звука', () => {
     e.ensure()!.set('closed');
     expect(e.created).toBe(2);
     expect(e.context!.state).toBe('suspended');
+  });
+});
+
+describe('звук возвращается (iOS)', () => {
+  /** Контекст, который resume() включает; `silent` — «играет», но часы стоят. */
+  class Phone extends Fake {
+    constructor(private now: () => number, public silent = false) {
+      super();
+      let from = 0;
+      Object.defineProperty(this, 'currentTime', { get: () => (this.state === 'running' && !this.silent ? (this.now() - from) / 1000 : 0) });
+      this.fns.push(() => this.state === 'running' && (from = this.now()));
+    }
+    override resume() {
+      this.resumes++;
+      this.set('running');
+      return Promise.resolve();
+    }
+  }
+  function phone(silent: (n: number) => boolean = () => false) {
+    vi.useFakeTimers();
+    const now = () => Date.now();
+    const made: Phone[] = [];
+    const running = vi.fn();
+    const created = vi.fn();
+    const e = new AudioEngine(() => (made.push(new Phone(now, silent(made.length))), made.at(-1)!), { running, created }, now, now);
+    return { e, made, running, created };
+  }
+
+  it('прерван звонком — касание включает снова', () => {
+    const { e, made } = phone();
+    e.gesture();
+    made[0].resume = () => Promise.reject(new Error('нет жеста'));
+    made[0].set('interrupted');
+    expect(e.acquire()).toBeNull();
+    made[0].resume = Phone.prototype.resume;
+    e.gesture();
+    expect(made[0].state).toBe('running');
+    expect(e.log.map((q) => q.what)).toContain('interrupted');
+  });
+
+  it('фон 5 секунд — контекст новый, старый закрыт, музыка заново', () => {
+    const { e, made, running, created } = phone();
+    e.gesture();
+    vi.advanceTimersByTime(3000);
+    e.hold('background');
+    vi.advanceTimersByTime(5000);
+    e.release('background');
+    expect([made.length, made[0].closed, made[1].state]).toEqual([2, true, 'running']);
+    expect(created).toHaveBeenCalledTimes(2);
+    expect(running).toHaveBeenLastCalledWith(made[1]);
+  });
+
+  it('мигнул фоном — контекст прежний', () => {
+    const { e, made } = phone();
+    e.gesture();
+    vi.advanceTimersByTime(3000);
+    e.hold('background');
+    vi.advanceTimersByTime(300);
+    e.release('background');
+    expect([made.length, made[0].state]).toEqual([1, 'running']);
+  });
+
+  it('«играет», но молчит — пересоздан', () => {
+    const { e, made } = phone((n) => n === 0);
+    e.gesture();
+    vi.advanceTimersByTime(WATCH_MS + RENEW_GAP);
+    expect([made.length, made[0].closed, made[1].state]).toEqual([2, true, 'running']);
+    vi.advanceTimersByTime(20_000);
+    expect(made).toHaveLength(2);
+  });
+
+  it('молчит всегда — не пересоздаёт без конца, но по касанию пробует', () => {
+    const { e, made } = phone(() => true);
+    e.gesture();
+    vi.advanceTimersByTime(60_000);
+    expect(made).toHaveLength(4);
+    e.gesture();
+    vi.advanceTimersByTime(WATCH_MS + 1);
+    expect(made).toHaveLength(5);
+  });
+
+  it('сигнал системы — пересоздан, но не чаще раза в 2 секунды; в фоне ждёт возврата', () => {
+    const { e, made } = phone();
+    e.gesture();
+    vi.advanceTimersByTime(RENEW_GAP);
+    for (let k = 0; k < 5; k++) e.renew('reset');
+    expect(made).toHaveLength(2);
+    vi.advanceTimersByTime(RENEW_GAP);
+    expect(made).toHaveLength(3);
+    vi.advanceTimersByTime(3 * RENEW_GAP);
+    expect(made).toHaveLength(3);
+    e.hold('background');
+    e.renew('reset');
+    vi.advanceTimersByTime(500);
+    expect(made).toHaveLength(3);
+    e.release('background');
+    vi.advanceTimersByTime(RENEW_GAP);
+    expect(made).toHaveLength(4);
+  });
+
+  it('после окон согласия — пересоздан первым касанием', () => {
+    const { e, made } = phone();
+    e.gesture();
+    vi.advanceTimersByTime(RENEW_GAP);
+    e.renewOnTouch('dialog');
+    expect(made).toHaveLength(1);
+    e.gesture();
+    expect([made.length, made[1].state]).toEqual([2, 'running']);
+  });
+
+  it('помнит последние 10 событий', () => {
+    const { e } = phone();
+    e.gesture();
+    for (let k = 0; k < 30; k++) e.renewOnTouch('reset');
+    expect(e.log).toHaveLength(10);
+  });
+});
+
+describe('ролик всегда отпускает звук', () => {
+  const release = vi.spyOn(AudioEngine.prototype, 'release');
+  const hold = vi.spyOn(AudioEngine.prototype, 'hold');
+  const provider = (showRewarded: AdProvider['showRewarded']): AdProvider => ({ rewardedLoaded: () => true, showRewarded, interstitialLoaded: () => true, showInterstitial: showRewarded });
+  const held = () => {
+    const h = hold.mock.calls.filter(([w]) => w === 'ad').length;
+    return h - release.mock.calls.filter(([w]) => w === 'ad').length;
+  };
+  beforeEach(() => void SaveService.update((d) => void (d.shop.ads = emptySave().shop.ads)));
+  afterEach(() => {
+    setAdProvider(null);
+    hold.mockClear();
+    release.mockClear();
+  });
+
+  const paths: [string, () => Promise<boolean>, boolean][] = [
+    ['досмотрен', async () => true, true],
+    ['закрыт раньше или не загрузился', async () => false, false],
+    ['ошибка SDK', () => Promise.reject(new Error('sdk')), false],
+  ];
+  for (const [name, run, want] of paths)
+    it(name, async () => {
+      setAdProvider(provider(run));
+      expect(await Ads.showRewarded('gems')).toBe(want);
+      expect(hold).toHaveBeenCalledWith('ad');
+      expect(held()).toBe(0);
+    });
+
+  it('приложение свернули во время ролика: звук вернётся, когда нет ни фона, ни ролика', () => {
+    vi.useFakeTimers();
+    const c = new Fake();
+    const e = new AudioEngine(() => c);
+    e.gesture();
+    e.hold('ad');
+    e.hold('background');
+    e.release('ad');
+    expect(e.reasons).toEqual(['background']);
+    e.release('background');
+    expect(e.held).toBe(false);
+  });
+
+  it('SDK так и не ответил: игрок касается игры — звук и кнопки отпущены', async () => {
+    setAdProvider(provider(() => new Promise(() => undefined)));
+    const show = Ads.showRewarded('continue');
+    await Promise.resolve();
+    expect(held()).toBe(1);
+    adTouched(Date.now() + 1000);
+    await Promise.resolve();
+    expect(held()).toBe(1);
+    adTouched(Date.now() + 6000);
+    expect(await show).toBe(false);
+    expect(held()).toBe(0);
   });
 });

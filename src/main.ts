@@ -34,6 +34,7 @@ import { initContextLoss } from './ui/contextLoss';
 import { sessionStart } from './analytics';
 import { initFirebase } from './analytics/firebase';
 import { initRemote } from './analytics/remoteConfig';
+import { adTouched } from './monetization/ads';
 import { initPurchases } from './monetization/revenuecat';
 
 /** Язык: ?lang=<язык>|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
@@ -70,6 +71,9 @@ async function boot() {
     const prefs = await safeNative('preferences', () => createPreferencesBackend(Preferences, { legacyLocalStorage: localStorage }), null, 5000);
     if (prefs) SaveService.setBackend(prefs);
   }
+  // Раньше сохранения нельзя: настройку музыки берём из него. Игры ещё нет, так что первое касание не пропустим.
+  initAudio();
+  window.addEventListener('pointerdown', () => adTouched(), { capture: true, passive: true });
   initFirebase();
   initRemote(location.search);
   await initLocale();
@@ -92,7 +96,6 @@ async function boot() {
   game.events.once('ready', () => initContextLoss(game));
   // Свернули — сохранение на диск и в облако, цикл спит; «Назад» на Android.
   initLifecycle(game);
-  initAudio();
   // Пока открыто окно входа — игра не принимает нажатия.
   setGameInputHooks({
     pause: () => (game.input.enabled = false),

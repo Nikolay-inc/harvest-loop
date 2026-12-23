@@ -235,6 +235,7 @@
 ## Звук и настройки (этап 8.5)
 
 - `src/audio/sfx.ts` — `sfx(имя)`: 22 звука (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.
+- iOS: сессию держит `GameAudio` в `AppDelegate.swift` (категория — одна константа, веб получает её через `src/audio/session.ts`). После паузы от 1 с, звонка и окон согласия контекст не продолжают, а создают заново (`engine.renew`): WebKit возвращает его «играющим», но без звука. Новое системное окно поверх игры — `audioAfterDialog()`. Состояние звука — пять тапов по номеру версии в настройках.
 - Окно настроек — `src/ui/settingsWindow.ts`; новая настройка — поле `Settings` и строка в `ROWS`.
 - `npm run perf` — обращения к видеокарте на кадр (до 60) и вес загрузки; вес считается по `dist/`, сначала `npm run build`.
 

@@ -4,6 +4,7 @@
 
 import { track } from '../analytics';
 import { holdAudio, releaseAudio } from '../audio/sfx';
+import { restoreSession } from '../audio/session';
 import { dayKey } from '../data/quests';
 import { SaveService } from '../state/save';
 import { interstitialDue, recordInterstitial, recordRewarded, recordWin, rewardedLeft, type RewardPlace } from './rules';
@@ -26,18 +27,30 @@ export const setAdProvider = (p: AdProvider | null) => void (provider = p);
 
 const sessionStart = Date.now();
 let busy = false;
+/** Ролик закрывает игру целиком: касание игры позже этого срока значит, что ролика на экране нет, а SDK промолчал. */
+const STUCK_MS = 5000;
+let shownAt = 0;
+let giveUp: (() => void) | null = null;
+
+/** Игрок коснулся игры (main.ts). Ответа от SDK нет, а ролика уже не видно — отпустить звук и кнопки. */
+export function adTouched(now = Date.now()) {
+  if (giveUp && now - shownAt > STUCK_MS) giveUp();
+}
 
 /** Показ со звуком на паузе; ошибка SDK — как «не показали». */
 async function show(run: () => Promise<boolean>): Promise<boolean> {
   if (busy) return false;
   busy = true;
+  shownAt = Date.now();
   holdAudio('ad');
   try {
-    return await run();
+    return await Promise.race([run(), new Promise<boolean>((r) => (giveUp = () => r(false)))]);
   } catch {
     return false;
   } finally {
     busy = false;
+    giveUp = null;
+    await restoreSession();
     releaseAudio('ad');
   }
 }

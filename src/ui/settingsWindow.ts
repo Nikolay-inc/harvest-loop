@@ -1,7 +1,7 @@
 // Окно настроек: звук, музыка, вибрация, меньше движения, аккаунт. Настройки — только этого устройства.
 
 import type Phaser from 'phaser';
-import { sfx, syncMusic } from '../audio/sfx';
+import { audioReport, sfx, syncMusic } from '../audio/sfx';
 import { Account } from '../cloud/account';
 import { track } from '../analytics';
 import names from '../data/languages.json';
@@ -64,6 +64,16 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
     button(scene, 0, 290 + extra, t('set_account'), () => (win.close(), openAuthDialog(Account.user ? 'account' : 'login')), 700, 'cream'),
     text(scene, 0, 658 + extra, versionLabel(), TYPE.caption).setName('version').setAlpha(0.7),
   ]);
+  // Пять быстрых тапов по версии — состояние звука: снимок экрана для разбора, если звук пропал.
+  const secret = scene.add.zone(0, 658 + extra, 420, 90).setInteractive().setName('version_tap');
+  let taps: number[] = [];
+  secret.on('pointerup', () => {
+    taps = [...taps.filter((q) => Date.now() - q < 3000), Date.now()];
+    if (taps.length < 5) return;
+    taps = [];
+    openSoundReport(scene);
+  });
+  win.content.add(secret);
   // Документы — на сайте студии. Где Google спрашивала согласие на рекламу, нужна кнопка «изменить выбор»: тогда документы в один ряд.
   const doc = (page: string) => () => void window.open(`${LEGAL_URL}${page}.html`, '_blank');
   const ads = adPrivacyAvailable();
@@ -74,6 +84,16 @@ export function openSettings(scene: Phaser.Scene, onChange: () => void = () => {
   ]);
   if (ads) win.content.add(button(scene, 0, y + 125, t('set_ads'), () => void openAdPrivacy(), 700, 'cream', 96).setName('set_ads'));
   return win;
+}
+
+/** Отладка звука. Подписи — технические, как и весь отчёт, без перевода. */
+function openSoundReport(scene: Phaser.Scene) {
+  const win = openWindow(scene, { w: 900, h: 1100, title: 'Sound debug' });
+  const label = text(scene, -390, -430, '', TYPE.caption).setOrigin(0, 0).setAlign('left').setLineSpacing(12).setName('sound_report');
+  const draw = () => label.setText([versionLabel(), ...audioReport()].join('\n'));
+  draw();
+  const timer = scene.time.addEvent({ delay: 500, loop: true, callback: () => (win.active ? draw() : timer.remove()) });
+  win.content.add(label);
 }
 
 /** Выбор языка: «как на устройстве» и 33 языка, каждый — своим именем. */

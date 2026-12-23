@@ -6,6 +6,7 @@ import { SaveService } from '../state/save';
 import { AudioEngine, type HoldReason } from './engine';
 import { buzz, type Buzz } from './haptics';
 import { FarmBand, hz, type Mood } from './music';
+import { restoreSession, setSessionType } from './session';
 
 export const SFX = ['tap', 'pop', 'place', 'coin', 'harvest', 'full', 'launch', 'blocked', 'park', 'leave', 'tow', 'reveal', 'gate', 'error', 'win', 'lose', 'star', 'buy', 'upgrade', 'chest', 'plant', 'rattle'] as const;
 export type Sfx = (typeof SFX)[number];
@@ -28,6 +29,7 @@ const engine = new AudioEngine<AudioContext>(
       bus = c.createGain();
       bus.connect(c.destination);
       noise = null;
+      band.stop(0);
     },
     running: () => syncMusic(),
     unlock(c) {
@@ -40,9 +42,29 @@ const engine = new AudioEngine<AudioContext>(
   },
 );
 
-/** Первое касание разрешает звук. Вызвать один раз при запуске. */
+/** Первое касание разрешает звук. Вызвать один раз при запуске, до первого касания. */
 export function initAudio() {
-  for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, () => engine.gesture(), { capture: true, passive: true });
+  setSessionType();
+  // На iOS жестом считается конец касания, а не pointerdown. Слушаем window с capture: до игры и HTML-окон.
+  for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, () => engine.gesture(), { capture: true, passive: true });
+  // Звонок, Siri или перезапуск медиаслужб закончились (AppDelegate.swift).
+  window.addEventListener('hl-audio-reset', () => engine.renew('reset'));
+}
+/** Закрылись системные окна (согласие Google, ATT): вернуть сессию, а сам звук пересоздать при первом касании. */
+export async function audioAfterDialog() {
+  await restoreSession();
+  engine.renewOnTouch('dialog');
+}
+/** Состояние звука строками — скрытый блок в настройках. */
+export function audioReport(): string[] {
+  const c = engine.context;
+  const time = (at: number) => new Date(at).toTimeString().slice(0, 8);
+  return [
+    `state: ${c?.state ?? 'none'}, clock: ${c ? c.currentTime.toFixed(1) : '-'}`,
+    `created: ${engine.created}, holds: ${engine.reasons.join(', ') || 'none'}`,
+    `music: ${band.playing ? 'on' : 'off'}, sounds: ${sfxLog.length}`,
+    ...engine.log.map((e) => `${time(e.at)}  ${e.what}`),
+  ];
 }
 /** Звук молчит, пока есть причина: приложение в фоне, идёт ролик. */
 export const holdAudio = (why: HoldReason) => {

@@ -4,6 +4,7 @@
 
 import type { AdMobPlugin } from '@capacitor-community/admob';
 import { needsConsent, syncStatsConsent } from '../analytics/firebase';
+import { audioAfterDialog } from '../audio/sfx';
 import { isNative, platform } from '../platform';
 import { setAdProvider, type AdProvider } from './ads';
 import { adUnits, debugBuild, type Os } from './config';
@@ -34,7 +35,7 @@ async function consent(zone: string | undefined): Promise<boolean> {
     formAgain = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
     can = info.canRequestAds;
     if (info.isConsentFormAvailable && info.status === m.AdmobConsentStatus.REQUIRED) {
-      const after = await a.showConsentForm(); // внутри — loadAndShowConsentFormIfRequired
+      const after = await a.showConsentForm().finally(audioAfterDialog); // внутри — loadAndShowConsentFormIfRequired
       formAgain = String(after.privacyOptionsRequirementStatus) === 'REQUIRED';
       can = after.canRequestAds;
     }
@@ -51,7 +52,7 @@ async function askTracking() {
   if (platform() !== 'ios') return;
   const { a } = await load();
   try {
-    if ((await a.trackingAuthorizationStatus()).status === 'notDetermined') await a.requestTrackingAuthorization();
+    if ((await a.trackingAuthorizationStatus()).status === 'notDetermined') await a.requestTrackingAuthorization().finally(audioAfterDialog);
   } catch {
     // Нет ATT — считаем, что не разрешено.
   }
@@ -146,7 +147,7 @@ export async function startAds(now = Date.now(), zone = Intl.DateTimeFormat().re
 export async function openAdPrivacy(zone = Intl.DateTimeFormat().resolvedOptions().timeZone): Promise<boolean> {
   try {
     const { a } = await load();
-    await a.showPrivacyOptionsForm();
+    await a.showPrivacyOptionsForm().finally(audioAfterDialog);
     await syncStatsConsent(zone);
     return true;
   } catch {

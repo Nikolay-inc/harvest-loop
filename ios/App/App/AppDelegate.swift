@@ -1,5 +1,8 @@
-import UIKit
+import AVFAudio
 import Capacitor
+import GoogleMobileAds
+import UIKit
+import WebKit
 
 // Запуск приложения (перенесено из Tinker Stack).
 //
@@ -16,6 +19,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        GameAudio.shared.start()
         return true
     }
 
@@ -52,6 +56,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         window?.makeKeyAndVisible()
         (UIApplication.shared.delegate as? AppDelegate)?.window = window
+        if let web = (window?.rootViewController as? CAPBridgeViewController)?.webView {
+            GameAudio.shared.attach(web)
+        }
 
         // Приложение открыли ссылкой или Universal Link — передаём в Capacitor (App.getLaunchUrl, appUrlOpen).
         // На следующем витке главного цикла: окно уже показано, мост и плагины созданы (как в Capacitor 9).
@@ -79,5 +86,69 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         options[.annotation] = context.options.annotation
         options[.openInPlace] = context.options.openInPlace
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: options)
+    }
+}
+
+// MARK: Звук
+
+/// Аудиосессия игры. Звук делает веб-часть (src/audio/), но система может отобрать у приложения сессию: звонок, Siri,
+/// ролик, перезапуск медиаслужб. Тогда сессию включаем заново и говорим веб-части пересоздать звук.
+final class GameAudio: NSObject, WKScriptMessageHandlerWithReply {
+
+    static let shared = GameAudio()
+
+    /// `.ambient` — игра молчит в беззвучном режиме. Чтобы звучала всегда, поставить `.playback`.
+    /// Музыку игрока не глушит ни то, ни другое (`mixWithOthers`). Веб-часть получает это же значение в ответе `restore`.
+    private static let category: AVAudioSession.Category = .ambient
+
+    private weak var web: WKWebView?
+
+    func start() {
+        // Рекламный SDK иначе сам меняет категорию на время ролика и не всегда возвращает её.
+        MobileAds.shared.audioVideoManager.isAudioSessionApplicationManaged = true
+        activate()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(activate), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
+        center.addObserver(self, selector: #selector(servicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+    }
+
+    /// Веб-часть просит вернуть сессию после ролика и окон согласия: `webkit.messageHandlers.hlAudio.postMessage('restore')`.
+    func attach(_ webView: WKWebView) {
+        web = webView
+        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "hlAudio")
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        activate()
+        replyHandler(Self.category == .ambient ? "ambient" : "playback", nil)
+    }
+
+    @objc private func activate() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(Self.category, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            NSLog("[audio] session: \(error.localizedDescription)")
+        }
+    }
+
+    @objc private func interrupted(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        reset()
+    }
+
+    @objc private func servicesReset() {
+        reset()
+    }
+
+    /// Уведомления о сессии приходят не в главном потоке.
+    private func reset() {
+        DispatchQueue.main.async { [weak self] in
+            self?.activate()
+            self?.web?.evaluateJavaScript("window.dispatchEvent(new Event('hl-audio-reset'))", completionHandler: nil)
+        }
     }
 }
