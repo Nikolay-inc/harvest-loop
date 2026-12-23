@@ -7,10 +7,10 @@ import Phaser from 'phaser';
 import type { ItemType } from '../data/buildings';
 import { def } from '../data/buildings';
 import { artKey, hasArt, itemArtName } from './art';
+import { BED_LOOK, bedKey } from './bedArt';
 import { drawAppleTree, drawBarn, drawFlowerbed, drawForestTree, drawHouse, drawSign } from './farmArt';
 import { OUTLINE } from './icons';
 import { drawFlower } from './kit';
-import { drawBed } from './levelArt';
 import { C } from './theme';
 
 /** Клетка карты — 44 pt узкого экрана (план, шаг 5.1). */
@@ -136,7 +136,6 @@ const DRAW: Partial<Record<ItemType, (p: Pen) => void>> = {
   bush: (p) => drawForestTree(p.g, p.X(0), p.Y(-0.06), p.s * 0.36, 0x6cbd4e, 0x408d38),
   rock: (p) => void p.shadow(0.6, 0.2).oval(0, -0.2, 0.56, 0.36, 0xa7a39b).spot(-0.06, -0.26, 0.26, 0.13, 0xd3cfc6),
   sign: (p) => drawSign(p.g, p.X(0), p.Y(-0.04), p.s * 0.8),
-  bed: (p) => drawBed(p.g, p.X(-0.47), p.Y(-0.97), p.s * 0.94, false, 7),
 
   coop: (p) => {
     hut(p, { wall: 0xc8423b, roof: 0x6b6f78, dark: 0x50545c, trim: 0xfff6e4, w: 0.7 });
@@ -463,7 +462,7 @@ function garland(p: Pen, frame: number, flower: number) {
 // ── Картинка типа ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Ширина картинки в долях стороны предмета и точка опоры снизу. */
-const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], bed: [0.94, 0.97], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
+const FIT: Partial<Record<ItemType, [number, number]>> = { tree: [1.1, 0.95], flowers: [1, 0.9], bush: [0.95, 0.92], rock: [0.7, 0.85], sign: [0.55, 0.95], coop: [1.05, 0.9], mill: [0.98, 0.93], orders: [1.2, 0.95], stall: [1.05, 0.93],
   // Узкий высокий декор: по ширине клетки он стал бы выше дома.
   lamp: [0.62, 0.95], clock: [0.64, 0.95], vane: [0.6, 0.95], bust: [0.68, 0.95], column: [0.8, 0.95], citylamp: [0.88, 0.96], birdhouse: [0.8, 0.95], mailbox: [0.78, 0.95],
   lanterns: [0.9, 0.95], rooster: [0.78, 0.95], topiary: [0.85, 0.95], scarecrow: [0.95, 0.96], birch: [1.05, 0.95], balloon: [1, 0.96],
@@ -484,6 +483,7 @@ const TOP = 0.35;
 export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
   const kind = def(t).kind;
   if (kind === 'path' || kind === 'fence') return { key: tileKey(scene, t, kind === 'path' ? 15 : 10), scale: 1, originY: kind === 'path' ? 1 : TILE_BASE };
+  if (kind === 'bed') return { key: bedKey(scene, CELL), ...BED_LOOK };
   const side = def(t).size * CELL;
   const name = itemArtName(t);
   if (hasArt(scene, name)) {

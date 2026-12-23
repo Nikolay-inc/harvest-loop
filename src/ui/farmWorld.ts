@@ -13,12 +13,13 @@ import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plo
 import { wildOf } from '../farm/wild';
 import type { Building, SaveData } from '../state/save';
 import { ART, artKey, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
+import { BED_LOOK, BED_PLANTS, bedKey, PLANT } from './bedArt';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
 import { CELL, itemLook, MOUTH, mouthKey, tileKey } from './itemArt';
 import { addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
-import { drawBed, drawCrop } from './levelArt';
+import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
 import { driveable, Ride, RIDE, ROAD_ENDS, route, stopAt, type Dir } from '../farm/route';
@@ -50,7 +51,8 @@ interface Sprite {
   root: Phaser.GameObjects.Container;
   /** Вид собран для этого состояния — меняется, только когда изменилось оно. */
   sig: string;
-  crop?: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  /** Растения грядки. */
+  plants?: (Phaser.GameObjects.Image | Phaser.GameObjects.Graphics)[];
   /** Въезд с дорожки на главную дорогу. */
   mouth?: Phaser.GameObjects.Image;
   cropScale: number;
@@ -489,17 +491,17 @@ export class FarmWorld {
       // Животные едят, только пока накормлены.
       s.root.setData('busy', jobsOf(b).some((j) => j.end > now));
       if (b.id !== held) this.place(b.id, b, b.x, b.y);
-      if (s.crop && isSeed(b.crop)) {
+      if (s.plants && isSeed(b.crop)) {
         // Росток растёт от трети до трёх четвертей и стоит неподвижно; созрел — полный размер и мягко «дышит».
         const k = Phaser.Math.Clamp((now - b.t0) / (SEEDS[b.crop].time * 1000), 0, 1);
         if (k < 1) {
-          if (s.ripe) this.scene.tweens.killTweensOf(s.crop);
+          if (s.ripe) this.scene.tweens.killTweensOf(s.plants);
           s.ripe = false;
-          s.crop.setScale(s.cropScale * (0.35 + 0.4 * k)).setAlpha(0.9);
+          for (const o of s.plants) o.setScale(s.cropScale * (0.35 + 0.4 * k)).setAlpha(0.9);
         } else if (!s.ripe) {
           s.ripe = true;
-          s.crop.setScale(s.cropScale).setAlpha(1);
-          this.breathe(s.crop, s.cropScale, (b.x + b.y) * 110);
+          for (const o of s.plants) o.setScale(s.cropScale).setAlpha(1);
+          this.breathe(s.plants, s.cropScale, (b.x + b.y) * 110);
         }
       }
     }
@@ -560,34 +562,31 @@ export class FarmWorld {
   }
 
   /** Спелое растение мягко пульсирует: глаз цепляется, что пора собирать. Соседи — волной, а не разом. */
-  private breathe(crop: NonNullable<Sprite['crop']>, k: number, delay: number) {
+  private breathe(plants: NonNullable<Sprite['plants']>, k: number, delay: number) {
     if (!motionOn()) return;
-    this.scene.tweens.add({ targets: crop, scaleX: k * 1.07, scaleY: k * 1.13, duration: 760, delay: delay % 760, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    crop.once('destroy', () => this.scene.tweens?.killTweensOf(crop));
+    this.scene.tweens.add({ targets: plants, scaleX: k * 1.07, scaleY: k * 1.13, duration: 760, delay: delay % 760, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    plants[0].once('destroy', () => this.scene.tweens?.killTweensOf(plants));
   }
 
   private buildBed(b: Building, root: Phaser.GameObjects.Container, sig: string): Sprite {
     const s = this.scene;
-    const mid = -CELL / 2;
-    if (hasArt(s, ART.bed(false, false))) root.add(s.add.image(0, mid, artKey(ART.bed(false, b.id.charCodeAt(b.id.length - 1) % 2 === 1))).setDisplaySize(CELL * 0.94, CELL * 0.94));
-    else {
-      const g = s.add.graphics();
-      drawBed(g, -CELL * 0.47, mid - CELL * 0.47, CELL * 0.94, false, 7);
-      root.add(g);
-    }
-    if (!isSeed(b.crop)) return { root, sig, cropScale: 1 };
-    let crop: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+    const crop = isSeed(b.crop) ? b.crop : null;
+    root.add(s.add.image(0, 0, bedKey(s, CELL, b.id.charCodeAt(b.id.length - 1) % 2 === 1, !!crop)).setOrigin(0.5, BED_LOOK.originY).setScale(BED_LOOK.scale));
+    if (!crop) return { root, sig, cropScale: 1 };
+    // Растения стоят на земле и растут от корня вверх.
     let k = 1;
-    if (hasArt(s, ART.crop(b.crop))) {
-      const img = s.add.image(0, mid - CELL * 0.06, artKey(ART.crop(b.crop)));
-      k = (CELL * 0.74) / Math.max(img.width, img.height);
-      crop = img;
-    } else {
-      crop = s.add.graphics({ x: 0, y: mid - CELL * 0.04 });
-      drawCrop(crop as Phaser.GameObjects.Graphics, b.crop, 0, 0, CELL * 0.74);
-    }
-    root.add(crop);
-    return { root, sig, crop, cropScale: k };
+    const plants = BED_PLANTS.map(([x, y]) => {
+      if (!hasArt(s, ART.crop(crop))) {
+        const g = s.add.graphics({ x: x * CELL, y: y * CELL });
+        drawCrop(g, crop, 0, -CELL * PLANT * 0.45, CELL * PLANT);
+        return g;
+      }
+      const img = s.add.image(x * CELL, y * CELL, artKey(ART.crop(crop))).setOrigin(0.5, 0.93);
+      k = (CELL * PLANT) / Math.max(img.width, img.height);
+      return img;
+    });
+    root.add(plants);
+    return { root, sig, plants, cropScale: k };
   }
 
   /**
@@ -630,7 +629,7 @@ export class FarmWorld {
       if (!c) {
         c = this.put(this.scene.add.container(0, 0), Z.top - 10).setData('sig', sig(what)).setVisible(!this.quiet);
         // Просьба покормить — меньше и зеленее готового.
-        const r = small ? 34 : what.feed || n === 1 ? 42 : 54;
+        const r = small ? 27 : what.feed || n === 1 ? 42 : 54;
         const g = this.scene.add.graphics();
         g.fillStyle(0x000000, 0.18).fillCircle(0, 6, r + 3);
         g.fillStyle(what.feed ? 0x3d7a2a : OUTLINE, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
@@ -641,7 +640,7 @@ export class FarmWorld {
         if (motionOn()) this.scene.tweens.add({ targets: body, y: -10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: (b.x * 90 + b.y * 50) % 600 });
         this.bubbles.set(id, c);
       }
-      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.12 : n === 1 ? CELL * 1.3 : n * CELL * 1.02));
+      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.14 : n === 1 ? CELL * 1.3 : n * CELL * 1.02));
     }
   }
   bubblePoint(id: string) {

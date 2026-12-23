@@ -524,7 +524,8 @@ try {
       expect(crops.slice(5).every((c) => c === 'cabbage') && crops[0] === 'carrot', `${w}: ещё пять — капустой: ${crops}`);
       expect((await state(page)).settings.lastCrop === 'cabbage', `${w}: последняя культура запомнилась`);
       // Растущие стоят неподвижно, спелые «дышат».
-      const breathing = () => page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return [...s.world.sprites.values()].filter((q: any) => q.crop && s.tweens.getTweensOf(q.crop).length).length; });
+      const breathing = () => page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return [...s.world.sprites.values()].filter((q: any) => q.plants?.length === 4 && q.plants.every((o: any) => s.tweens.getTweensOf(o).length)).length; });
+      expect(await page.evaluate(() => [...(window as any).game.scene.getScene('Farm').world.sprites.values()].some((q: any) => q.plants)), `${w}: на грядках стоят растения`);
       expect((await breathing()) === 0, `${w}: растущие культуры не пульсируют`);
       const ripen = (barn: object) =>
         page.evaluate(async (barn) => {
