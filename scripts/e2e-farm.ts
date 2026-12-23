@@ -38,7 +38,7 @@ async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', q
   if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}`, { timeout: 90_000 });
+  await page.goto(`http://localhost:${PORT}/?lang=${lang}${query}${query.includes('rc=') ? '' : '&rc=build_time_mult:0'}`, { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).game?.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').playBtn, null, { timeout: 60_000 });
   // Кадры — только по команде: программная отрисовка съедает почти всё время. Твины идут по шагам сцены.
   await page.evaluate(() => {
@@ -504,6 +504,65 @@ try {
       await page.context().close();
     });
     // Все уровни: плитка в три колонки, закрытый не пускает, пройденный открывается ещё раз.
+    // Стройка по времени: котлован, окно, ролик и клевер; улучшение, пока постройка работает.
+    const building = only('build').map(async (size) => {
+      const w = size.width;
+      const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 500, gems: 60, barn: { wheat: 12, cabbage: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
+      save.plots = save.plots.map(() => true);
+      const now = Date.now();
+      save.buildings.push({ id: 'b1', type: 'cowshed', x: 9, y: 9, lv: 1, t0: 0 });
+      const page = await open(size, save, 'ru', '&coach=off&ads=fake&rc=build_time_mult:1');
+      const find = async (type: string) => (await state(page)).buildings.find((b) => b.type === type)!;
+      const at = (b: { x: number; y: number }) => cell(page, b.x + 1, b.y + 1);
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').startGhost('mill'));
+      await go(page, 400);
+      await click(page, await label(page, 'Поставить'), 700);
+      if ((await state(page)).buildings.some((b) => b.type === 'mill')) await page.evaluate(() => (window as any).game.scene.getScene('Farm').exitBuild());
+      await go(page, 1200);
+      let mill = await find('mill');
+      expect(!!mill?.build && mill.build.end - now >= 30 * 60_000, `${w}: мельница строится полчаса`);
+      await shot(page, `build-map-${w}`);
+      await click(page, await at(mill), 700);
+      await shot(page, `build-site-${w}`);
+      expect(await page.evaluate(() => !!(window as any).game.scene.getScene('Farm').children.list.find((o: any) => o.name === 'site')), `${w}: тап по стройке — её окно`);
+      const had = (await state(page)).gems;
+      await click(page, await ui(page, named('gem_build')), 700);
+      await shot(page, `build-rush-${w}`);
+      await click(page, await ui(page, named('rush_yes')), 1200);
+      mill = await find('mill');
+      expect(!mill.build && (await state(page)).gems === had - 3, `${w}: достроена за 3 клевера`);
+      await shot(page, `build-done-${w}`);
+      // Улучшение коровника: идёт стройка, а коров можно кормить; ролик сокращает на час — хватает до конца.
+      await click(page, await at(await find('cowshed')), 700);
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => delete d.barn.cabbage);
+      });
+      await page.keyboard.press('Escape');
+      await go(page, 500);
+      const cow = await find('cowshed');
+      await page.evaluate((id) => (window as any).game.scene.getScene('Farm').upgrade(id), cow.id);
+      await go(page, 1200);
+      expect((await find('cowshed')).build?.up === true && (await find('cowshed')).lv === 1, `${w}: коровник улучшается и пока прежнего уровня`);
+      await shot(page, `build-up-${w}`);
+      await click(page, await at(cow), 700);
+      await shot(page, `build-up-win-${w}`);
+      await click(page, await ui(page, named('ad_build')), 1500);
+      expect((await find('cowshed')).lv === 2, `${w}: ролик закончил улучшение`);
+      // Дом и амбар улучшаются: окна с отсчётом.
+      for (const type of ['house', 'barn']) {
+        const b = await find(type);
+        await page.evaluate((id) => (window as any).game.scene.getScene('Farm').upgrade(id), b.id);
+        await go(page, 1200);
+        await click(page, await at(b), 700);
+        await shot(page, `build-${type}-${w}`);
+        await page.keyboard.press('Escape');
+        await go(page, 500);
+      }
+      await click(page, await ui(page, `s.children.list.find((o) => o.type === 'Container' && o.x === 108 && o.depth === 10000)`), 700);
+      await shot(page, `build-shop-${w}`);
+      await page.context().close();
+    });
     const levels = only('levels').map(async (size) => {
       const w = size.width;
       const save: SaveData = { ...emptySave(), level: 24, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] };
@@ -823,7 +882,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels]);
+    await Promise.all([...basic, ...land, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {

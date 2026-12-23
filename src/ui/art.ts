@@ -81,6 +81,9 @@ export const TRUCK_ART = 'buildings/truck';
 /** Лист truck.png ещё не пришёл (docs/ART-TODO.md): вправо, к камере, от камеры; влево — отражение «вправо». */
 export const TRUCK = { right: 'buildings/truck_right', down: 'buildings/truck_down', up: 'buildings/truck_up' } as const;
 
+/** Стройка: начало и почти готовый каркас. Лист build_misc.png ещё не пришёл (docs/ART-TODO.md). */
+export const SITE_ART = ['buildings/site_1', 'buildings/site_2'] as const;
+
 /** Предметы фермы, у которых картинка уже есть на листах farm_start, farm_land и beds. */
 const ITEM_NAMES: Partial<Record<ItemType, string>> = {
   tree: ART.building('tree_apple'),

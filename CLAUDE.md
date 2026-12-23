@@ -202,6 +202,12 @@
 
 - Список уровней — `src/ui/levelsWindow.ts` (`openLevels`), кнопка `levels_btn` рядом с «Уровень N» и в окне звёзд. Сколько готовых уровней — `LEVEL_COUNT` (`src/data/levels.ts`): число уровней нигде не писать руками. Проверка — `npm run e2e-farm -- levels`.
 
+## Стройка по времени (23.12.2026)
+
+- Правила — `src/farm/build.ts`, сроки — поле `build` в `ITEMS` (с) и `BUILD` в `buildings.ts`. `Building.build {from, end, up?}`: новая постройка (`isSite`) не работает и не даёт уюта, улучшаемая работает на прежнем уровне. Новое правило про постройку — проверить, что оно пропускает `isSite`. Сохранение v12.
+- Достраивает только `finishBuilds` (`FarmScene.built`, раз в секунду). Окно — `openSite` / `buildRow`, вид на карте — `siteLook` и `FarmWorld.syncSites`. Срок с сервера — `build_time_mult`, ролик — `build_ad_minutes`.
+- Прогоны `e2e-farm` идут с `?rc=build_time_mult:0`; сама стройка — `npm run e2e-farm -- build`.
+
 ## Звук и настройки (этап 8.5)
 
 - `src/audio/sfx.ts` — `sfx(имя)`: 22 звука (`SFX`, рисунок — `PLAY`, вибрация — `BUZZ`), `setMusic('farm' | 'level')`, `holdAudio('ad')` / `releaseAudio('ad')` вокруг ролика. Музыка — `src/audio/music.ts`: ноты петли — `songEvents` (тест `tests/audio.test.ts` следит за тональностью). Жизнь AudioContext — `engine.ts`, только через него.

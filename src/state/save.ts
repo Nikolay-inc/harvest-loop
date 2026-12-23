@@ -12,7 +12,7 @@ import type { Reward } from '../data/chests';
 import { isItem } from '../data/buildings';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -33,6 +33,8 @@ export interface Building {
   flip?: boolean;
   /** Что делается: товар, сколько, когда готово (src/farm/chain.ts). */
   jobs?: Job[];
+  /** Идёт стройка: новая постройка или (up) улучшение; мс. */
+  build?: { from: number; end: number; up?: true };
 }
 export interface Job {
   g: Good;
@@ -267,7 +269,7 @@ function normalizeBuilding(raw: unknown): Building | null {
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.filter((j): j is Raw => isObj(j) && isGood(j.g) && count(j.n) > 0).map((j) => ({ g: j.g as Good, n: count(j.n), end: count(j.end) })) : [];
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(type === 'barn' ? BARN.max : 3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}) };
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(type === 'barn' ? BARN.max : 3, Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}), ...(isObj(raw.build) && count(raw.build.end) ? { build: { from: count(raw.build.from), end: count(raw.build.end), ...(raw.build.up === true ? { up: true as const } : {}) } } : {}) };
 }
 
 function normalizeOrder(raw: unknown): Order {
@@ -468,6 +470,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     const spent = (s.starter === true ? 399 : packs) + (s.noAds === true ? 499 : 0);
     return { ...d, offer: { ...emptyOffer(), spent, firstDay: count(d.level) > 30 ? '2026-01-01' : '' } };
   },
+  11: (d) => d,
 };
 
 /**

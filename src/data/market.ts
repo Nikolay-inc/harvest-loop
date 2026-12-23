@@ -3,6 +3,7 @@
 
 import sets from '../../levels/market/stages.json';
 import { STAGES, type MarketData } from '../core/market';
+import { isSite } from '../farm/build';
 import { typeOf } from '../farm/farm';
 import type { SaveData } from '../state/save';
 import type { ItemType } from './buildings';
@@ -30,7 +31,7 @@ export function marketEvent(now: number): MarketEventInfo {
   const t = new Date(now);
   return { id, active: MARKET.enabled && days >= 0 && into < MARKET.days, end: new Date(t.getFullYear(), t.getMonth(), t.getDate() - into + MARKET.days).getTime() };
 }
-export const hasMarket = (d: SaveData) => d.buildings.some((b) => typeOf(b) === 'market');
+export const hasMarket = (d: SaveData) => d.buildings.some((b) => typeOf(b) === 'market' && !isSite(b));
 export const marketOpen = (d: SaveData, now: number) => hasMarket(d) && marketEvent(now).active;
 
 /** Началось новое событие — этапы с начала. */

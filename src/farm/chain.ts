@@ -7,6 +7,7 @@
 import { def, MAX_LEVEL, type Seed } from '../data/buildings';
 import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
+import { isSite } from './build';
 import { hasAccess, sizeOf, typeOf } from './farm';
 
 export type Bag = Partial<Record<Good, number>>;
@@ -90,14 +91,14 @@ export function workTime(d: SaveData, b: Building, seconds: number): number {
 /** Сколько животных можно накормить сейчас: они голодны, и корм есть. */
 export function canFeed(d: SaveData, b: Building): number {
   const pen = penOf(b);
-  if (!pen || jobsOf(b).length) return 0;
+  if (!pen || isSite(b) || jobsOf(b).length) return 0;
   return pen.feed.length ? Math.min(animals(b), pen.feed.reduce((s, g) => s + have(d, g), 0)) : animals(b);
 }
 
 /** Голодны, а в амбаре ничего из их корма: чем их кормить. */
 export function hungryFor(d: SaveData, b: Building): Good | null {
   const pen = penOf(b);
-  return pen?.feed.length && !jobsOf(b).length && !canFeed(d, b) ? pen.feed[0] : null;
+  return pen?.feed.length && !isSite(b) && !jobsOf(b).length && !canFeed(d, b) ? pen.feed[0] : null;
 }
 
 /** Покормить всех, на кого хватает корма. Первый корм курам — готово через 30 с (обучение). Возвращает, сколько накормлено. */
@@ -123,8 +124,9 @@ export function autoStart(d: SaveData, b: Building, now: number) {
   if (penOf(b) && !penOf(b)!.feed.length && !jobsOf(b).length) feed(d, b.id, now);
 }
 
-export type CraftRefusal = 'busy' | 'need';
+export type CraftRefusal = 'busy' | 'need' | 'site';
 export function craftWhyNot(d: SaveData, b: Building, g: Good): CraftRefusal | null {
+  if (isSite(b)) return 'site';
   if (jobsOf(b).length >= slots(b)) return 'busy';
   return RECIPES[g]!.need.some(([k, n]) => have(d, k) < n) ? 'need' : null;
 }
@@ -173,7 +175,7 @@ export function emptyOut(d: SaveData, b: Building, now: number) {
 
 /** Что игрок уже умеет получать: культуры по уровню и товары стоящих построек, для которых есть всё сырьё. */
 export function known(d: SaveData, seedOpen: (s: Seed) => boolean): Good[] {
-  const types = new Set(d.buildings.map((b) => b.type));
+  const types = new Set(d.buildings.filter((b) => !isSite(b)).map((b) => b.type));
   const can = (g: Good): boolean => {
     if (isCrop(g)) return seedOpen(g);
     const r = RECIPES[g];

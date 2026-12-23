@@ -10,7 +10,7 @@ import { isNative } from './platform';
 import { SaveService } from './state/save';
 
 const IDS = [101, 102, 103];
-const TEXT = { coop: 'note_coop', quests: 'note_quests' } as const;
+const TEXT = { coop: 'note_coop', build: 'note_build', quests: 'note_quests' } as const;
 /** Когда сработает поставленное: вернулись позже — значит, сегодня уже напоминали. */
 let planned: number[] = [];
 

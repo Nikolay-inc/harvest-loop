@@ -23,6 +23,7 @@ import { cropsNear } from '../data/levels';
 import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
 import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
 import { clockSure, farmNow } from '../farm/clock';
+import * as B from '../farm/build';
 import * as Ch from '../farm/chain';
 import { STAGES } from '../core/market';
 import * as A from '../farm/alerts';
@@ -35,7 +36,7 @@ import { ART, artKey, hasArt, type IconName } from '../ui/art';
 import { openSettings } from '../ui/settingsWindow';
 import { addDog } from '../ui/farmArt';
 import { openChest, type Loot } from '../ui/chestScene';
-import { itemName, openBarn, openCraft, openGemInfo, openItem, openOrders, openRush, openPlotWindow, openShop, type ItemHooks, type ShopTab } from '../ui/farmWindows';
+import { itemName, openBarn, openCraft, openGemInfo, openItem, openOrders, openRush, openPlotWindow, openShop, openSite, type ItemHooks, type ShopTab } from '../ui/farmWindows';
 import { addGood, type GoodPic } from '../ui/goodArt';
 import { around, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { addHeldTool, addSeedBubble, addSickleBubble, dropSeeds, type Tool, type ToolBubble } from '../ui/bedTool';
@@ -214,7 +215,7 @@ export class FarmScene extends Phaser.Scene {
     this.view = currentView(this);
     this.rowY = rowY;
     this.toastY = rowY - 220;
-    if (this.save.buildings.some((b) => b.t0 > farmNow() + 24 * 3600_000)) SaveService.update((d) => void F.healClock(d, farmNow()));
+    if (this.save.buildings.some((b) => b.t0 > farmNow() + 24 * 3600_000 || B.buildLeft(b, farmNow()) > 24 * 3600_000)) SaveService.update((d) => void F.healClock(d, farmNow()));
 
     this.world = new FarmWorld(this, this.view);
     this.world.setLand(this.save);
@@ -266,11 +267,12 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.offerTick(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.built(), this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.offerTick(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
     this.settled = false;
     this.syncPassButton();
     this.time.delayedCall(450, () => {
       this.season();
+      this.built();
       this.progress();
       this.settled = true;
       if (data.gain) this.toBarn(data.gain, data.goods);
@@ -1049,6 +1051,7 @@ export class FarmScene extends Phaser.Scene {
       if (root) jump(this, root, 0.1);
       return;
     }
+    if (B.isSite(b)) return void openSite(this, b.id, { ...this.buildHooks(b.id), collect() {}, upgrade() {}, store() {}, rush() {}, road() {}, move: () => this.carry(b.id) });
     if (type === 'barn') this.lookUpgrade(b);
     if (type === 'barn' || type === 'stall') return void this.barn(type);
     if (type === 'orders') {
@@ -1059,6 +1062,7 @@ export class FarmScene extends Phaser.Scene {
     if (Ch.canFeed(this.save, b)) return this.feed(b.id);
     this.lookUpgrade(b);
     const hooks: ItemHooks = {
+      ...this.buildHooks(b.id),
       collect: () => this.collect(b.id),
       upgrade: () => this.upgrade(b.id),
       move: () => this.carry(b.id),
@@ -1069,6 +1073,56 @@ export class FarmScene extends Phaser.Scene {
     };
     if (def(type).kind === 'craft') openCraft(this, b.id, { ...hooks, craft: (g) => this.craft(b.id, g) });
     else openItem(this, this.save, b, now, hooks);
+  }
+
+  // ── Стройка по времени ────────────────────────────────────────────────────────────────────────────────────
+
+  private buildHooks(id: string): Pick<ItemHooks, 'hurryBuild' | 'rushBuild'> {
+    return {
+      hurryBuild: Ads.rewardedReady('speed_up') ? () => this.hurryBuild(id) : undefined,
+      rushBuild: () => this.rushBuild(id),
+    };
+  }
+
+  /** Достроенное — в строй, с конфетти. Зовётся раз в секунду и после ускорения. */
+  private built() {
+    const now = farmNow();
+    if (!B.buildsDue(this.save, now)) return;
+    let list: ReturnType<typeof B.finishBuilds> = [];
+    SaveService.update((d) => void (list = B.finishBuilds(d, now)));
+    for (const { b, up } of list) {
+      this.puff(b.id, true);
+      const root = this.world.sprite(b.id);
+      if (root) confetti(this, ...((p) => [p.x, p.y - 60, 220] as const)(this.world.toScreen(root.x, root.y - CELL * F.sizeOf(b))));
+      track('building_done', { type: b.type, level: b.lv });
+      this.say(t(up ? 'upgraded' : 'built', { name: itemName(F.typeOf(b)) }));
+    }
+    sfx('upgrade');
+    this.cozyCheck();
+    this.progress();
+  }
+
+  /** Ролик: стройка короче на час. */
+  private hurryBuild(id: string) {
+    void Ads.showRewarded('speed_up').then((ok) => {
+      if (!ok || !this.sys.isActive()) return;
+      SaveService.update((d) => void B.hurryBuild(d, id, farmNow()));
+      sfx('full');
+      this.built();
+    });
+  }
+
+  private rushBuild(id: string) {
+    const b = this.save.buildings.find((o) => o.id === id);
+    if (!b?.build) return;
+    openRush(this, b, {
+      more: () => this.moreGems(),
+      yes: () => {
+        let paid = 0;
+        SaveService.update((d) => void (paid = B.rushBuild(d, id, farmNow())));
+        if (paid) this.built();
+      },
+    }, () => B.buildLeft(b, farmNow()));
   }
 
   /** Открыли окно с улучшением, на которое хватает: точка на карте уходит к следующему. */
@@ -1170,7 +1224,9 @@ export class FarmScene extends Phaser.Scene {
 
   private barn(at: 'barn' | 'stall') {
     const find = () => this.save.buildings.find((b) => b.type === at)!;
+    const barn = this.save.buildings.find((b) => b.type === 'barn');
     openBarn(this, at, {
+      ...this.buildHooks(barn?.id ?? ''),
       sell: (g, n) => {
         let coins = 0;
         SaveService.update((d) => {
@@ -1369,14 +1425,15 @@ export class FarmScene extends Phaser.Scene {
     if (b && F.ready(b, farmNow())) this.collect(id);
     let ok = false;
     SaveService.update((d) => {
-      ok = F.upgrade(d, id);
+      ok = F.upgrade(d, id, farmNow());
       if (ok) questEvent(d, 'upgrade');
     });
     if (!ok || !b) return;
     this.puff(id, true);
     sfx('upgrade');
     track('building_upgrade', { type: b.type, level: b.lv });
-    if (!quiet) this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
+    const now = this.save.buildings.find((o) => o.id === id);
+    if (!quiet && !now?.build) this.say(t('upgraded', { name: itemName(F.typeOf(b)) }));
     this.cozyCheck();
     this.progress();
   }
@@ -1596,7 +1653,7 @@ export class FarmScene extends Phaser.Scene {
   private syncTools() {
     const b = this.save.buildings.find((q) => q.id === this.selected);
     this.tools.turn.setEnabled(!!b && F.canFlip(F.typeOf(b)));
-    this.tools.store.setEnabled(!!b && !def(F.typeOf(b)).fixed);
+    this.tools.store.setEnabled(!!b && !b.build && !def(F.typeOf(b)).fixed);
     this.tools.undo.setEnabled(this.undo.length > 0);
   }
 
@@ -1611,7 +1668,7 @@ export class FarmScene extends Phaser.Scene {
   /** На склад; накопленное сначала собирается. */
   private store(id: string) {
     const b = this.save.buildings.find((q) => q.id === id);
-    if (!b || def(F.typeOf(b)).fixed) return;
+    if (!b || b.build || def(F.typeOf(b)).fixed) return;
     if (F.ready(b, farmNow())) this.collect(id);
     const was: Undo = { kind: 'store', type: b.type, lv: b.lv, x: b.x, y: b.y, flip: !!b.flip };
     this.puff(id);
@@ -1730,12 +1787,13 @@ export class FarmScene extends Phaser.Scene {
           act('shop', () => !this.coop() && calm() && this.save.harvest >= cost, () => around(this.shopBtn)),
           act('buy', () => !this.coop() && !!this.named('buy_coop'), () => around(this.named('buy_coop'))),
           act('place', () => this.ghost?.type === 'coop', () => around(this.placeBtn)),
+          tell('site', coopRect, () => !!this.coop()?.build && calm()),
           act('feed', () => hungry() && !this.got.coop && calm(), coopRect),
           tell('wait', coopRect, () => eating() && !ripe() && !this.got.coop && calm()),
           act('collect', () => ripe() && !this.got.coop && calm(), coopRect),
           tell('play', () => around(this.playBtn), () => this.got.coop > 0 && calm()),
         ],
-        finished: () => c().did('play') || (this.coop() ? !this.got.coop && !eating() && !hungry() : !this.ghost && this.save.harvest < cost),
+        finished: () => c().did('play') || (this.coop() ? !this.got.coop && !this.coop()!.build && !eating() && !hungry() : !this.ghost && this.save.harvest < cost),
       };
     }
     if (chestsReady(d) && !d.chests && !tutDone('chest'))
@@ -1780,6 +1838,9 @@ export class FarmScene extends Phaser.Scene {
     // Лавка: в амбаре что-то лежит — продать первое.
     if (d.level >= 3 && at('stall') && Ch.barnUsed(d) >= 4 && !tutDone('sell'))
       return { name: 'sell', steps: [act('stall', calm, rectOf('stall')), act('sell', () => !!sale(), () => around(sale()))], finished: () => this.got.sold > 0 || !Ch.barnUsed(this.save) };
+    // Первая долгая стройка: почему ждём и чем ускорить.
+    const site = () => this.save.buildings.find((b) => B.isSite(b) && b.type !== 'coop');
+    if (site() && !tutDone('site')) return { name: 'site', steps: [tell('site_time', () => ((b) => b && this.cellsRect(b.x, b.y, F.sizeOf(b)))(site()) ?? null)], finished: () => c().did('site_time') || !site() };
     // Первая переработка: сырьё есть — показать рецепт.
     const maker = () => this.save.buildings.find((b) => def(F.typeOf(b)).kind === 'craft' && !b.jobs?.length && recipesOf(b.type).some((g) => !Ch.craftWhyNot(this.save, b, g)));
     if (maker() && !tutDone('craft')) {

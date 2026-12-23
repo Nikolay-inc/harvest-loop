@@ -15,6 +15,8 @@ export interface ItemDef {
   price: number;
   /** С какого уровня игрока продаётся. */
   level: number;
+  /** Сколько строится, с; улучшения — от него же (src/farm/build.ts). */
+  build?: number;
   /** Уют за уровень предмета. */
   cozy?: number;
   booster?: BoosterKind;
@@ -35,27 +37,27 @@ const HOUR = 3600;
 const deco = (price: number, cozy: number, level: number, size: 1 | 2 = 1): ItemDef => ({ kind: 'deco', size, price, cozy, level });
 
 export const ITEMS = {
-  house: { kind: 'home', size: 2, price: 150, level: 1, cozy: 5, max: 1, fixed: true },
-  barn: { kind: 'home', size: 2, price: 180, level: 1, max: 1, fixed: true },
+  house: { kind: 'home', size: 2, price: 150, level: 1, build: HOUR, cozy: 5, max: 1, fixed: true },
+  barn: { kind: 'home', size: 2, price: 180, level: 1, build: 30 * MIN, max: 1, fixed: true },
   stall: { kind: 'trade', size: 2, price: 0, level: 1, max: 1, fixed: true },
   orders: { kind: 'trade', size: 1, price: 0, level: 6, max: 1, fixed: true },
   // Постройки — по уровню, с которого продаются: новая каждые 5–7 уровней
-  coop: { kind: 'pen', size: 2, price: 120, level: 1, max: 2 },
-  cottage: { kind: 'civic', size: 2, price: 100, level: 4, cozy: 8, max: 3 },
-  cowshed: { kind: 'pen', size: 2, price: 140, level: 6, max: 2 },
-  mill: { kind: 'craft', size: 2, price: 160, level: 9, max: 2 },
-  garage: { kind: 'work', size: 2, price: 180, level: 13, booster: 'tow', period: 24 * HOUR, max: 1 },
-  sheepfold: { kind: 'pen', size: 2, price: 150, level: 18, max: 2 },
-  smithy: { kind: 'work', size: 2, price: 190, level: 23, booster: 'shed', period: 24 * HOUR, max: 1 },
-  pigsty: { kind: 'pen', size: 2, price: 180, level: 28, max: 2 },
-  bakery: { kind: 'craft', size: 2, price: 210, level: 33, max: 2 },
-  dairy: { kind: 'craft', size: 3, price: 240, level: 38, max: 2 },
-  weaving: { kind: 'craft', size: 2, price: 230, level: 44, max: 2 },
-  market: { kind: 'civic', size: 3, price: 320, level: 50, cozy: 20, max: 1 },
-  apiary: { kind: 'pen', size: 2, price: 300, level: 57, max: 2 },
-  cheese: { kind: 'craft', size: 3, price: 380, level: 64, max: 2 },
-  workshop: { kind: 'work', size: 2, price: 380, level: 71, booster: 'turn', period: 24 * HOUR, max: 1 },
-  townhall: { kind: 'civic', size: 3, price: 560, level: 78, cozy: 40, max: 1 },
+  coop: { kind: 'pen', size: 2, price: 120, level: 1, build: 5 * MIN, max: 2 },
+  cottage: { kind: 'civic', size: 2, price: 100, level: 4, build: 10 * MIN, cozy: 8, max: 3 },
+  cowshed: { kind: 'pen', size: 2, price: 140, level: 6, build: 20 * MIN, max: 2 },
+  mill: { kind: 'craft', size: 2, price: 160, level: 9, build: 30 * MIN, max: 2 },
+  garage: { kind: 'work', size: 2, price: 180, level: 13, build: 45 * MIN, booster: 'tow', period: 24 * HOUR, max: 1 },
+  sheepfold: { kind: 'pen', size: 2, price: 150, level: 18, build: HOUR, max: 2 },
+  smithy: { kind: 'work', size: 2, price: 190, level: 23, build: 1.5 * HOUR, booster: 'shed', period: 24 * HOUR, max: 1 },
+  pigsty: { kind: 'pen', size: 2, price: 180, level: 28, build: 2 * HOUR, max: 2 },
+  bakery: { kind: 'craft', size: 2, price: 210, level: 33, build: 2.5 * HOUR, max: 2 },
+  dairy: { kind: 'craft', size: 3, price: 240, level: 38, build: 3 * HOUR, max: 2 },
+  weaving: { kind: 'craft', size: 2, price: 230, level: 44, build: 4 * HOUR, max: 2 },
+  market: { kind: 'civic', size: 3, price: 320, level: 50, build: 5 * HOUR, cozy: 20, max: 1 },
+  apiary: { kind: 'pen', size: 2, price: 300, level: 57, build: 5 * HOUR, max: 2 },
+  cheese: { kind: 'craft', size: 3, price: 380, level: 64, build: 6 * HOUR, max: 2 },
+  workshop: { kind: 'work', size: 2, price: 380, level: 71, build: 6 * HOUR, booster: 'turn', period: 24 * HOUR, max: 1 },
+  townhall: { kind: 'civic', size: 3, price: 560, level: 78, build: 8 * HOUR, cozy: 40, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, price: 5, level: 1 },
@@ -123,6 +125,9 @@ export const def = (t: ItemType): ItemDef => ITEMS[t];
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
 export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['bed', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind));
 export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
+
+/** Стройка: общий множитель срока (сервер), доля срока на улучшение, первый курятник (с) и на сколько сокращает ролик (мс). */
+export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000 };
 
 export const MAX_LEVEL = 3;
 /** Улучшать можно всё, кроме декора, дорожек и грядок. */

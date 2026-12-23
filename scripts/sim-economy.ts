@@ -18,6 +18,7 @@ import { PUMPKIN, WEED } from '../src/core/level';
 import { STAGES } from '../src/core/market';
 import { CROPS } from '../src/ui/art';
 import { GOODS, isCrop, PENS, PRICE, RECIPES, recipesOf, type Good } from '../src/data/goods';
+import { finishBuilds } from '../src/farm/build';
 import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
 import * as O from '../src/farm/orders';
@@ -140,6 +141,7 @@ function play(perDay: number, seed = 7, season = false) {
   let blocked = 0;
   /** Один заход: каждую постройку — не больше раза на действие. */
   function farmRound(now: number) {
+    finishBuilds(d, now);
     fillOrders(now);
     for (const b of [...d.buildings]) {
       let got = F.collect(d, b.id, now);
@@ -199,7 +201,7 @@ function play(perDay: number, seed = 7, season = false) {
       // Копим на постройку, которая скоро откроется или уже открыта; иначе — улучшения; когда построено всё, амбар первым.
       const saving = unique.find((t) => def(t).level <= d.level + 4);
       const up = d.buildings.filter((b) => (F.upgradePrice(b) ?? Infinity) <= d.harvest - (saving ? def(saving).price * 0.5 : 0)).sort((a, b) => (unique.length ? 0 : Number(b.type === 'barn') - Number(a.type === 'barn')) || F.upgradePrice(a)! - F.upgradePrice(b)!)[0];
-      if (up && !saving && F.upgrade(d, up.id)) {
+      if (up && !saving && F.upgrade(d, up.id, now)) {
         log.push({ day, level: d.level, what: `${up.type} → ${up.lv}` });
         week('upgrade');
         continue;
@@ -216,7 +218,7 @@ function play(perDay: number, seed = 7, season = false) {
       }
       // Амбар за монеты — на лишнее: пока не открыты все участки, запас на следующие важнее.
       const barn = d.buildings.find((b) => b.type === 'barn')!;
-      if (d.coins > (F.barnCoins(barn) ?? Infinity) + (d.plots.every(Boolean) ? 1500 : 3000) && F.upgrade(d, barn.id)) {
+      if (d.coins > (F.barnCoins(barn) ?? Infinity) + (d.plots.every(Boolean) ? 1500 : 3000) && F.upgrade(d, barn.id, now)) {
         log.push({ day, level: d.level, what: `амбар → ${barn.lv}` });
         week('upgrade');
         continue;

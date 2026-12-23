@@ -6,6 +6,8 @@ import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings';
 import { recipesOf } from '../data/goods';
+import { buildDone, buildLeft, isSite } from '../farm/build';
+import { timeText } from '../farm/time';
 import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, hungryFor, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
@@ -17,7 +19,7 @@ import { BED_LOOK, BED_PLANTS, bedKey, PLANT } from './bedArt';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
-import { CELL, itemLook, MOUTH, mouthKey, tileKey } from './itemArt';
+import { CELL, itemLook, MOUTH, mouthKey, siteLook, tileKey } from './itemArt';
 import { addBadge, addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawCrop } from './levelArt';
 import { motionOn } from './motion';
@@ -75,6 +77,7 @@ export class FarmWorld {
   private shade: Phaser.GameObjects.Graphics;
   private decals: Obj[] = [];
   private sprites = new Map<string, Sprite>();
+  private sites = new Map<string, { root: Phaser.GameObjects.Container; bar: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text }>();
   private bubbles = new Map<string, Phaser.GameObjects.Container>();
   private noRoad = new Map<string, Phaser.GameObjects.Container>();
   private signs: Phaser.GameObjects.Container[] = [];
@@ -481,11 +484,12 @@ export class FarmWorld {
     for (const b of d.buildings) {
       const kind = def(typeOf(b)).kind;
       const mask = kind === 'path' || kind === 'fence' ? joinMask(d, b) : 0;
-      const sig = `${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}${kind === 'path' && b.y + 1 === ROAD_Y ? ':road' : ''}`;
+      const site = isSite(b) ? (buildDone(b, now) < 0.5 ? 1 : 2) : 0;
+      const sig = `${site}:${b.type}:${b.lv}:${b.crop ?? ''}:${b.flip ? 1 : 0}:${mask}${kind === 'path' && b.y + 1 === ROAD_Y ? ':road' : ''}`;
       let s = this.sprites.get(b.id);
       if (!s || s.sig !== sig) {
         s?.root.destroy();
-        s = this.build(b, mask, sig);
+        s = site ? this.buildSite(b, site, sig) : this.build(b, mask, sig);
         this.sprites.set(b.id, s);
       }
       // Животные едят, только пока накормлены.
@@ -506,6 +510,7 @@ export class FarmWorld {
       }
     }
     this.syncBubbles(d, now);
+    this.syncSites(d, now);
     this.sort();
     this.cull();
   }
@@ -524,6 +529,49 @@ export class FarmWorld {
 
   sprite(id: string) {
     return this.sprites.get(id)?.root;
+  }
+
+  /** Стройка: котлован, потом каркас. */
+  private buildSite(b: Building, half: 1 | 2, sig: string): Sprite {
+    const look = siteLook(this.scene, sizeOf(b), half);
+    const root = this.put(this.scene.add.container(0, 0), 0);
+    root.add(this.scene.add.image(0, 0, look.key).setOrigin(0.5, look.originY).setScale(look.scale));
+    return { root, sig, cropScale: 1 };
+  }
+
+  /** Плашки над стройками и улучшениями: каска, сколько осталось и полоска. */
+  private syncSites(d: SaveData, now: number) {
+    const busy = new Map(d.buildings.filter((b) => b.build).map((b) => [b.id, b]));
+    for (const [id, c] of this.sites) {
+      if (busy.has(id)) continue;
+      c.root.destroy();
+      this.sites.delete(id);
+    }
+    const [w, h] = [212, 62];
+    for (const [id, b] of busy) {
+      let c = this.sites.get(id);
+      if (!c) {
+        const s = this.scene;
+        const g = s.add.graphics();
+        g.fillStyle(0x000000, 0.2).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 26);
+        g.fillStyle(OUTLINE, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 26);
+        g.fillStyle(0xfff1d6, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 21);
+        const bar = s.add.graphics();
+        const label = s.add.text(26, -6, '', labelStyle(TYPE.caption + 2)).setOrigin(0.5);
+        const root = this.put(s.add.container(0, 0, [g, bar, label, addIcon(s, -w / 2 + 20, -4, 'helmet', 74)]), Z.top + 1).setVisible(!this.quiet);
+        c = { root, bar, label };
+        this.sites.set(id, c);
+      }
+      const text = timeText(buildLeft(b, now));
+      if (c.label.text !== text) {
+        c.label.setScale(1).setText(text);
+        if (c.label.width > w - 78) c.label.setScale((w - 78) / c.label.width);
+        const full = w - 84;
+        c.bar.clear().fillStyle(0xd9c39a, 1).fillRoundedRect(-w / 2 + 62, 13, full, 9, 4.5).fillStyle(0x5fc931, 1).fillRoundedRect(-w / 2 + 62, 13, Math.max(9, full * buildDone(b, now)), 9, 4.5);
+      }
+      const n = sizeOf(b);
+      c.root.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - 6);
+    }
   }
 
   private build(b: Building, mask: number, sig: string): Sprite {
@@ -664,6 +712,7 @@ export class FarmWorld {
     this.quiet = on;
     this.upDot?.setVisible(!on);
     for (const c of this.bubbles.values()) c.setVisible(!on);
+    for (const c of this.sites.values()) c.root.setVisible(!on);
     this.cover();
   }
 

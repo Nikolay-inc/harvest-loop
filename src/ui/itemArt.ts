@@ -6,7 +6,7 @@
 import Phaser from 'phaser';
 import type { ItemType } from '../data/buildings';
 import { def } from '../data/buildings';
-import { artKey, hasArt, itemArtName } from './art';
+import { artKey, hasArt, itemArtName, SITE_ART } from './art';
 import { BED_LOOK, bedKey } from './bedArt';
 import { drawAppleTree, drawBarn, drawFlowerbed, drawForestTree, drawHouse, drawSign } from './farmArt';
 import { OUTLINE } from './icons';
@@ -522,6 +522,45 @@ export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
     g.destroy();
   }
   return { key, scale: 1, originY: (side * (1 + TOP)) / h };
+}
+
+/** Стройка кодом: в начале — фундамент, доски и ограждение; дальше — каркас с лесами. */
+const SITE: Record<1 | 2, (p: Pen) => void> = {
+  1: (p) => {
+    p.spot(0, -0.24, 0.98, 0.46, 0xb98a52).spot(0, -0.26, 0.86, 0.37, 0xd2a469);
+    p.poly([[-0.3, -0.16], [0.3, -0.16], [0.24, -0.4], [-0.24, -0.4]], 0xb9ad9c).poly([[-0.22, -0.2], [0.22, -0.2], [0.17, -0.36], [-0.17, -0.36]], 0x8d6b45);
+    for (const x of [-0.27, 0.27]) p.rod(x, -0.17, x, -0.5, WOOD, 0.045);
+    for (let i = 0; i < 3; i++) p.box(-0.3, -0.03 - i * 0.05, 0.3, 0.05, i % 2 ? 0xe5b070 : 0xc98a4a);
+    for (const [x, y] of [[0.24, -0.03], [0.35, -0.03], [0.295, -0.09]]) p.box(x, y, 0.1, 0.06, 0xd0603a);
+    p.box(0.04, -0.02, 0.24, 0.06, 0xfff1d6).flat(-0.03, -0.028, 0.05, 0.045, 0xe8423f).flat(0.09, -0.028, 0.05, 0.045, 0xe8423f);
+  },
+  2: (p) => {
+    p.spot(0, -0.2, 1, 0.4, 0xb98a52).spot(0, -0.22, 0.88, 0.32, 0xd2a469);
+    p.box(0, -0.1, 0.66, 0.36, 0xe5b070).flat(0, -0.13, 0.58, 0.27, 0x8d5a32);
+    for (const x of [-0.31, -0.1, 0.1, 0.31]) p.rod(x, -0.1, x, -0.48, 0xe5b070, 0.04);
+    p.rod(-0.31, -0.3, 0.31, -0.3, 0xe5b070, 0.035);
+    for (const x of [-0.24, 0, 0.24]) p.rod(x - 0.14, -0.48, x, -0.78, WOOD, 0.035).rod(x + 0.14, -0.48, x, -0.78, WOOD, 0.035);
+    p.rod(-0.4, -0.47, 0.4, -0.47, WOOD, 0.05).rod(-0.27, -0.78, 0.27, -0.78, WOOD, 0.045);
+    p.rod(0.43, -0.03, 0.43, -0.6, 0xc98a4a, 0.035).rod(0.33, -0.22, 0.52, -0.22, 0xe5b070, 0.04).rod(0.33, -0.42, 0.52, -0.42, 0xe5b070, 0.04);
+    p.rod(-0.48, -0.02, -0.36, -0.5, 0xc98a4a, 0.025).rod(-0.38, -0.02, -0.26, -0.5, 0xc98a4a, 0.025);
+    for (let i = 1; i < 5; i++) p.line(-0.475 + i * 0.024, -0.02 - i * 0.096, -0.375 + i * 0.024, -0.02 - i * 0.096, 0xe5b070, 1.4);
+  },
+};
+/** Картинка стройки под предмет стороной size клеток: buildings/site_1 — начало, site_2 — почти готово. */
+export function siteLook(scene: Phaser.Scene, size: number, half: 1 | 2): ItemLook {
+  const side = size * CELL;
+  const name = SITE_ART[half - 1];
+  if (hasArt(scene, name)) return { key: artKey(name), scale: (side * 1.04) / scene.textures.get(artKey(name)).getSourceImage().width, originY: 0.95 };
+  const key = `item:site_${half}`;
+  const base = 2 * CELL;
+  const [w, h] = [base * (1 + PAD * 2), base * (1 + TOP) + 8];
+  if (!scene.textures.exists(key)) {
+    const g = scene.make.graphics({}, false);
+    SITE[half](new Pen(g, w / 2, base * (1 + TOP), base, 2));
+    g.generateTexture(key, Math.ceil(w), Math.ceil(h));
+    g.destroy();
+  }
+  return { key, scale: side / base, originY: (base * (1 + TOP)) / h };
 }
 
 /** Предмет картинкой с наибольшей стороной size (магазин, окна). x, y — центр. */

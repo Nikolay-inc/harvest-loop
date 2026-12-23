@@ -8,6 +8,7 @@ import { canUpgrade, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL
 import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
+import { buildLeft, isSite, startBuild } from './build';
 import { isOpen, MAP_COLS, MAP_ROWS, onEdge, plotOffer, ROAD_Y, touchesRoad } from './map';
 
 export const typeOf = (b: { type: string }): ItemType => (isItem(b.type) ? b.type : 'rock');
@@ -148,14 +149,14 @@ export function buy(d: SaveData, t: ItemType, x: number, y: number, now: number)
   if (canUpgrade(t)) d.farmerXp += Math.round(price / 10);
   const b: Building = { id: nextId(d), type: t, x, y, lv: 1, t0: now };
   d.buildings.push(b);
-  autoStart(d, b, now);
+  startBuild(d, b, now);
   return b;
 }
 
-/** Убрать на склад (дом, амбар, лавку и доску — нельзя); готовое и сырьё начатого возвращаются в амбар. */
+/** Убрать на склад (дом, амбар, лавку, доску и то, что строится, — нельзя); готовое и сырьё начатого возвращаются в амбар. */
 export function store(d: SaveData, id: string, now: number): boolean {
   const i = d.buildings.findIndex((b) => b.id === id);
-  if (i < 0 || def(typeOf(d.buildings[i])).fixed) return false;
+  if (i < 0 || def(typeOf(d.buildings[i])).fixed || d.buildings[i].build) return false;
   const [b] = d.buildings.splice(i, 1);
   emptyOut(d, b, now);
   d.inventory.push({ type: b.type, lv: b.lv });
@@ -204,11 +205,11 @@ const isWork = (b: { type: string }) => def(typeOf(b)).kind === 'work';
 export const grown = (b: Building, now: number) => isSeed(b.crop) && now - b.t0 >= SEEDS[b.crop].time * 1000;
 
 /** Есть что собрать. */
-export const ready = (b: Building, now: number) => (b.type === 'bed' ? grown(b, now) : isWork(b) ? now - b.t0 >= period(b) : doneJobs(b, now).length > 0);
+export const ready = (b: Building, now: number) => !isSite(b) && (b.type === 'bed' ? grown(b, now) : isWork(b) ? now - b.t0 >= period(b) : doneJobs(b, now).length > 0);
 
 /** Сколько до готового, мс (0 — уже готово или ждать нечего). */
 export function waitLeft(b: Building, now: number): number {
-  if (ready(b, now)) return 0;
+  if (isSite(b) || ready(b, now)) return 0;
   if (b.type === 'bed') return isSeed(b.crop) ? b.t0 + SEEDS[b.crop].time * 1000 - now : 0;
   if (isWork(b)) return b.t0 + period(b) - now;
   return jobsOf(b).length ? Math.min(...jobsOf(b).map((j) => j.end)) - now : 0;
@@ -308,9 +309,10 @@ export const upgradePrice = (b: Pick<Building, 'type' | 'lv'>) => (canUpgrade(ty
 /** Амбар после 3-го уровня: цена следующего расширения в монетах; null — ещё за урожай или это не амбар. */
 export const barnCoins = (b: Pick<Building, 'type' | 'lv'>) => (b.type === 'barn' && b.lv >= MAX_LEVEL && b.lv < BARN.max ? BARN.coins + BARN.step * (b.lv - MAX_LEVEL) : null);
 
-/** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). */
-export function upgrade(d: SaveData, id: string): boolean {
+/** Улучшить; накопленное должно быть собрано до этого (сцена собирает сама). Пока идёт стройка — второй раз нельзя. */
+export function upgrade(d: SaveData, id: string, now: number): boolean {
   const b = d.buildings.find((q) => q.id === id);
+  if (b?.build) return false;
   const coins = b && barnCoins(b);
   if (b && coins) {
     // За монеты опыта нет, как и за остальные траты монет.
@@ -323,7 +325,7 @@ export function upgrade(d: SaveData, id: string): boolean {
   if (!b || !price || d.harvest < price) return false;
   d.harvest -= price;
   d.farmerXp += Math.round(price / 10);
-  b.lv++;
+  startBuild(d, b, now, true);
   return true;
 }
 
@@ -331,7 +333,7 @@ export function upgrade(d: SaveData, id: string): boolean {
 export const barnBonus = (d: SaveData) => 1 + 0.1 * (Math.min(MAX_LEVEL, d.buildings.find((b) => b.type === 'barn')?.lv ?? 1) - 1);
 
 /** Уют: всё, что стоит на карте (склад не в счёт), и выполненные заказы. */
-export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (def(typeOf(b)).cozy ?? 0) * b.lv, 0) + d.orders.done * ORDERS.cozy;
+export const cozy = (d: SaveData) => d.buildings.reduce((s, b) => s + (isSite(b) ? 0 : (def(typeOf(b)).cozy ?? 0) * b.lv), 0) + d.orders.done * ORDERS.cozy;
 
 /** Выдать награды за пройденные пороги уюта. Возвращает монеты и последний порог. */
 export function claimCozy(d: SaveData): { coins: number; step: number } | null {
@@ -354,6 +356,11 @@ export function healClock(d: SaveData, now: number): boolean {
     for (const j of jobsOf(b)) {
       if (j.end <= late || !isGood(j.g)) continue;
       j.end = now + (RECIPES[j.g]?.time ?? PENS[typeOf(b)]?.time ?? 0) * 1000;
+      fixed = true;
+    }
+    // Самая долгая стройка короче суток.
+    if (b.build && buildLeft(b, now) > 24 * 3600_000) {
+      b.build = { ...b.build, from: now, end: now + Math.min(b.build.end - b.build.from, 24 * 3600_000) };
       fixed = true;
     }
     if (b.t0 <= late) continue;

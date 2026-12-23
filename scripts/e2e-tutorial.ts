@@ -172,8 +172,14 @@ try {
     ...only('farm', SIZES).map(async (size) => {
       const w = String(size.width);
       const page = await open(size, done(2, { flags: flags('l1'), harvest: 156, barn: { wheat: 6 } }), '', 'Farm');
-      const ids = await follow(page, w, 3000, 'wait');
-      expect(ids.join() === 'shop,buy,place,feed,wait', `${w}: ферма, покупка — ${ids}`);
+      const site = await follow(page, w, 3000, 'site');
+      // Первый курятник строится 15 секунд: сдвигаем конец стройки.
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => d.buildings.filter((b: any) => b.build).forEach((b: any) => (b.build.end = 1)));
+      });
+      const ids = [...site, ...(await follow(page, w, 3000, 'wait'))];
+      expect(ids.join() === 'shop,buy,place,site,feed,wait', `${w}: ферма, покупка — ${ids}`);
       // Полминуты до первых монет: сдвигаем начало цикла.
       await page.evaluate(async () => {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);

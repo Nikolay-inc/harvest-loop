@@ -1,6 +1,6 @@
 // Цепочки производства (задание 2): амбар, корм, рецепты, продажа, заказы.
 import { describe, expect, it } from 'vitest';
-import { ITEM_TYPES, def, type Seed } from '../src/data/buildings';
+import { BUILD, ITEM_TYPES, def, type Seed } from '../src/data/buildings';
 import { BARN, GOODS, isCrop, ORDERS, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
 import * as Ch from '../src/farm/chain';
 import * as F from '../src/farm/farm';
@@ -18,6 +18,9 @@ function add(d: SaveData, type: string, lv = 1, road = false) {
   d.buildings.push(b);
   return d.buildings.at(-1)!;
 }
+
+// Стройка по времени — в tests/build.test.ts, здесь всё готово сразу.
+BUILD.mult = 0;
 
 describe('данные', () => {
   it('у каждого загона и переработки есть товар, у каждого товара — источник', () => {
@@ -39,7 +42,7 @@ describe('амбар', () => {
     expect(Ch.barnSize(d)).toBe(BARN.base);
     expect(Ch.put(d, 'egg', BARN.base - 2)).toBe(BARN.base - 2);
     expect(Ch.put(d, 'milk', 5)).toBe(2);
-    F.upgrade(d, 's2');
+    F.upgrade(d, 's2', 0);
     expect(Ch.barnRoom(d)).toBe(BARN.perLevel);
   });
   it('после 3-го уровня расширяется за монеты без потолка, бонус к урожаю больше не растёт', () => {
@@ -48,9 +51,9 @@ describe('амбар', () => {
     barn.lv = 3;
     const [size, xp] = [Ch.barnSize(d), d.farmerXp];
     expect(size).toBe(BARN.base + 2 * BARN.perLevel);
-    expect(F.upgrade(d, barn.id)).toBe(false);
+    expect(F.upgrade(d, barn.id, 0)).toBe(false);
     d.coins = 3 * BARN.coins + 3 * BARN.step;
-    for (let i = 0; i < 3; i++) expect(F.upgrade(d, barn.id)).toBe(true);
+    for (let i = 0; i < 3; i++) expect(F.upgrade(d, barn.id, 0)).toBe(true);
     expect([d.coins, d.harvest, d.farmerXp]).toEqual([0, 9999, xp]);
     expect(Ch.barnSize(d)).toBe(size + 3 * BARN.more);
     expect(F.barnBonus(d)).toBeCloseTo(1.2);

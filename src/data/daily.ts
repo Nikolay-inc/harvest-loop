@@ -1,6 +1,7 @@
 // Ежедневные поводы (этап 10): награда за вход на 7 дней, уровень дня и напоминания. День — местный (`dayKey`).
 // Чистые функции над SaveData — тест tests/daily.test.ts.
 
+import { buildLeft } from '../farm/build';
 import { jobsOf } from '../farm/chain';
 import { def, ITEM_TYPES } from './buildings';
 import type { SaveData } from '../state/save';
@@ -74,7 +75,7 @@ export function winDaily(d: SaveData, day: string): boolean {
 
 // ── Напоминания ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export type NoteKind = 'coop' | 'quests';
+export type NoteKind = 'coop' | 'build' | 'quests';
 export interface Note {
   at: number;
   kind: NoteKind;
@@ -101,7 +102,10 @@ export function planNotes(d: SaveData, now: number): Note[] {
   const out: Note[] = [];
   const today = dayKey(now);
   const full = fullAt(d, now);
-  if (full !== null && d.daily.note < today) {
+  // Долгая стройка закончится сегодня — о ней, иначе о готовых товарах.
+  const built = Math.min(...d.buildings.map((b) => (buildLeft(b, now) >= 30 * 60_000 ? b.build!.end : Infinity)));
+  if (d.daily.note < today && Math.max(built, at(now, FROM)) <= at(now, TO)) out.push({ at: Math.max(built, at(now, FROM)), kind: 'build' });
+  else if (full !== null && d.daily.note < today) {
     const when = Math.max(full, now + 2 * 3_600_000, at(now, FROM));
     if (when <= at(now, TO)) out.push({ at: when, kind: 'coop' });
   }

@@ -1,7 +1,7 @@
 // Правила фермы (этап 5): карта, расстановка, покупки, склад, участки, звания, производство, грядки, уют, часы.
 
 import { describe, expect, it } from 'vitest';
-import { SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
+import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
 import { BRIDGE_X, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
@@ -11,6 +11,9 @@ import { emptySave, type SaveData } from '../src/state/save';
 
 const H = 3600_000;
 const rich = (over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), harvest: 9999, coins: 9999, level: 30, ...over });
+
+// Стройка по времени — в tests/build.test.ts, здесь всё готово сразу.
+BUILD.mult = 0;
 
 describe('карта', () => {
   it('у каждого участка 9 клеток, дорога и река ничьи', () => {
@@ -231,8 +234,8 @@ describe('улучшения и уют', () => {
   it('улучшение стоит цена × уровень, до 3-го уровня; амбар даёт +10 % урожая', () => {
     const d = rich();
     expect(F.barnBonus(d)).toBe(1);
-    expect(F.upgrade(d, 's2')).toBe(true);
-    expect(F.upgrade(d, 's2')).toBe(true);
+    expect(F.upgrade(d, 's2', 0)).toBe(true);
+    expect(F.upgrade(d, 's2', 0)).toBe(true);
     expect(d.harvest).toBe(9999 - 180 - 360);
     expect(F.upgradePrice(d.buildings.find((b) => b.id === 's2')!)).toBeNull();
     expect(F.barnBonus(d)).toBeCloseTo(1.2);
@@ -244,8 +247,8 @@ describe('улучшения и уют', () => {
     const first = F.claimCozy(d);
     expect(d.coins).toBe(first?.coins ?? 0);
     expect(F.claimCozy(d)).toBeNull();
-    F.upgrade(d, 's1');
-    F.upgrade(d, 's1');
+    F.upgrade(d, 's1', 0);
+    F.upgrade(d, 's1', 0);
     expect(F.claimCozy(d)!.coins).toBeGreaterThan(0);
   });
   it('декора каталога хватает на все пороги', () => {

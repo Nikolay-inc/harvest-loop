@@ -62,7 +62,7 @@ export function nextUpgrade(d: SaveData): Building | null {
   let best: Building | null = null;
   for (const b of d.buildings) {
     const price = upgradePrice(b);
-    if (price !== null && price <= d.harvest && !d.flags[SEEN.upgrade(b)] && (!best || price < upgradePrice(best)!)) best = b;
+    if (!b.build && price !== null && price <= d.harvest && !d.flags[SEEN.upgrade(b)] && (!best || price < upgradePrice(best)!)) best = b;
   }
   return best;
 }
