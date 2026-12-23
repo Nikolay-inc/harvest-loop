@@ -68,7 +68,14 @@ export function stretchBounds(view: ViewRect, maxExtra: number): LayoutBounds {
 
 let probe: HTMLDivElement | null = null;
 
-/** Отступы безопасной зоны в CSS-пикселях (env(safe-area-inset-*)); вне телефона — нули. */
+/** «верх,право,низ,лево» от Android (MainActivity.java) → отступы; мусор и пусто — нули. */
+export function parseInsets(s: string | undefined): Insets {
+  const [top, right, bottom, left] = (s ?? '').split(',').map((v) => Math.max(0, parseFloat(v) || 0));
+  return { top: top ?? 0, right: right ?? 0, bottom: bottom ?? 0, left: left ?? 0 };
+}
+const androidInsets = () => parseInsets((window as unknown as { AndroidInsets?: { get(): string } }).AndroidInsets?.get());
+
+/** Отступы безопасной зоны в CSS-пикселях: env(safe-area-inset-*), на Android — ещё и от системы; вне телефона — нули. */
 export function readSafeInsets(): Insets {
   if (typeof document === 'undefined') return { top: 0, right: 0, bottom: 0, left: 0 };
   if (!probe) {
@@ -79,7 +86,10 @@ export function readSafeInsets(): Insets {
   }
   const cs = getComputedStyle(probe);
   const px = (v: string) => parseFloat(v) || 0;
-  return { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
+  const a = androidInsets();
+  // HTML-окна (AuthDialog) берут верхний отступ отсюда же.
+  if (a.top) document.documentElement.style.setProperty('--safe-top', `${a.top}px`);
+  return { top: Math.max(a.top, px(cs.paddingTop)), right: Math.max(a.right, px(cs.paddingRight)), bottom: Math.max(a.bottom, px(cs.paddingBottom)), left: Math.max(a.left, px(cs.paddingLeft)) };
 }
 
 /**
@@ -95,6 +105,7 @@ export function onInsetsChange(cb: () => void): () => void {
     readSafeInsets();
     insetObserver = new ResizeObserver(() => insetListeners.forEach((f) => f()));
     if (probe) insetObserver.observe(probe);
+    window.addEventListener('androidinsets', () => insetListeners.forEach((f) => f()));
   }
   insetListeners.add(cb);
   return () => insetListeners.delete(cb);

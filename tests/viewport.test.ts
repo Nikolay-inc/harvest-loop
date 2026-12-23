@@ -1,6 +1,6 @@
 // Безопасная зона (перенесено из Tinker Stack).
 import { describe, expect, it } from 'vitest';
-import { boundsChanged, computeView, edgeRows, stretchBounds } from '../src/ui/viewport';
+import { boundsChanged, computeView, edgeRows, parseInsets, stretchBounds } from '../src/ui/viewport';
 import { H, W } from '../src/ui/theme';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -85,5 +85,12 @@ describe('computeView — раскладка 1080×1920 в безопасной 
   it('не помещается по высоте с отступами — уменьшаем', () => {
     const v = computeView(1080, 1920, { top: 120, right: 0, bottom: 80, left: 0 });
     expect(v.zoom).toBeCloseTo(1720 / 1920);
+  });
+});
+
+describe('отступы от Android', () => {
+  it('«верх,право,низ,лево» разбирается, мусор — нули', () => {
+    expect(parseInsets('48.38,0.00,24.00,0.00')).toEqual({ top: 48.38, right: 0, bottom: 24, left: 0 });
+    for (const s of [undefined, '', 'x,-5']) expect(parseInsets(s)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
 });

@@ -12,7 +12,7 @@ export type AuthMode = 'login' | 'register' | 'forgot' | 'recovery' | 'change' |
 const STYLE_ID = 'hl-auth-style';
 const CSS = `
 .hl-auth { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center;
-  padding: max(24px, env(safe-area-inset-top)) 16px 16px; background: rgba(29, 42, 26, .6); overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top), var(--safe-top, 0px)) 16px 16px; background: rgba(29, 42, 26, .6); overflow-y: auto;
   font-family: Nunito, "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; font-weight: 700; }
 .hl-auth__card { position: relative; width: 100%; max-width: 380px; margin-top: 4vh; background: #fff8ec; color: #2f2416;
   border-radius: 24px; padding: 22px 20px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
@@ -45,7 +45,7 @@ const CSS = `
 .hl-auth__hint { font-size: 13px; color: #8a7558; margin-top: 6px; }
 /* Низкий экран (375×667 и ниже): окно помещается без прокрутки — меньше отступов и шрифтов. */
 @media (max-height: 700px) {
-  .hl-auth { padding-top: max(10px, env(safe-area-inset-top)); }
+  .hl-auth { padding-top: max(10px, env(safe-area-inset-top), var(--safe-top, 0px)); }
   .hl-auth__card { margin-top: 0; padding: 14px 16px 12px; }
   .hl-auth h2 { margin-bottom: 8px; font-size: 20px; }
   .hl-auth p { margin-bottom: 8px; font-size: 14px; line-height: 1.3; }
