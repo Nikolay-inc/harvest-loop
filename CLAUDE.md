@@ -43,7 +43,7 @@
 - `npm run i18n-check` — переводы: все ключи во всех языках, подстановки совпадают, неиспользуемых ключей нет, в коде нет русского текста (комментарии можно). Есть в CI.
 - `npm run build` — проверка типов и сборка в `dist/` (base `/harvest-loop/` в `vite.config.ts`). `npm run preview` — собранная версия на http://localhost:4173/harvest-loop/ (как на Pages).
 - Приложения: `npm run build:app` — сборка с относительными путями (режим `app`, ключи из `.env.app`), `npm run cap:sync` — сборка и копирование в `android/` и `ios/`, `npm run cap:android` / `npm run cap:ios` — то же и открыть Android Studio / Xcode.
-- `npm run icons` — иконка и заставка из `assets/src/app_icon.jpg` (`scripts/make-icons.ts`: трактор вырезается по контуру, фон с лучами — кодом), затем `capacitor-assets generate` нарезает их в `android/` и `ios/`; заодно `public/favicon.png` и `artifacts/store/icon-512.png`.
+- `npm run icons` — иконка и заставка из `assets/src/app_icon.jpg` (`scripts/make-icons.ts`: квадратная сцена идёт целиком, на вкладку браузера — мордочка пса, `FACE`), затем `capacitor-assets generate` нарезает их в `android/` и `ios/`; заодно `public/favicon.png`, `public/apple-touch-icon.png` и `artifacts/store/icon-512.png`. Генератор переформатирует `AndroidManifest.xml` — эту правку не коммитить.
 - Деплой: пуш в `main` → GitHub Actions (`.github/workflows/deploy.yml`: `npm test` → `npm run i18n-check` → `npm run build`) → https://nikolay-inc.github.io/harvest-loop/. На pull request — те же проверки без деплоя.
 
 ## Фундамент (этап 1.1)

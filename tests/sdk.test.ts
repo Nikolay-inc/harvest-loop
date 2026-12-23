@@ -54,7 +54,8 @@ const NOW = Date.parse('2026-12-23T12:00:00Z');
 
 describe('ID и ключи', () => {
   it('ID приложений AdMob в нативных проектах — те же, что в коде', () => {
-    expect(read('android/app/src/main/AndroidManifest.xml')).toContain(`android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ADMOB.android.app}"`);
+    // Генератор иконок переносит атрибуты по строкам — пробелы не важны.
+    expect(read('android/app/src/main/AndroidManifest.xml').replace(/\s+/g, ' ')).toContain(`android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ADMOB.android.app}"`);
     expect(read('ios/App/App/Info.plist')).toMatch(new RegExp(`GADApplicationIdentifier</key>\\s*<string>${ADMOB.ios.app}<`));
     expect(read('ios/App/App/Info.plist').match(/\.skadnetwork<\/string>/g)!.length).toBeGreaterThanOrEqual(50);
   });
