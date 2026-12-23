@@ -74,6 +74,8 @@ export const WILD_TODO = ['tree_oak', 'tree_pine', 'tree_birch', 'stump', 'grass
 
 /** Грузовик заказов (лист farm_animals): нарисован носом влево, вправо — отражение. */
 export const TRUCK_ART = 'buildings/truck';
+/** Лист truck.png ещё не пришёл (docs/ART-TODO.md): вправо, к камере, от камеры; влево — отражение «вправо». */
+export const TRUCK = { right: 'buildings/truck_right', down: 'buildings/truck_down', up: 'buildings/truck_up' } as const;
 
 /** Предметы фермы, у которых картинка уже есть на листах farm_start, farm_land и beds. */
 const ITEM_NAMES: Partial<Record<ItemType, string>> = {

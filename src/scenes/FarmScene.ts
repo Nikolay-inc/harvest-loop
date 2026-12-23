@@ -24,7 +24,7 @@ import { farmNow } from '../farm/clock';
 import * as Ch from '../farm/chain';
 import * as F from '../farm/farm';
 import * as O from '../farm/orders';
-import { MAP_COLS, plotCell, plotOf, plotOffer } from '../farm/map';
+import { plotCell, plotOf, plotOffer } from '../farm/map';
 import { t } from '../i18n';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { ART, artKey, hasArt, type IconName } from '../ui/art';
@@ -1056,7 +1056,7 @@ export class FarmScene extends Phaser.Scene {
     if (this.truckBusy || !motionOn()) pay();
     else {
       this.truckBusy = true;
-      this.world.drive(Math.min(MAP_COLS - 1, board.x + 0.5), (at, go) => {
+      this.world.drive(board, (at, go) => {
         const n = Math.min(4, 1 + o.want.length);
         for (let k = 0; k < n; k++) {
           const box = addGood(this, from().x, from().y, 'crate', 74).setDepth(HUD - 5);

@@ -11,7 +11,7 @@ import { ordersReady } from '../farm/orders';
 import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
 import { wildOf } from '../farm/wild';
 import type { Building, SaveData } from '../state/save';
-import { ART, artKey, hasArt, TRUCK_ART, type IconName, type Animal } from './art';
+import { ART, artKey, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
@@ -20,10 +20,14 @@ import { addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { drawBed, drawCrop } from './levelArt';
 import { motionOn } from './motion';
 import { C } from './theme';
+import { driveable, Ride, RIDE, ROAD_ENDS, route, stopAt, type Dir } from '../farm/route';
 import { dust } from './particles';
 import { TYPE } from './typo';
 import type { ViewRect } from './viewport';
 import { addWild } from './wildArt';
+
+/** Доворот грузовика, мс. */
+const TURN_MS = 150;
 
 export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.4;
@@ -64,6 +68,7 @@ export class FarmWorld {
   private grid: Phaser.GameObjects.Graphics;
   private cells: Phaser.GameObjects.Graphics;
   private quiet = false;
+  private save: SaveData | null = null;
   private plotsSig = '';
   private signsSig = '';
   private view: ViewRect;
@@ -425,6 +430,7 @@ export class FarmWorld {
 
   /** Привести предметы к сохранению: появились, исчезли, передвинулись, изменили вид. held — их двигает рука. */
   sync(d: SaveData, now: number, held?: string) {
+    this.save = d;
     const alive = new Set(d.buildings.map((b) => b.id));
     for (const [id, s] of this.sprites) {
       if (alive.has(id)) continue;
@@ -624,16 +630,24 @@ export class FarmWorld {
 
   private readonly ends = [-3.4, MAP_COLS + 3.4] as const;
 
-  private truck(): Phaser.GameObjects.Container {
+  /** Спрайты «к камере» и «от камеры» — с листа truck.png; пока их нет, грузовик не сворачивает с главной дороги. */
+  private truckViews(): { down: string; up: string } | null {
+    const [down, up] = [TRUCK.down, TRUCK.up];
+    return hasArt(this.scene, down) && hasArt(this.scene, up) ? { down: artKey(down), up: artKey(up) } : null;
+  }
+
+  /** Машина носом по ходу: тень и кабина, кабина поворачивается через face. Начало координат — колёса. */
+  private truck() {
     const s = this.scene;
-    const c = s.add.container(0, 0);
+    const views = this.truckViews();
     const shade = s.add.graphics();
-    shade.fillStyle(0x1d2a12, 0.28).fillEllipse(0, -10, CELL * 1.45, 34);
-    c.add(shade);
-    if (hasArt(s, TRUCK_ART)) {
-      const img = s.add.image(0, 0, artKey(TRUCK_ART)).setOrigin(0.5, 0.97);
-      c.add(img.setScale((CELL * 1.6) / img.width));
-    } else {
+    const cab = s.add.container(0, 0);
+    const root = this.put(s.add.container(0, 0, [shade, cab]), 0);
+    // Новый боковой рисунок — носом вправо, старый и рисунок кодом — влево.
+    const side = hasArt(s, TRUCK.right) ? TRUCK.right : hasArt(s, TRUCK_ART) ? TRUCK_ART : null;
+    const img = side ? s.add.image(0, 0, artKey(side)).setOrigin(0.5, 0.97) : null;
+    if (img) cab.add(img);
+    else {
       const g = s.add.graphics();
       g.fillStyle(OUTLINE, 1).fillRoundedRect(-100, -96, 92, 78, 16).fillRoundedRect(-14, -66, 112, 48, 8);
       g.fillStyle(0xe8423f, 1).fillRoundedRect(-95, -91, 82, 68, 12).fillRoundedRect(-9, -61, 102, 38, 6);
@@ -641,41 +655,93 @@ export class FarmWorld {
       g.fillStyle(OUTLINE, 1).fillRect(6, -100, 40, 38).fillRect(48, -92, 34, 30);
       g.fillStyle(0xd99b55, 1).fillRect(10, -96, 32, 32).fillRect(52, -88, 26, 24);
       for (const x of [-62, 56]) g.fillStyle(0x3a3029, 1).fillCircle(x, -16, 22).fillStyle(0xd5cbbd, 1).fillCircle(x, -16, 10);
-      c.add(g);
+      cab.add(g);
     }
-    return this.put(c, 0);
+    let mirror = 1;
+    const face = (dir: Dir) => {
+      const flat = dir === 'left' || dir === 'right';
+      mirror = flat && (dir === 'right') !== (side === TRUCK.right) ? -1 : 1;
+      shade.clear().fillStyle(0x1d2a12, 0.28).fillEllipse(0, -10, CELL * (flat ? 1.45 : 0.95), 34);
+      if (!img || (!flat && !views)) return;
+      img.setTexture(flat ? artKey(side!) : views![dir as 'down' | 'up']).setOrigin(0.5, 0.97);
+      img.setScale((CELL * (flat ? 1.6 : 0.92)) / img.width);
+    };
+    return { root, cab, face, squash: (k: number) => void (cab.scaleX = mirror * k) };
   }
 
   /**
-   * Грузовик проезжает по главной дороге. Есть stop — останавливается у столбца stop, ждёт, пока погрузят
-   * (onStop → готово по done), и уезжает.
+   * Грузовик проезжает по главной дороге. Есть stop (доска заказов) — едет к ней по дороге и дорожкам, встаёт рядом,
+   * ждёт, пока погрузят (onStop → готово по done), и уезжает.
    */
-  drive(stop?: number, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
-    if (!motionOn()) return void onStop?.({ x: (stop ?? 0) * CELL, y: ROAD_Y * CELL }, () => {});
-    const { scene: s } = this;
-    const c = this.truck();
-    const left = Math.random() < 0.5;
-    const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
-    const y = (ROAD_Y + 0.86) * CELL;
-    const body = c.list[1] as Phaser.GameObjects.Image;
-    c.setPosition(from * CELL, y).setDepth(y);
-    c.setScale(left ? 1 : -1, 1);
-    this.sort();
-    const bump = s.tweens.add({ targets: body, y: -5, duration: 130, yoyo: true, repeat: -1 });
-    const go = (x: number, ease: string, then: () => void) => s.tweens.add({ targets: c, x: x * CELL, duration: Math.abs(x * CELL - c.x) * 3.2, ease, onComplete: then });
-    const off = () => go(to, stop === undefined ? 'Linear' : 'Quad.In', () => c.destroy());
-    c.once('destroy', () => s.tweens.killTweensOf([c, body]));
-    if (stop === undefined) return void off();
-    go(stop, 'Quad.Out', () => {
-      bump.pause();
-      let gone = false;
-      onStop?.({ x: c.x, y: y - CELL * 0.6 }, () => {
-        if (gone || !c.active) return;
-        gone = true;
-        bump.resume();
-        off();
+  drive(stop?: { type: string; x: number; y: number }, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
+    const place = (c: { x: number; y: number }) => ({ x: (c.x + 0.5) * CELL, y: (c.y + 0.86) * CELL });
+    if (!motionOn() || !this.save) return void onStop?.({ x: ((stop?.x ?? 0) + 0.5) * CELL, y: ROAD_Y * CELL }, () => {});
+    const { scene: s, save: d } = this;
+    const paths = !!this.truckViews();
+    const ends = ROAD_ENDS.map((x) => ({ x, y: ROAD_Y }));
+    const [from, to] = Math.random() < 0.5 ? ends : [ends[1], ends[0]];
+    const ok = driveable(d, paths);
+    let ride = new Ride(stop ? stopAt(d, stop, from, paths) : route(ok, from, to)!, false, !!stop);
+    const { root, cab, face, squash } = this.truck();
+    let dir = ride.dir!;
+    let turn = 0;
+    let shift = 0;
+    let puffs = 0;
+    let next = 0;
+    let wait = false;
+    face(dir);
+    squash(1);
+    const tick = (_t: number, ms: number) => {
+      if (!wait) ride.step(Math.min(ms, 50));
+      const at = place(ride.at!);
+      root.setPosition(at.x, at.y);
+      if (root.depth !== at.y) {
+        root.setDepth(at.y);
+        this.sort();
+      }
+      // Доворот: кузов сжимается, посреди сжатия меняется рисунок.
+      if (ride.dir !== dir) {
+        dir = ride.dir!;
+        turn = TURN_MS;
+      }
+      if (turn > 0) {
+        const was = turn;
+        turn = Math.max(0, turn - ms);
+        if (was > TURN_MS / 2 && turn <= TURN_MS / 2) face(dir);
+        squash(1 - 0.15 * (1 - Math.abs(turn / TURN_MS - 0.5) * 2));
+      }
+      // Кузов покачивается тем сильнее, чем быстрее едет; на месте — чуть дрожит мотор.
+      shift += ms * (0.008 + 0.012 * (ride.v / RIDE.cruise));
+      cab.y = -Math.abs(Math.sin(shift)) * (wait ? 1.5 : 1.5 + 3 * (ride.v / RIDE.cruise));
+      if (puffs > 0 && (next -= ms) <= 0) {
+        puffs--;
+        next = 90;
+        this.wheelDust(at.x, at.y, dir);
+      }
+      if (!ride.done || wait) return;
+      if (!stop) return void root.destroy();
+      wait = true;
+      const halt = ride.at!;
+      onStop?.({ x: at.x, y: at.y - CELL * 0.6 }, () => {
+        if (!wait || !root.active) return;
+        wait = false;
+        stop = undefined;
+        puffs = 6;
+        // Погрузили — дальше в ту же сторону, а с дорожки — обратно к дороге.
+        ride = new Ride(route(ok, halt, to) ?? [halt, halt], true, false);
       });
-    });
+    };
+    s.events.on('update', tick);
+    root.once('destroy', () => s.events.off('update', tick));
+    tick(0, 0);
+  }
+
+  /** Пыль из-под колёс, когда грузовик трогается: облачка остаются позади. */
+  private wheelDust(x: number, y: number, dir: Dir) {
+    const [bx, by] = { right: [-1, 0], left: [1, 0], down: [0, -1], up: [0, 1] }[dir];
+    const puff = this.put(this.scene.add.circle(x + bx * CELL * 0.55 + (Math.random() - 0.5) * 24, y + by * CELL * 0.4 - 10, 13, 0xe9d3a6, 0.85), y - 1);
+    this.sort();
+    this.scene.tweens.add({ targets: puff, x: puff.x + bx * 46, y: puff.y + by * 30 - 26, scale: 2.1, alpha: 0, duration: 620, ease: 'Quad.Out', onComplete: () => puff.destroy() });
   }
 
   private stroll() {

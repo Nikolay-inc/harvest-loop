@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES } from '../src/data/buildings';
-import { ANIMALS, ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ANIMALS, ART, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, TRUCK, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
 
 const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
@@ -89,6 +89,10 @@ describe('art-src/manifest.json = docs/ART.md', () => {
     for (const n of WILD_TODO) {
       expect(todo).toContain(`\`${n}\``);
       expect(EXPECTED_ART).not.toContain(`map/${n}`);
+    }
+    for (const n of Object.values(TRUCK)) {
+      expect(todo).toContain(`\`${n.split('/')[1]}\``);
+      expect(EXPECTED_ART).not.toContain(n);
     }
     // Предметы фермы: картинка есть на листах или имя — в промпте ART-TODO (дорожки и заборы — всегда кодом).
     for (const t of ITEM_TYPES.filter((t) => !['path', 'fence'].includes(def(t).kind))) {

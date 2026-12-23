@@ -24,7 +24,7 @@ const server = await createServer({ server: { port: 5198 }, logLevel: 'error' })
 await server.listen();
 /** Порт занят другой программой — Vite берёт следующий свободный. */
 const PORT = (server.httpServer!.address() as { port: number }).port;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist'] });
 const errors: string[] = [];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -119,7 +119,7 @@ const outside = () => {
   s.children.list.forEach((o: any) => walk(o, true));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `developed`, `chain`, `progress`, `store`, `daily`, `langs`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -260,7 +260,7 @@ try {
       await rich.evaluate(() => {
         const s = (window as any).game.scene.getScene('Farm');
         s.world.centerOn(10.5, 9, 540, 900);
-        s.world.drive(10.5, () => {});
+        s.world.drive({ type: 'orders', x: 10, y: 11 }, () => {});
       });
       await go(rich, 6000);
       await rich.evaluate(async () => {
@@ -807,6 +807,102 @@ try {
     });
     await Promise.all(scroll);
     if (part === 'scroll') throw 0;
+    // ── Грузовик: по дороге и дорожкам, со спрайтом по направлению ──
+    const truck = only('truck').map(async (size) => {
+      const w = size.width;
+      const lane = [[8, 11], [8, 10], [8, 9], [9, 9], [10, 9]].map(([x, y], i) => ({ id: `b${i + 1}`, type: 'path', x, y, lv: 1, t0: 0 }));
+      const page = await open(size, { ...emptySave(), level: 12, buildings: [...lane, { id: 's9', type: 'orders', x: 9, y: 8, lv: 1, t0: 0 }] } as any);
+      for (const full of [false, true]) {
+        const name = full ? 'с листом' : 'без листа';
+        const out = await page.evaluate(
+          async (full) => {
+            const g = (window as any).game;
+            const s = g.scene.getScene('Farm');
+            const W = s.world;
+            W.centerOn(9.5, 10, 540, 960);
+            if (full) {
+              // Листа truck.png ещё нет: вместо него простые рисунки, проверяется только езда.
+              const draw = (key: string, back: boolean) => {
+                const q = s.add.graphics();
+                q.fillStyle(0x4a2e1b).fillRoundedRect(0, 0, 120, 150, 22).fillStyle(0xe8423f).fillRoundedRect(6, 6, 108, 138, 18);
+                q.fillStyle(back ? 0xd99b55 : 0xbfe6f5).fillRoundedRect(20, back ? 26 : 34, 80, back ? 70 : 40, 8);
+                q.fillStyle(back ? 0xb0201c : 0xfff3b0).fillCircle(26, 116, 11).fillCircle(94, 116, 11).generateTexture(key, 120, 150).destroy();
+              };
+              draw('t:down', false);
+              draw('t:up', true);
+              W.truckViews = () => ({ down: 't:down', up: 't:up' });
+            }
+            const { driveable } = await (0, eval)(`import('/src/farm/route.ts')`);
+            const ok = driveable(s.save, full);
+            const rnd = Math.random;
+            Math.random = () => 0.1; // слева направо
+            const load: { go?: () => void } = {};
+            const before = new Set(W.root.list);
+            W.drive({ type: 'orders', x: 9, y: 8 }, (_at: unknown, done: () => void) => (load.go = done));
+            Math.random = rnd;
+            const c = W.root.list.find((o: any) => !before.has(o) && o.type === 'Container');
+            const img = c.list[1].list[0];
+            const side = img.texture.key;
+            const r = { grass: 0, jump: 0, jerk: 0, looks: [] as string[], min: 1, wrong: 0, stop: [] as number[], puffs: 0, gone: false };
+            let [x, y, v] = [c.x, c.y, NaN];
+            // Шаги без отрисовки: проверяется езда, а не картинка.
+            const step = () => s.sys.step(((window as any).hlNow += 16), 16);
+            for (let k = 0; k < 3000 && c.active; k++) {
+              step();
+              if (!c.active) break;
+              const [dx, dy] = [c.x - x, c.y - y];
+              const cell = { x: Math.round(c.x / 132 - 0.5), y: Math.round(c.y / 132 - 0.86) };
+              if (!ok(cell)) r.grass++;
+              const now = Math.hypot(dx, dy);
+              r.jump = Math.max(r.jump, now);
+              if (!Number.isNaN(v)) r.jerk = Math.max(r.jerk, Math.abs(now - v));
+              const flat = img.texture.key === side;
+              const look = flat ? (c.list[1].scaleX < 0 ? 'right' : 'left') : img.texture.key.slice(2);
+              if (look !== r.looks[r.looks.length - 1]) r.looks.push(look);
+              const squash = Math.abs(c.list[1].scaleX);
+              r.min = Math.min(r.min, squash);
+              // Рисунок совпадает с ходом (кроме доворота).
+              const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+              if (now > 0.5 && squash === 1 && look !== dir) r.wrong++;
+              r.puffs = Math.max(r.puffs, W.root.list.filter((o: any) => o.type === 'Arc' && o.fillColor === 0xe9d3a6).length);
+              if (load.go) {
+                r.stop = [cell.x, cell.y];
+                load.go();
+                load.go = undefined;
+              }
+              [x, y, v] = [c.x, c.y, now];
+            }
+            r.gone = !c.active;
+            return r;
+          },
+          full,
+        );
+        expect(out.gone && !out.grass, `${w}: ${name} — на траву не съехал и уехал`);
+        expect(out.jump < 7 && out.jerk < 1, `${w}: ${name} — без прыжков (шаг до ${out.jump.toFixed(1)}, рывок до ${out.jerk.toFixed(2)})`);
+        expect(!out.wrong && out.looks.join() === (full ? 'right,up,right,left,down,right' : 'right'), `${w}: ${name} — рисунок по ходу: ${out.looks}`);
+        expect(out.stop.join() === (full ? '9,9' : '9,12'), `${w}: ${name} — встал у доски: ${out.stop}`);
+        expect(out.puffs > 2, `${w}: ${name} — пыль при старте`);
+        if (full) expect(out.min > 0.8 && out.min < 0.88, `${w}: доворот сжимает кузов до ${out.min.toFixed(2)}`);
+        // Снимки: на ходу и у доски.
+        await page.evaluate(() => {
+          const rnd = Math.random;
+          Math.random = () => 0.1;
+          (window as any).game.scene.getScene('Farm').world.drive({ type: 'orders', x: 9, y: 8 }, (_a: unknown, done: () => void) => ((window as any).hlGo = done));
+          Math.random = rnd;
+        });
+        const skip = (ms: number) => page.evaluate((ms) => { const w = window as any; for (let k = 0; k < ms; k += 16) w.game.scene.getScene('Farm').sys.step((w.hlNow += 16), 16); }, ms);
+        await skip(full ? 5700 : 4300);
+        await shot(page, `truck-${full ? 'full' : 'road'}-1-${w}`);
+        await skip(5000);
+        await page.evaluate('window.hlGo()');
+        await skip(500);
+        await shot(page, `truck-${full ? 'full' : 'road'}-2-${w}`);
+        await skip(9000);
+      }
+      await page.context().close();
+    });
+    await Promise.all(truck);
+    if (part === 'truck') throw 0;
     const store = only('store').map(async (size) => {
       const w = size.width;
       const save: SaveData = { ...emptySave(), level: 16, coins: 300, farmerSeen: 9 };
@@ -975,12 +1071,13 @@ try {
     });
     await Promise.all(daily);
     // Языки: выбрать каждый в настройках, открыть окна; подпись не выходит за экран, выбор сохраняется.
-    const langs = only('langs').map(async (size) => {
+    const halves = [LANGS.filter((_, i) => i % 2 === 0), LANGS.filter((_, i) => i % 2 === 1)];
+    const langs = only('langs').flatMap((size) => halves.map(async (list) => {
       const w = size.width;
       const page = await open(size, { ...emptySave(), level: 12, coins: 500 });
       const f = `window.game.scene.getScene('Farm')`;
       const settings = `import('/src/ui/settingsWindow.ts').then((m) => void m.openSettings(${f}))`;
-      for (const lang of LANGS) {
+      for (const lang of list) {
         await page.evaluate(settings);
         await go(page, 500);
         if (lang === LANGS[0]) await shot(page, `lang-settings-${w}`);
@@ -1008,7 +1105,7 @@ try {
         expect(!bad.length, `${w}: ${lang} — подписи в пределах экрана${bad.length ? `: ${bad.join(' | ')}` : ''}`);
       }
       await page.context().close();
-    });
+    }));
     await Promise.all(langs);
     if (part && part !== 'qps') throw 0;
     const q = await open(SIZES[0], { ...emptySave(), level: 12 }, 'qps');
