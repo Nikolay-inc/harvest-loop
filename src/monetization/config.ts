@@ -23,7 +23,14 @@ export const ADMOB_TEST: Record<Os, { rewarded: string; interstitial: string }> 
  */
 export const debugBuild = () => Capacitor.DEBUG !== false;
 
-export const adUnits = (os: Os, debug = debugBuild()) => (debug ? ADMOB_TEST : ADMOB)[os];
+/**
+ * Тестовая реклама Google вместо боевой. Включена всегда, кроме сборки для выпуска в магазин (`VITE_ADMOB_TEST=0`:
+ * `npm run android:bundle -- --store`, `npm run cap:ios:store`): тестировщики смотрят ролики и нажимают на них, а AdMob
+ * считает это недействительным трафиком. Забыли флаг — потеряем показы, а не аккаунт.
+ */
+export const testAds = () => import.meta.env.VITE_ADMOB_TEST !== '0' || debugBuild();
+
+export const adUnits = (os: Os, test = testAds()) => (test ? ADMOB_TEST : ADMOB)[os];
 
 /** Публичные ключи RevenueCat. Пустой ключ — покупок на этой платформе нет, остальное работает. */
 export const REVENUECAT_KEY: Record<Os, string> = {

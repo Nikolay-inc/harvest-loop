@@ -59,9 +59,14 @@ describe('ID и ключи', () => {
     expect(read('ios/App/App/Info.plist')).toMatch(new RegExp(`GADApplicationIdentifier</key>\\s*<string>${ADMOB.ios.app}<`));
     expect(read('ios/App/App/Info.plist').match(/\.skadnetwork<\/string>/g)!.length).toBeGreaterThanOrEqual(50);
   });
-  it('боевая реклама — только в release; неизвестная сборка — тестовая', () => {
+  it('боевая реклама — только в сборке для магазина; тестировщикам, в debug и неизвестной сборке — тестовая', () => {
     for (const os of ['android', 'ios'] as const) {
       h.debug = false;
+      for (const v of [undefined, '', '1']) {
+        vi.stubEnv('VITE_ADMOB_TEST', v);
+        expect(adUnits(os)).toBe(ADMOB_TEST[os]);
+      }
+      vi.stubEnv('VITE_ADMOB_TEST', '0');
       expect(adUnits(os)).toBe(ADMOB[os]);
       for (const d of [true, undefined]) {
         h.debug = d;
@@ -69,6 +74,7 @@ describe('ID и ключи', () => {
       }
       expect(ADMOB_TEST[os].rewarded).toContain('3940256099942544');
     }
+    vi.unstubAllEnvs();
   });
   it('ключи RevenueCat — публичные; удалённых и секретных в репозитории нет', () => {
     expect(REVENUECAT_KEY.android).toMatch(/^goog_\w{20,}$/);
@@ -109,6 +115,7 @@ describe('согласие и запуск рекламы', () => {
   });
 
   it('порядок: согласие, форма, ATT, SDK, загрузка боевых блоков', async () => {
+    vi.stubEnv('VITE_ADMOB_TEST', '0'); // сборка для магазина
     const { ads, admob } = await start('Europe/Berlin');
     await vi.waitFor(() => expect(ads.Ads.rewardedReady('continue')).toBe(true));
     expect(h.log).toEqual(['info', 'form', 'att', 'init', `load ${ADMOB.ios.rewarded}`, `load ${ADMOB.ios.interstitial}`]);
@@ -116,6 +123,7 @@ describe('согласие и запуск рекламы', () => {
     expect(h.setEnabled).toHaveBeenLastCalledWith({ enabled: true });
     await admob.startAds();
     expect(h.ad.initialize, 'второй раз не запускается').toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
   it('согласия нет — ни одного рекламного запроса', async () => {
     h.ad.showConsentForm.mockResolvedValue(info());
