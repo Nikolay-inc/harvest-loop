@@ -2,7 +2,7 @@
 // gradlew bundleRelease. versionCode — число коммитов, versionName — package.json (android/app/build.gradle). Подпись —
 // upload key из android/keystore.properties (не в git). Готовый файл — artifacts/android/. Флаг --apk — ещё и APK.
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { androidEnv } from './android-env';
 
 const { env, missing } = androidEnv();
@@ -14,11 +14,17 @@ if (missing.length) {
   console.error(`Не хватает:\n- ${missing.join('\n- ')}`);
   process.exit(1);
 }
-const run = (cmd: string, cwd = '.') => execSync(cmd, { stdio: 'inherit', cwd, env });
+// vite-node ставит NODE_ENV=development, и веб-часть собралась бы для разработки: с кнопкой «DEV: win».
+const run = (cmd: string, cwd = '.') => execSync(cmd, { stdio: 'inherit', cwd, env: { ...env, NODE_ENV: 'production' } });
 if (execSync('git status --porcelain').toString().trim()) console.warn('Есть незакоммиченные правки: номер сборки — число коммитов, закоммитьте перед загрузкой в Play.');
 const version = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
 const build = execSync('git rev-list --count HEAD').toString().trim();
 run('npm run build:app');
+const dev = readdirSync('dist/assets').filter((f) => f.endsWith('.js') && /DEV: win|Old launch/.test(readFileSync(`dist/assets/${f}`, 'utf8')));
+if (dev.length) {
+  console.error(`В сборку попало то, что только для разработки: ${dev.join(', ')}`);
+  process.exit(1);
+}
 run('npx cap sync android');
 const apk = process.argv.includes('--apk');
 run(`./gradlew --no-daemon bundleRelease${apk ? ' assembleRelease' : ''}`, 'android');
