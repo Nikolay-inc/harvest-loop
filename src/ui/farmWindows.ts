@@ -4,7 +4,8 @@
 import type Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
 import { barnBonus, hasAccess, limitOf, needsRoad, owned, period, plotWhyNot, priceOf, ready, seedOrder, typeOf, upgradeLock, upgradePrice, waitLeft, whyNot } from '../farm/farm';
-import { canBuild, lookAt, newBuilds, nextBuild, SEEN, STOCK_NEW, stockNew } from '../farm/alerts';
+import { canBuild, lookAt, nextBuild, SEEN, STOCK_NEW, tabCalls } from '../farm/alerts';
+import { newInShop, seeShop, shopTabOf } from '../farm/unlocks';
 import { BUILD, canUpgrade, currency, def, MAX_LEVEL, maxLevel, TOP_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, RECIPES, recipesOf, STALL, type Good } from '../data/goods';
 import { dayKey } from '../data/quests';
@@ -22,6 +23,7 @@ import { type IconName } from './art';
 import { addArrow, addGood, goodName } from './goodArt';
 import { addItemImage } from './itemArt';
 import { pulse } from './juice';
+import { motionOn } from './motion';
 import { addButton, addCloseButton, addDot, addIcon, addProgressBar, addRoundButton, addStar, addWindow, labelStyle, setDot, type Button, type ButtonKind, type Window } from './kit';
 import { addFlow, addRewardRow } from './rewardRow';
 import { spanText } from '../farm/time';
@@ -100,12 +102,15 @@ const showTab = (tab: ShopTab) => {
   memory.tab = tab;
 };
 
-export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType): void; unstore(index: number): void }, tab?: ShopTab): Window {
+export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType): void; unstore(index: number): void }, tab?: ShopTab, focus?: ItemType): Window {
   const view = currentView(scene);
   const h = Math.min(1560, view.h - 240);
   const win = openWindow(scene, { w: 1010, h, title: t('shop_title') });
   const c = win.content;
+  if (focus) tab = shopTabOf(focus);
   if (tab) showTab(tab);
+  /** Новинки, которые игрок видит впервые: метка держится, пока магазин открыт, потом её больше нет. */
+  const fresh = new Set<ItemType>();
   const body = scene.add.container(0, 0);
   c.add(body);
   const top = -h / 2 + 60;
@@ -130,13 +135,21 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
     body.removeAll(true);
     // Склад открыт — новое на нём увидели.
     if (memory.tab === 'stock' && SaveService.load().flags[STOCK_NEW]) SaveService.update((q) => void delete q.flags[STOCK_NEW]);
+    let first: ItemType | undefined;
+    if (memory.tab !== 'stock') {
+      const seen = memory.tab;
+      const news = newInShop(SaveService.load(), seen);
+      news.forEach((type) => fresh.add(type));
+      first = news[0];
+      if (news.length) SaveService.update((q) => seeShop(q, seen));
+    }
     const now = SaveService.load();
     (['build', 'deco', 'stock'] as ShopTab[]).forEach((k, i) => {
       const tab = button(scene, (i - 1) * 300, top + 60, t(`tab_${k}`), () => {
         showTab(k);
         draw();
       }, 286, memory.tab === k ? 'orange' : 'cream', 104).setName(`tab_${k}`);
-      setDot(scene, tab, k === 'build' ? newBuilds(now).length > 0 : k === 'stock' && stockNew(now), tab.width / 2 - 14, -42);
+      setDot(scene, tab, tabCalls(now, k), tab.width / 2 - 14, -42);
       body.add(tab);
     });
     cardH = memory.tab === 'build' ? 480 : 360;
@@ -154,6 +167,8 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
     );
     list.finish(28 + Math.ceil(all.length / 2) * (cardH + 18));
     list.scrollTo(was);
+    // Точка на вкладке звала к новинке — её и показываем.
+    if (first) list.reveal(first);
     if (memory.tab === 'build') rows = all.map(([type]) => type);
     look(list.pos);
   };
@@ -205,6 +220,15 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       } else if (flow) card.add(addFlow(scene, 0, 72, flow.ins, flow.out, 92, 400));
       else if (e) pair(scene, card, 0, 72, e.icon, timed ? '+1' : e.text, TYPE.number, 400);
       else if (type === 'bed') seedOrder(d.level).filter((s) => SEEDS[s].level <= d.level).slice(-4).forEach((s, i, all) => card.add(addGood(scene, (i - (all.length - 1) / 2) * 98, 72, s, 88))); // что на ней растёт
+      if (fresh.has(type)) card.add(addNewTag(scene, -cardW / 2 + 78, -cardH / 2 + 106));
+      if (type === focus) {
+        // Сюда привела карточка «Новое на ферме».
+        const glow = scene.add.graphics().setName('shop_focus');
+        glow.lineStyle(12, 0xff9a2e, 1).strokeRoundedRect(-cardW / 2 + 2, -cardH / 2 + 2, cardW - 4, cardH - 8, 26);
+        if (motionOn()) scene.tweens.add({ targets: glow, alpha: 0.35, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+        glow.once('destroy', () => scene.tweens?.killTweensOf(glow));
+        card.add(glow);
+      }
       if (timed) card.add(fitText(text(scene, 105, mid - 46, spanText(timed * 1000), TYPE.body), 210));
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(fitText(text(scene, 105, mid + (timed ? 6 : e && memory.tab !== 'build' ? 58 : 14), t('owned_of', { n: owned(d, type), max }), TYPE.body), 184));
@@ -221,7 +245,18 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
     }]);
   };
   draw();
+  if (focus) list.reveal(focus);
   return win;
+}
+
+/** Метка «NEW» в углу карточки. */
+function addNewTag(scene: Phaser.Scene, x: number, y: number) {
+  const label = fitText(scene.add.text(0, -2, t('shop_new'), labelStyle(TYPE.caption + 4, true)).setOrigin(0.5), 130);
+  const [w, h] = [label.displayWidth + 40, 54];
+  const g = scene.add.graphics();
+  g.fillStyle(0x4a2e1b, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 20);
+  g.fillStyle(0xe8423f, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 17);
+  return scene.add.container(x, y, [g, label]).setAngle(-7).setName('shop_new');
 }
 
 // ── Панель постройки ──────────────────────────────────────────────────────────────────────────────────────────

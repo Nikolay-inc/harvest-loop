@@ -65,6 +65,9 @@ export function mergeSaves(local: SaveData, cloud: unknown): SaveData {
     market: mergeMarket(local, remote, base),
     pass: mergePass(base, other),
     offer: mergeOffer(base, other),
+    // Увидел на одном устройстве — на другом не повторяем.
+    unlocksSeenLevel: Math.max(local.unlocksSeenLevel, remote.unlocksSeenLevel),
+    shopSeen: [...new Set([...local.shopSeen, ...remote.shopSeen])],
     flags: { ...remote.flags, ...local.flags },
     settings: { ...local.settings },
   };

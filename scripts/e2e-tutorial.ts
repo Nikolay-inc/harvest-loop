@@ -6,6 +6,7 @@ import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { TRACTOR_IDS } from '../src/data/tractors';
 import { dayKey } from '../src/data/quests';
+import { shopItemsAt } from '../src/data/buildings';
 import { emptySave, type SaveData } from '../src/state/save';
 
 const OUT = 'e2e-out';
@@ -114,7 +115,7 @@ async function follow(page: Page, tag: string, idle: number, until?: string): Pr
 const state = (page: Page): Promise<SaveData> => page.evaluate(() => JSON.parse(localStorage.getItem('harvest-loop.save')!));
 const now = new Date();
 const today = dayKey(now.getTime());
-const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], daily: { ...emptySave().daily, day: today, streak: 1, level: today }, ...over });
+const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, unlocksSeenLevel: n, shopSeen: shopItemsAt(n), stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], daily: { ...emptySave().daily, day: today, streak: 1, level: today }, ...over });
 const flags = (...names: string[]) => Object.fromEntries(names.map((n) => [`tut_${n}`, true]));
 /** Выпускать со двора поезда, которым собирать нечего, пока пёс не заговорит или уровень не кончится: кто-то да встанет под навес. */
 const rush = (page: Page, seconds: number) =>

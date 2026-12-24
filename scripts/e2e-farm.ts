@@ -7,8 +7,9 @@ import { chromium, type Page } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
 import { solve, type MarketData } from '../src/core/market';
-import { def, ITEM_TYPES } from '../src/data/buildings';
+import { def, ITEM_TYPES, shopItemsAt } from '../src/data/buildings';
 import { PLOT_LEVELS } from '../src/farm/map';
+import { xpFor } from '../src/farm/farm';
 import { BARN, GOODS, PRICE, STALL, type Good } from '../src/data/goods';
 import { dailyGood } from '../src/farm/chain';
 import { dayKey } from '../src/data/quests';
@@ -35,6 +36,8 @@ const errors: string[] = [];
 async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date, chrome = browser): Promise<Page> {
   // Подарок за вход уже взят: окно не мешает остальным проверкам.
   if (!date) save = { ...save, daily: { ...save.daily, day: dayKey(Date.now()), streak: 1 } };
+  // Карточка «Новое на ферме» и метки «NEW» — только в своей части (unlocks).
+  if (!query.includes('&unlocks')) save = { ...save, unlocksSeenLevel: save.level, shopSeen: shopItemsAt(save.level) };
   const ctx = await chrome.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
   const page = await ctx.newPage();
@@ -140,7 +143,7 @@ const onBorder = () => {
   s.children.list.forEach((o: any) => walk(o, null));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `unlocks`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -1490,6 +1493,93 @@ try {
     });
     await Promise.all(dots);
     if (part === 'dots') throw 0;
+    // Что открылось: прошёл уровень — карточка на ферме, «В магазин» ведёт к новинке; уровень фермера — грядки и новинки.
+    if (!part || part === 'unlocks') mkdirSync('artifacts/e2e', { recursive: true });
+    const pic = async (page: Page, name: string) => {
+      await draw(page);
+      await page.screenshot({ path: `artifacts/e2e/unlocks-${name}.png` });
+    };
+    const has = (page: Page, name: string) => page.evaluate(`((s) => !!${named(name)})(game.scene.getScene('Farm'))`) as Promise<boolean>;
+    const texts = (page: Page, name: string) =>
+      page.evaluate(`((s) => { const out = []; const walk = (o) => { if (o.type === 'Text') out.push(o.text); (o.list || []).forEach(walk); }; const o = ${named(name)}; if (o) walk(o); return out.join(' | '); })(game.scene.getScene('Farm'))`) as Promise<string>;
+    const sent = (page: Page, name: string) =>
+      page.evaluate(async (name) => (await (0, eval)(`import('/src/analytics/index.ts')`)).recentEvents().filter((e: any) => e.name === name).map((e: any) => e.params), name) as Promise<Record<string, unknown>[]>;
+    const opened = only('unlocks').map(async (size) => {
+      const w = size.width;
+      const base: SaveData = { ...emptySave(), level: 5, farmerSeen: 99, coins: 400, harvest: 400, unlocksSeenLevel: 5, shopSeen: shopItemsAt(5) };
+      const page = await open(size, base, 'ru', '&coach=off&unlocks');
+      expect(!(await has(page, 'unlocks')), `${w}: открывать нечего — карточки нет`);
+      // Пройти 5-й: открывается 6-й — коровник, помидор и заказы.
+      await page.evaluate(() => {
+        const w = window as any;
+        w.game.scene.getScene('Farm').scene.start('Level', { level: 5 });
+        w.game.scene.processQueue();
+        const s = w.game.scene.getScene('Level');
+        s.tweens.getDelta = () => 33;
+        const run = (ms: number) => { for (let k = 0; k < ms && w.game.scene.isActive('Level'); k += 33) (s.sys.step((w.hlNow += 33), 33), w.game.scene.processQueue()); };
+        run(300);
+        s.showWin();
+        run(3000);
+        s.toFarm();
+        run(1500);
+        w.game.scene.processQueue();
+        w.game.scene.getScene('Farm').tweens.getDelta = () => 33;
+      });
+      await go(page, 2500);
+      const card = await texts(page, 'unlocks');
+      let d = await state(page);
+      expect(d.level === 6 && ['Новое на ферме', 'Коровник', 'Помидор', 'Доска заказов', 'Можно купить', 'Можно посадить'].every((x) => card.includes(x)), `${w}: после 5-го уровня карточка: ${card}`);
+      expect(d.unlocksSeenLevel === 6, `${w}: показанное записано в сохранение`);
+      expect((await page.evaluate(outside)).length === 0, `${w}: подписи карточки на экране`);
+      await pic(page, `card-${w}`);
+      await click(page, await ui(page, named('unlock_shop')), 1200);
+      const focus = (await page.evaluate(`((s) => { const o = ${named('shop_focus')}; const k = ${named('buy_cowshed')}; return !!o && !!k && o.parentContainer === k.parentContainer; })(game.scene.getScene('Farm'))`)) as boolean;
+      d = await state(page);
+      expect(focus && (await has(page, 'shop_new')) && d.shopSeen.includes('cowshed') && !d.shopSeen.includes('bench'), `${w}: «В магазин» — вкладка построек, коровник подсвечен, на нём «NEW»`);
+      await pic(page, `shop-${w}`);
+      const dot = (name: string) => page.evaluate(`((s) => !!${named(name)}.getByName('dot'))(game.scene.getScene('Farm'))`) as Promise<boolean>;
+      expect(await dot('tab_deco'), `${w}: на вкладке украшений — точка: там новинки ещё не смотрели`);
+      await click(page, await ui(page, named('tab_deco')), 700);
+      expect(!(await dot('tab_deco')) && (await has(page, 'shop_new')) && (await state(page)).shopSeen.includes('bench'), `${w}: открыл вкладку — точка погасла, метки пока видны`);
+      await pic(page, `shop-deco-${w}`);
+      const [shown, went] = [await sent(page, 'unlock_shown'), await sent(page, 'unlock_to_shop')];
+      expect(shown.length === 1 && shown[0].source === 'level' && String(shown[0].ids).startsWith('cowshed,tomato,orders') && went[0]?.id === 'cowshed', `${w}: аналитика: ${JSON.stringify([...shown, ...went])}`);
+      const after = await state(page);
+      await page.context().close();
+      // Зашёл снова — ни карточки, ни меток.
+      const again = await open(size, after, 'ru', '&coach=off&unlocks');
+      await go(again, 1500);
+      expect(!(await has(again, 'unlocks')), `${w}: повторный заход карточку не показывает`);
+      await again.evaluate(`game.scene.getScene('Farm').shop('build')`);
+      await go(again, 900);
+      expect(!(await has(again, 'shop_new')), `${w}: просмотренное больше не «NEW»`);
+      await again.context().close();
+      // Уровень фермера: предел грядок и всё, что открылось с прошлого раза; отдельной карточки потом нет.
+      const up = async (over: Partial<SaveData>, name: string) => {
+        const p = await open(size, { ...base, ...over }, 'ru', '&coach=off&unlocks');
+        await go(p, 1500);
+        const text = await texts(p, 'farmer_news');
+        expect((await p.evaluate(outside)).length === 0, `${w}: окно фермера (${name}) в экране`);
+        await pic(p, `farmer-${name}-${w}`);
+        await click(p, { x: size.width / 2, y: size.height / 2 }, 1500);
+        await pic(p, `farmer-${name}-open-${w}`);
+        await click(p, await ui(p, named('chest_take')), 2500);
+        const card = await has(p, 'unlocks');
+        await p.context().close();
+        return { text, card };
+      };
+      const beds = await up({ farmerSeen: 3, farmerXp: xpFor(4), level: 9, unlocksSeenLevel: 5 }, 'beds');
+      expect(beds.text.includes('Открылось') && beds.text.includes('+1 грядка (теперь можно 7)') && beds.text.includes('Коровник') && !beds.card, `${w}: фермер 4: ${beds.text}`);
+      const next = await up({ farmerSeen: 2, farmerXp: xpFor(3), level: 8, unlocksSeenLevel: 8 }, 'next');
+      expect(next.text === 'На уровне 9: Мельница' && !next.card, `${w}: фермер 3 без открытий: ${next.text}`);
+      // Уроки ещё идут — молчим и копим.
+      const novice = await open(size, { ...base, level: 4, unlocksSeenLevel: 1, flags: { tut_farm_intro: true } }, 'ru', '&unlocks');
+      await go(novice, 1500);
+      expect(!(await has(novice, 'unlocks')) && (await state(novice)).unlocksSeenLevel === 1, `${w}: до конца урока карточка ждёт`);
+      await novice.context().close();
+    });
+    await Promise.all(opened);
+    if (part === 'unlocks') throw 0;
     // ── Экраны 16:9 и узкие: стартовая ферма между колонками кнопок, таймер под набором, пёс-приглашение ──
     const screens = only('screens').length ? [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 1080, height: 1920 }].map(async (size) => {
       const w = size.width;
@@ -2244,6 +2334,7 @@ try {
       const page = await open(size, { ...emptySave(), buildings: [...emptySave().buildings, ...priced], level: 72, coins: 500, flags: Object.fromEntries(['weed', 'tarp', 'pumpkin', 'multi', 'gate', 'hay', 'turns', 'combine'].map((m) => [`mech_${m}`, true])) });
       const f = `window.game.scene.getScene('Farm')`;
       const settings = `import('/src/ui/settingsWindow.ts').then((m) => void m.openSettings(${f}))`;
+      const news = (what: string) => `import('/src/ui/unlockWindow.ts').then(async (m) => { const [s, u, w] = [${f}, await import('/src/farm/unlocks.ts'), await import('/src/ui/farmWindows.ts')]; ${what}; })`;
       for (const lang of list) {
         await page.evaluate(settings);
         await go(page, 500);
@@ -2261,7 +2352,7 @@ try {
         await page.evaluate(() => void ((window as any).game.scene.getScene('Farm').tweens.getDelta = () => 33));
         await go(page, 400);
         const bad: string[] = [];
-        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`], ['barn', `${f}.barn('barn')`], ['stall', `${f}.barn('stall')`], ...priced.map((b) => [`price-${b.type}`, `${f}.tapItem(${f}.save.buildings.find((b) => b.id === '${b.id}'))`])]) {
+        for (const [name, open] of [['settings', settings], ['help', `import('/src/ui/helpWindow.ts').then((m) => void m.openHelp(${f}))`], ['shop', `${f}.shop('deco')`], ['quests', `${f}.quests()`], ['garage', `${f}.garage()`], ['barn', `${f}.barn('barn')`], ['stall', `${f}.barn('stall')`], ['unlocks', news('m.openUnlocks(s, u.unlocksBetween(5, 9), () => {})')], ['farmer', news('w.openWindow(s, { w: 940, h: 800 }).content.add(m.addFarmerNews(s, u.farmerUnlocks(1, 4), u.unlocksBetween(5, 9), 9).box)')], ...priced.map((b) => [`price-${b.type}`, `${f}.tapItem(${f}.save.buildings.find((b) => b.id === '${b.id}'))`])]) {
           await page.evaluate(open.startsWith('import') ? open : `void ${open}`);
           await go(page, 500);
           bad.push(...(await page.evaluate(outside)), ...(await page.evaluate(onBorder)).map((t) => `на рамке: ${t}`));

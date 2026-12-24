@@ -1,12 +1,13 @@
 // Развитая ферма 66-го уровня: для прогонов и картинок сторов.
 import { TRACTOR_IDS } from '../src/data/tractors';
+import { shopItemsAt } from '../src/data/buildings';
 import type { Good } from '../src/data/goods';
 import { PLOT_LEVELS } from '../src/farm/map';
 import { emptySave, type SaveData } from '../src/state/save';
 
 export function richSave(): SaveData {
   const d = emptySave();
-  Object.assign(d, { level: 71, harvest: 4000, coins: 9000, gems: 85, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
+  Object.assign(d, { level: 71, unlocksSeenLevel: 71, shopSeen: shopItemsAt(71), harvest: 4000, coins: 9000, gems: 85, farmerSeen: 1, chests: 9, tractorsOwned: [...TRACTOR_IDS] });
   for (let i = 1; i <= 70; i++) d.stars[i] = 3;
   d.plots = PLOT_LEVELS.map((l, p) => l <= 70 && p !== 29);
   const add = (type: string, x: number, y: number, lv = 1, jobs?: [Good, number, number][]) =>

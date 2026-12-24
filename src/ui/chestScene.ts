@@ -75,7 +75,7 @@ const addChest = (scene: Phaser.Scene, name: 'chest' | 'chest_open' | 'chest_gol
   return img.setScale(SIZE / img.width);
 };
 
-export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: { onTake?: (loot: Loot[]) => void; gold?: boolean } = {}): Window {
+export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: { onTake?: (loot: Loot[]) => void; gold?: boolean; /** Плашка между лентой и сундуком и её высота. */ above?: { box: Phaser.GameObjects.Container; h: number } | null } = {}): Window {
   ensureTextures(scene);
   const move = motionOn();
   const cam = scene.cameras.main;
@@ -94,11 +94,15 @@ export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: {
   for (const p of pics) p.setY(-((p as { displayHeight?: number }).displayHeight ?? SIZE) / 2);
   chest.add(pics);
   const flash = scene.add.image(0, -40, 'fx:glow').setVisible(false);
-  const stage = scene.add.container(cx, cy - 215, [rays, glow, shade, chest, flash]);
+  // Под плашку лента уходит вверх, а всё остальное — вниз; вся сцена — чуть ниже, чтобы лента не ушла под строку состояния.
+  const lift = opts.above ? (opts.above.h + 40) / 2 : 0;
+  const drop = lift ? 50 : 0;
+  const low = cy + lift + drop;
+  const stage = scene.add.container(cx, low - 215, [rays, glow, shade, chest, flash]);
 
   const names = [...itemsOf(r).map(itemName), ...tractorsOf(r).map(tractorName)].join(' · ');
   const plateH = 210 + (gains.length > 3 ? 140 : 0) + (names ? 84 : 0);
-  const plate = scene.add.container(cx, cy + 60 + plateH / 2);
+  const plate = scene.add.container(cx, low + 60 + plateH / 2);
   const g = scene.add.graphics();
   g.fillStyle(0x4a2e1b, 1).fillRoundedRect(-436, -plateH / 2 - 6, 872, plateH + 12, 42);
   g.fillStyle(0xcfae7c, 1).fillRoundedRect(-430, -plateH / 2, 860, plateH, 36);
@@ -111,9 +115,10 @@ export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: {
   // Из сундука — в координатах плашки.
   const mouth = { x: stage.x - plate.x, y: stage.y + 30 - plate.y - row.y };
 
-  const ribbon = addRibbon(scene, cx, cy - 640, Math.min(960, Math.max(460, title.length * 44 + 220)), title);
+  const ribbon = addRibbon(scene, cx, cy - 640 - lift + drop, Math.min(960, Math.max(460, title.length * 44 + 220)), title);
   const take = button(scene, cx, plate.y + plateH / 2 + 140, t('take'), () => root.close(), 480, 'green', 132).setName('chest_take').setVisible(false);
-  root.add([dim, ribbon, stage, plate, take]);
+  const above = opts.above?.box.setPosition(cx, ribbon.y + 90 + (opts.above.h) / 2);
+  root.add([dim, ...(above ? [above] : []), ribbon, stage, plate, take]);
   root.content = plate;
 
   let time = 0;
@@ -222,6 +227,7 @@ export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: {
     scene.tweens.add({ targets: dim, alpha: 1, duration: 220 });
   }
   pop(scene, ribbon);
+  if (above) pop(scene, above, 120);
   sfx('pop');
   return root;
 }

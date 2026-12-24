@@ -1,7 +1,7 @@
 // Точки «доступно»: горят, только когда игрок правда может это сделать.
 import { describe, expect, it } from 'vitest';
 import { canBuild, canBuyTractors, farmCalls, lookAt, newBuilds, newTractors, nextBuild, nextUpgrade, plotCalls, SEEN, shopCalls, stockNew } from '../src/farm/alerts';
-import { def, SHOP_BUILD, SHOP_DECO } from '../src/data/buildings';
+import { def, SHOP_BUILD, SHOP_DECO, shopItemsAt } from '../src/data/buildings';
 import { grant } from '../src/data/chests';
 import { limitOf, owned, priceOf, upgradePrice } from '../src/farm/farm';
 import { emptySave, SaveService } from '../src/state/save';
@@ -76,7 +76,7 @@ describe('точки «доступно»', () => {
     expect(nextUpgrade(d)).toBeNull();
   });
   it('посмотрел и не купил — точка гаснет, купить по-прежнему можно', () => {
-    const d = Object.assign(poor(), { level: 90, coins: 1500, harvest: 100_000 });
+    const d = Object.assign(poor(), { level: 90, coins: 1500, harvest: 100_000, shopSeen: shopItemsAt(90) });
     d.flags[SEEN.tractor('mini')] = true;
     expect(newTractors(d)).toEqual(['racer']);
     expect(canBuyTractors(d)).toEqual(['mini', 'racer']);

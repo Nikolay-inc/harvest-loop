@@ -11,6 +11,7 @@ import { COLLECTION, wayOf, type TractorId } from '../data/tractors';
 import { SaveService, type Building, type SaveData } from '../state/save';
 import { owned, plotWhyNot, priceOf, upgradeLock, upgradePrice, whyNot } from './farm';
 import { ordersReady } from './orders';
+import { newInShop } from './unlocks';
 
 /** Отметки «уже посмотрел» в save.flags. Участок — один на все: цена у них общая и меняется, только когда один куплен. */
 export const SEEN = {
@@ -69,7 +70,10 @@ export function nextUpgrade(d: SaveData): Building | null {
   return best;
 }
 
-export const shopCalls = (d: SaveData) => newBuilds(d).length > 0 || stockNew(d);
+/** Точка на вкладке магазина: новая постройка по карману, новинка с меткой «NEW» или подарок на складе. */
+export const tabCalls = (d: SaveData, tab: 'build' | 'deco' | 'stock') =>
+  tab === 'stock' ? stockNew(d) : newInShop(d, tab).length > 0 || (tab === 'build' && newBuilds(d).length > 0);
+export const shopCalls = (d: SaveData) => tabCalls(d, 'build') || tabCalls(d, 'deco') || tabCalls(d, 'stock');
 
 /** На ферме есть чем заняться — точка на «Ферма» в окне победы. */
 export const farmCalls = (d: SaveData) =>

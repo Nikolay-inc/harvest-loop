@@ -4,7 +4,7 @@
 // Логика без Phaser — покрыта тестами (tests/save.test.ts).
 
 import { isLang, type Lang } from '../i18n';
-import { isItem, isSeed, maxLevel, type Seed } from '../data/buildings';
+import { isItem, isSeed, maxLevel, shopItemsAt, type ItemType, type Seed } from '../data/buildings';
 import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
 import { oldStart, toOneFarm, toRoad, toTwoByTwo, withTrade } from '../farm/legacy';
@@ -12,7 +12,7 @@ import type { Reward } from '../data/chests';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 import { knownFlags } from '../farm/newbie';
 
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -199,6 +199,10 @@ export interface SaveData {
   stall: { day: string; good: string };
   pass: PassState;
   offer: OfferState;
+  /** До какого уровня головоломки игроку показано, что открылось на ферме (farm/unlocks.ts). */
+  unlocksSeenLevel: number;
+  /** Предметы магазина, которые игрок уже видел: у остальных открытых — метка «NEW». */
+  shopSeen: ItemType[];
   /** Разовые отметки: обучение показано, аккаунт предложен и т. п. */
   flags: Record<string, boolean>;
   settings: Settings;
@@ -241,6 +245,8 @@ export const emptySave = (now = new Date()): SaveData => ({
     stall: { day: '', good: '' },
   pass: emptyPass(),
   offer: emptyOffer(),
+  unlocksSeenLevel: 1,
+  shopSeen: shopItemsAt(1),
   flags: {},
   settings: defaultSettings(),
 });
@@ -421,6 +427,9 @@ export function normalize(raw: Raw): SaveData {
   }
   d.pass = normalizePass(raw.pass);
   d.offer = normalizeOffer(raw.offer);
+  // Поля нет — считаем, что всё открытое уже показано: лучше промолчать, чем вывалить список.
+  d.unlocksSeenLevel = Math.min(d.level, Math.max(1, count(raw.unlocksSeenLevel, d.level)));
+  d.shopSeen = Array.isArray(raw.shopSeen) ? [...new Set(raw.shopSeen.filter((x): x is ItemType => typeof x === 'string' && isItem(x)))] : shopItemsAt(d.level);
   if (isObj(raw.flags)) for (const [k, v] of Object.entries(raw.flags)) if (v === true) d.flags[k] = true;
   d.settings = normalizeSettings(raw.settings);
   return d;
@@ -451,6 +460,8 @@ export type Migration = (data: Raw) => Raw;
  * v13 — все постройки 2×2: бывшие 3×3 встают у переднего края своего места.
  * v14 — 48 участков и 5-й уровень построек: формат прежний, но старая версия игры обрезала бы и то и другое.
  * v15 — первый вход (задание 12): кто играл раньше, ферму знает — новые уроки ему не показываем (`knownFlags`).
+ * v16 — товар дня в лавке: `stall`.
+ * v17 — «что открылось» (задача 18): `unlocksSeenLevel` и `shopSeen` — всё открытое на этот день уже показано.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -486,6 +497,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   13: (d) => d,
   14: (d) => ({ ...d, flags: { ...(isObj(d.flags) ? d.flags : {}), ...knownFlags(count(d.level, 1), isObj(d.flags) ? d.flags : {}) } }),
   15: (d) => ({ ...d, stall: { day: '', good: '' } }),
+  16: (d) => ({ ...d, unlocksSeenLevel: count(d.level, 1), shopSeen: shopItemsAt(count(d.level, 1)) }),
 };
 
 /**

@@ -162,6 +162,8 @@ export const def = (t: ItemType): ItemDef => ITEMS[t];
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
 export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['bed', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind));
 export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];
+/** Что продаётся с этого уровня и раньше. */
+export const shopItemsAt = (level: number): ItemType[] => [...SHOP_BUILD, ...SHOP_DECO].filter((t) => def(t).level <= level);
 
 /** Стройка: общий множитель срока (сервер), доля срока на улучшение, первый курятник (с) и на сколько сокращает ролик (мс). */
 export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000 };

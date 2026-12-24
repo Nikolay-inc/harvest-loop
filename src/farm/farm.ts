@@ -121,8 +121,10 @@ export function farmerLevel(xp: number): number {
   return n;
 }
 
+/** Предел грядок на уровне фермера. */
+export const bedLimit = (farmer: number) => Math.min(30, 5 + Math.floor(farmer / 2));
 /** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
-export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(30, 5 + Math.floor(farmerLevel(d.farmerXp) / 2)) : def(t).max ?? Infinity);
+export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? bedLimit(farmerLevel(d.farmerXp)) : def(t).max ?? Infinity);
 
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
 export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? def(t).price);

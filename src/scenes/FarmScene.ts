@@ -68,6 +68,8 @@ import { addGainPic } from '../ui/rewardRow';
 import type { ScrollList } from '../ui/scrollList';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
+import { farmerUnlocks, unlocksBetween, type Unlock } from '../farm/unlocks';
+import { addFarmerNews, openUnlocks } from '../ui/unlockWindow';
 import { introDone, moneyTime, moveDone, type News } from '../farm/newbie';
 
 type Faded = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.AlphaSingle;
@@ -155,8 +157,10 @@ export class FarmScene extends Phaser.Scene {
   private questBtn!: RoundButton;
   private badges: Phaser.GameObjects.Container[] = [];
   /** Награды показываются по одной. */
-  private rewards: (() => { once(e: string, fn: () => void): unknown })[] = [];
+  private rewards: (() => { once(e: string, fn: () => void): unknown } | null)[] = [];
   private rewarding = false;
+  /** Карточка «Новое на ферме» уже в очереди. */
+  private unlocking = false;
   private shopBtn!: RoundButton;
   private garageBtn!: RoundButton;
   private gearBtn!: RoundButton;
@@ -219,7 +223,7 @@ export class FarmScene extends Phaser.Scene {
     this.gesture = this.ghost = this.selected = this.toast = this.tipAt = null;
     this.undo = [];
     this.flying = this.held = this.heldGems = this.vx = this.vy = 0;
-    this.brief = this.rewarding = false;
+    this.brief = this.rewarding = this.unlocking = false;
     this.rewards = [];
     this.badges = [];
     this.coach = this.gift = this.roadHint = this.passBtn = this.passClock = null;
@@ -292,13 +296,14 @@ export class FarmScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 
     // Часы фермы: ростки растут, над готовым появляются пузыри.
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.built(), this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.offerTick(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick()) });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => (this.built(), this.world.sync(this.save, farmNow(), this.heldId()), this.newDay(), this.freshOrders(), this.offerTick(), this.syncExtra(), this.season(), this.notes(), this.invite(), this.settled && !this.login() && this.shopTick(), this.settled && this.calm() && this.unlocks()) });
     this.settled = false;
     this.syncPassButton();
     this.time.delayedCall(450, () => {
       this.season();
       this.built();
       this.progress();
+      this.unlocks();
       this.settled = true;
       if (data.gain) this.toBarn(data.gain, data.goods);
       // С победы на полный амбар — сразу в него.
@@ -665,7 +670,7 @@ export class FarmScene extends Phaser.Scene {
       let got: ReturnType<typeof claimFarmer> = null;
       SaveService.update((d) => void (got = claimFarmer(d)));
       const r = got as ReturnType<typeof claimFarmer>;
-      if (r) this.reward(t('farmer_up', { n: r.level }), r.reward, { chest: true });
+      if (r) this.reward(t('farmer_up', { n: r.level }), r.reward, { chest: true, above: () => this.farmerNews(before, r.level) });
       track('farmer_level', { level: lv });
       Moment.set('farmer');
     }
@@ -676,13 +681,55 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private reward(title: string, r: Reward, opts: { chest?: boolean; gold?: boolean; note?: string } = {}) {
+  // ── Что открылось (задача 18) ──
+
+  /** Открытия, о которых ещё не говорили; забрал — больше не покажем ни здесь, ни на другом устройстве. */
+  private takeUnlocks(): Unlock[] {
+    // Пока идут первые уроки, копим.
+    if (coachOn() && !(introDone(this.save) && moveDone(this.save))) return [];
+    const { unlocksSeenLevel: from, level } = this.save;
+    if (from < level) SaveService.update((d) => void (d.unlocksSeenLevel = Math.max(d.unlocksSeenLevel, d.level)));
+    return unlocksBetween(from, level);
+  }
+
+  private unlockShown(source: 'farmer' | 'level', list: readonly Unlock[]) {
+    // У Firebase значение — до 100 знаков.
+    if (list.length) track('unlock_shown', { source, count: list.length, ids: list.map((u) => u.id).join(',').slice(0, 100) });
+  }
+
+  /** Плашка в окне нового уровня фермера. Показанное здесь карточка уже не повторит. */
+  private farmerNews(from: number, to: number) {
+    const beds = farmerUnlocks(from, to);
+    const fresh = this.takeUnlocks();
+    this.unlockShown('farmer', [...beds, ...fresh]);
+    return addFarmerNews(this, beds, fresh, this.save.level);
+  }
+
+  /** Карточка «Новое на ферме» — последней в очереди окон; закончился первый урок — сразу после него. */
+  private unlocks() {
+    const d = this.save;
+    if (this.unlocking || this.quiet || this.coach || (coachOn() && !(introDone(d) && moveDone(d))) || !unlocksBetween(d.unlocksSeenLevel, d.level).length) return;
+    this.unlocking = true;
+    this.rewards.push(() => {
+      this.unlocking = false;
+      const list = this.takeUnlocks();
+      if (!list.length) return null;
+      this.unlockShown('level', list);
+      return openUnlocks(this, list, (type) => {
+        track('unlock_to_shop', { id: type });
+        this.shop(undefined, type);
+      });
+    });
+    this.nextReward();
+  }
+
+  private reward(title: string, r: Reward, opts: { chest?: boolean; gold?: boolean; note?: string; above?: () => ReturnType<typeof addFarmerNews> } = {}) {
     for (const id of tractorsOf(r)) track('tractor_unlock', { id, via: 'reward' });
     if (opts.chest) {
       this.held += r.coins;
       this.heldGems += r.gems ?? 0;
       this.refresh();
-      this.rewards.push(() => openChest(this, title, r, { gold: opts.gold, onTake: (loot) => this.takeLoot(loot, r) }));
+      this.rewards.push(() => openChest(this, title, r, { gold: opts.gold, above: opts.above?.(), onTake: (loot) => this.takeLoot(loot, r) }));
     } else this.rewards.push(() => openReward(this, title, r, opts));
     this.nextReward();
   }
@@ -707,13 +754,16 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private nextReward() {
+  private nextReward(): void {
     // Окно не выскакивает под пальцем: награда подождёт конца жеста.
     if (this.rewarding || this.gesture?.tool) return;
     const make = this.rewards.shift();
     if (!make) return;
+    const win = make();
+    // Говорить уже не о чем — следующее окно.
+    if (!win) return this.nextReward();
     this.rewarding = true;
-    make().once('destroy', () => {
+    win.once('destroy', () => {
       this.rewarding = false;
       if (this.scene.isActive()) this.time.delayedCall(120, () => this.nextReward());
     });
@@ -1618,8 +1668,8 @@ export class FarmScene extends Phaser.Scene {
 
   // ── Магазин и расстановка ─────────────────────────────────────────────────────────────────────────────────
 
-  private shop(tab?: ShopTab) {
-    openShop(this, this.save, { buy: (type) => this.startGhost(type), unstore: (i) => this.startGhost(F.typeOf(this.save.inventory[i]), i) }, tab);
+  private shop(tab?: ShopTab, focus?: ItemType) {
+    openShop(this, this.save, { buy: (type) => this.startGhost(type), unstore: (i) => this.startGhost(F.typeOf(this.save.inventory[i]), i) }, tab, focus);
     // Урок ведёт к курятнику — он должен быть виден.
     if (this.coach?.name === 'farm_intro') (this.named('list') as ScrollList | null)?.reveal('coop');
   }
