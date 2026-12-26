@@ -5,7 +5,7 @@
 // переставленная потом дорожка на начатое не влияет. Рецепты идут по очереди, животных кормят всех сразу.
 
 import { def, MAX_LEVEL, SEEDS, type Seed } from '../data/buildings';
-import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, levelOf, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good, STALL } from '../data/goods';
+import { BARN, BED_YIELD, FLOWERS, GOODS, isCrop, LEVEL_GOODS, levelOf, PENS, PRICE, RECIPES, recipesOf, ROAD_TIME, type Good, type Pen, STALL } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { isSite } from './build';
 import { hasAccess, sizeOf, typeOf } from './farm';
@@ -109,6 +109,15 @@ export function workTime(d: SaveData, b: Building, seconds: number): number {
   return Math.round(seconds * 1000 * (hasAccess(d, b) ? ROAD_TIME : 1) * flowers);
 }
 
+/** Корма загона по порядку, в котором их едят: сначала дешёвый, чтобы яблоки и розы не ушли раньше кукурузы; цена та же — чего больше. */
+export const feedOrder = (d: SaveData, pen: Pen): Good[] => [...pen.feed].sort((a, c) => PRICE[a] - PRICE[c] || have(d, c) - have(d, a));
+
+/** Корма, о которых стоит говорить игроку: уже открытые или лежащие в амбаре. */
+export function feedsFor(d: SaveData, pen: Pen): Good[] {
+  const open = pen.feed.filter((g) => have(d, g) > 0 || levelOf(g) <= d.level);
+  return open.length ? open : pen.feed.slice(0, 1);
+}
+
 /** Сколько животных можно накормить сейчас: они голодны, и корм есть. */
 export function canFeed(d: SaveData, b: Building): number {
   const pen = penOf(b);
@@ -119,7 +128,7 @@ export function canFeed(d: SaveData, b: Building): number {
 /** Голодны, а в амбаре ничего из их корма: чем их кормить. */
 export function hungryFor(d: SaveData, b: Building): Good | null {
   const pen = penOf(b);
-  return pen?.feed.length && !isSite(b) && !jobsOf(b).length && !canFeed(d, b) ? pen.feed[0] : null;
+  return pen?.feed.length && !isSite(b) && !jobsOf(b).length && !canFeed(d, b) ? feedsFor(d, pen)[0] : null;
 }
 
 /** Покормить всех, на кого хватает корма. Первый корм курам — готово через 30 с (обучение). Возвращает, сколько накормлено. */
@@ -129,8 +138,7 @@ export function feed(d: SaveData, id: string, now: number): number {
   if (!b || !n) return 0;
   const pen = penOf(b)!;
   let left = n;
-  // Сначала то, чего в амбаре больше.
-  for (const g of [...pen.feed].sort((a, c) => have(d, c) - have(d, a))) {
+  for (const g of feedOrder(d, pen)) {
     const k = Math.min(left, have(d, g));
     if (k && take(d, g, k)) left -= k;
   }
@@ -140,7 +148,7 @@ export function feed(d: SaveData, id: string, now: number): number {
   return n;
 }
 
-/** Пасека работает сама: поставили или собрали — снова пошло. */
+/** Сад работает сам: поставили или собрали — снова пошло. */
 export function autoStart(d: SaveData, b: Building, now: number) {
   if (penOf(b) && !penOf(b)!.feed.length && !jobsOf(b).length) feed(d, b.id, now);
 }
@@ -201,7 +209,7 @@ export function emptyOut(d: SaveData, b: Building, now: number) {
   for (const j of jobsOf(b)) {
     if (j.end <= now) put(d, j.g, j.n, true);
     else if (RECIPES[j.g]) for (const [k, n] of RECIPES[j.g]!.need) put(d, k, n, true);
-    else if (penOf(b)?.feed.length) put(d, penOf(b)!.feed[0], j.n, true);
+    else if (penOf(b)?.feed.length) put(d, feedOrder(d, penOf(b)!)[0], j.n, true);
   }
   delete b.jobs;
 }

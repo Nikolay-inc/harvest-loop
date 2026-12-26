@@ -31,6 +31,7 @@ export function addGood(scene: Phaser.Scene, x: number, y: number, g: GoodPic, s
 /** Растение грядки кодом: y — середина рисунка, s — его сторона. */
 export function drawPlant(g: Phaser.GameObjects.Graphics, crop: Seed, y: number, s: number) {
   if (isTrainCrop(crop)) drawCrop(g, crop, 0, y, s);
+  else if (crop === 'grass') drawGrass(new Brush(g, s, y / s));
   else DRAW[crop](new Brush(g, s, y / s));
 }
 
@@ -66,6 +67,11 @@ class Brush {
     this.g.fillStyle(fill, 1).fillPoints(v, true).lineStyle(this.lw, OUTLINE, 1).strokePoints(v, true, true);
     return this;
   }
+}
+
+/** Трава на грядке: из неё получится сено. */
+function drawGrass(b: Brush) {
+  for (const [x, h, c] of [[-0.3, 0.5, 0x4caf3c], [0.3, 0.5, 0x4caf3c], [-0.16, 0.72, 0x6fcf4a], [0.16, 0.7, 0x5cc24a], [0, 0.86, 0x8fdc5a]]) b.tri([x * 0.4 - 0.09, 0.44, x * 0.4 + 0.09, 0.44, x * 1.3, 0.44 - h], c);
 }
 
 const DRAW: Record<Exclude<GoodPic, Crop>, (b: Brush) => void> = {
@@ -127,6 +133,22 @@ const DRAW: Record<Exclude<GoodPic, Crop>, (b: Brush) => void> = {
     for (const [x, y] of [[-0.12, 0], [0.12, 0], [0, 0.12], [-0.14, 0.24], [0.14, 0.24], [0, 0.35]]) b.spot(x, y, 0.09, 0.06, 0xc97a1a);
     return b.spot(-0.12, -0.06, 0.12, 0.06, 0xffeb9a);
   },
+  // Корм: тюк сена и овёс (метёлки с висячими зёрнами — чтобы не спутать с пшеницей).
+  grass: (b) => {
+    // Торчащие соломинки — раньше тюка: он закрывает их корни.
+    for (const [x, dx, h] of [[-0.3, -0.08, 0.2], [-0.12, 0.03, 0.26], [0.06, -0.03, 0.22], [0.2, 0.07, 0.26], [0.34, 0.1, 0.18]]) b.tri([x - 0.05, -0.12, x + 0.05, -0.12, x + dx, -0.14 - h], 0xf3cf62);
+    b.box(0, 0.12, 0.9, 0.6, 0xeec04c, 0.16).flat(0, -0.08, 0.72, 0.09, 0xfbe59a);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) b.flat(-0.3 + k * 0.2 + (r % 2) * 0.07 - 0.03, 0.03 + r * 0.1, 0.12, 0.03, (r + k) % 2 ? 0xc48f2c : 0xfbe59a);
+    return b.flat(-0.22, 0.12, 0.05, 0.54, 0xb4531a).flat(0.22, 0.12, 0.05, 0.54, 0xb4531a);
+  },
+  oats: (b) => {
+    // Зёрна мелкие: обводка у каждой метёлки одна общая, иначе контур съедает цвет.
+    const heads = [[-0.28, -0.06], [0.28, -0.06], [0, -0.16]] as const;
+    for (const [x, y] of heads) b.box(x * 0.6, 0.24, 0.02, 0.42, 0x8fc24a).oval(x, y, 0.3, 0.56, 0xd9b566);
+    for (const [x, y] of heads)
+      for (let r = 0; r < 4; r++) for (const k of [-1, 1]) b.spot(x + k * (0.045 + (r === 1 || r === 2 ? 0.025 : 0)), y - 0.17 + r * 0.115, 0.09, 0.13, r % 2 ? 0xf3dfa8 : 0xfff2cc);
+    return b.box(0, 0.28, 0.4, 0.1, 0x5cc24a);
+  },
   // Товары новых построек.
   apple: (b) => b.oval(-0.12, 0.08, 0.5, 0.64, 0xe0392e).oval(0.12, 0.08, 0.5, 0.64, 0xe0392e).spot(0, 0.08, 0.5, 0.54, 0xe0392e).spot(-0.2, -0.04, 0.12, 0.2, 0xff9a8a).box(0, -0.3, 0.05, 0.2, 0x8d5a32).oval(0.15, -0.34, 0.28, 0.15, 0x6fcf4a),
   alpaca_wool: (b) => b.oval(0, 0.06, 0.8, 0.7, 0xe2b184).spot(-0.12, -0.08, 0.4, 0.1, 0xf6d9b8).spot(0.04, 0.06, 0.5, 0.08, 0xc48f60).spot(-0.04, 0.2, 0.5, 0.08, 0xf6d9b8).spot(0.24, 0.32, 0.4, 0.05, 0xe2b184),
@@ -157,6 +179,9 @@ const DRAW: Record<Exclude<GoodPic, Crop>, (b: Brush) => void> = {
     for (const [x, y] of [[-0.24, -0.16], [0.24, -0.16], [0, -0.2], [-0.13, -0.32], [0.13, -0.32]]) b.oval(x, y, 0.27, 0.24, 0xfff3c4);
     return b.box(0, 0.16, 0.62, 0.56, 0xfff6e4).flat(-0.2, 0.16, 0.1, 0.5, 0xe8423f).flat(0, 0.16, 0.1, 0.5, 0xe8423f).flat(0.2, 0.16, 0.1, 0.5, 0xe8423f);
   },
+  veg_stew: (b) =>
+    b.oval(-0.42, 0.1, 0.18, 0.14, 0x8a4a2a).oval(0.42, 0.1, 0.18, 0.14, 0x8a4a2a).box(0, 0.16, 0.76, 0.46, 0xc8643a, 0.18).oval(0, -0.06, 0.8, 0.3, 0xe07a48).oval(0, -0.07, 0.64, 0.2, 0xd8402c)
+      .oval(-0.18, -0.09, 0.19, 0.12, 0x7a4cc0).oval(0.15, -0.05, 0.19, 0.12, 0x7a4cc0).oval(0, -0.13, 0.16, 0.1, 0xff6a4a).spot(0.24, -0.12, 0.09, 0.05, 0x6fcf4a).spot(-0.04, -0.03, 0.09, 0.05, 0x6fcf4a),
   oil: (b) => b.box(0, 0.12, 0.46, 0.62, 0xffc21f, 0.14).box(0, -0.26, 0.18, 0.24, 0xffd95a).box(0, -0.4, 0.2, 0.1, 0xb9793f).oval(0, 0.14, 0.26, 0.26, 0xfff3dc).spot(0, 0.14, 0.13, 0.13, 0x7a4b2a).spot(-0.15, 0, 0.06, 0.24, 0xffeaa0),
   chips: (b) => b.oval(-0.16, -0.26, 0.3, 0.24, 0xffd76a).oval(0.16, -0.28, 0.3, 0.24, 0xf5c04a).oval(0, -0.34, 0.28, 0.22, 0xffe08a).box(0, 0.12, 0.62, 0.62, 0xf07f1a).flat(0, 0.34, 0.54, 0.07, 0xffc07a).oval(0, 0.08, 0.32, 0.26, 0xffe9b0),
   jam: (b) => b.box(0, 0.12, 0.6, 0.56, 0xe0343a, 0.14).box(0, -0.26, 0.66, 0.18, 0xfff3dc).flat(-0.2, -0.26, 0.09, 0.13, 0xe8534a).flat(0, -0.26, 0.09, 0.13, 0xe8534a).flat(0.2, -0.26, 0.09, 0.13, 0xe8534a).box(0, 0.14, 0.38, 0.24, 0xfff3dc).spot(0, 0.14, 0.14, 0.16, 0xe0343a),

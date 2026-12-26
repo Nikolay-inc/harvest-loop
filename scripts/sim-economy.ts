@@ -3,6 +3,7 @@
 // последнему уровню открыты все участки, это месяц игры. Меняешь цены, уровни или таймеры — перезапусти.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
 import { canUpgrade, COZY_STEPS, def, ITEM_TYPES, MAX_LEVEL, maxLevel, SEEDS, SHOP_DECO, type ItemType, type Seed } from '../src/data/buildings';
 import { claimFarmer, openStarChest } from '../src/data/chests';
 import { claimLogin, DAILY_HARVEST, dailyOpen, winDaily } from '../src/data/daily';
@@ -43,8 +44,8 @@ const QUESTS_DONE = 2;
 const WEEKLY_DONE = 5;
 /** Какую долю цены доступного участка не тратят на улучшения. */
 const PLOT_KEEP = 0.5;
-/** Процессов для средних чисел. */
-const PARTS = 4;
+/** Процессов для средних чисел: ядра остаются и на сам расчёт, и на другие программы. */
+const PARTS = Math.max(1, Math.min(6, cpus().length - 3));
 /** Когда игрок заходит (часы). */
 const VISITS = [8, 11, 14, 17, 20];
 
@@ -68,6 +69,10 @@ function fieldCrops(L: number): [string, number][] {
   const data = levelData(L);
   return CROPS.map((c, i) => [c, data.g.flat().filter((k) => k !== null && k >= 0 && data.cols[k] === i).length]);
 }
+
+type Use = Record<string, { feed: number; craft: number; orders: number; sold: number }>;
+/** Уровни, на которых смотрим монеты на руках. */
+const HANDS = [30, 60, 150] as const;
 
 /**
  * Вся игра от первого до последнего уровня: perDay уровней в день, seed — случайность сундуков, заказов и проигрышей.
@@ -121,10 +126,19 @@ function play(perDay: number, seed = 7, season = false) {
     for (const o of d.orders.list) for (const [g, n] of o.want) add(g, n);
     return need;
   }
+  /** Куда ушли культуры за игру: корм, рецепты, заказы, лавка. */
+  const use: Use = Object.fromEntries((Object.keys(SEEDS) as Seed[]).map((g) => [g, { feed: 0, craft: 0, orders: 0, sold: 0 }]));
+  /** Сделать и записать, сколько каких культур на это ушло. */
+  function spent<T>(on: keyof Use[string], act: () => T): T {
+    const was = { ...d.barn };
+    const got = act();
+    for (const g of Object.keys(use)) use[g][on] += Math.max(0, (was[g as Good] ?? 0) - Ch.have(d, g as Good));
+    return got;
+  }
   /** Который день в расчёте: от него зависит товар дня в лавке. */
   let selling = '';
   function sell(g: Good, n: number) {
-    const got = Ch.sell(d, g, Math.floor(n), selling);
+    const got = spent('sold', () => Ch.sell(d, g, Math.floor(n), selling));
     week('farmcoins', got);
     earned.sellCoins += got;
   }
@@ -138,7 +152,7 @@ function play(perDay: number, seed = 7, season = false) {
   function fillOrders(now: number) {
     O.syncOrders(d, now, rand);
     d.orders.list.forEach((_, i) => {
-      const o = O.fillOrder(d, i, now, rand);
+      const o = spent('orders', () => O.fillOrder(d, i, now, rand));
       if (!o) return;
       earned.orderCoins += o.coins;
       week('orders');
@@ -161,12 +175,12 @@ function play(perDay: number, seed = 7, season = false) {
       if (got && got !== 'full' && got.crop) week(`crop_${got.crop}` as QuestEvent);
     }
     fillOrders(now);
-    for (const b of d.buildings) Ch.feed(d, b.id, now);
+    for (const b of d.buildings) spent('feed', () => Ch.feed(d, b.id, now));
     // Рецепты: сначала то, что просят заказы, потом самое выгодное.
     for (const b of d.buildings) {
       const want = (g: Good) => d.orders.list.reduce((s, o) => s + (o.want.find(([k]) => k === g)?.[1] ?? 0), 0) - Ch.have(d, g);
       const gain = (g: Good) => PRICE[g] - RECIPES[g]!.need.reduce((s, [k, n]) => s + PRICE[k] * n, 0);
-      for (let k = 0; k < b.lv; k++) recipesOf(b.type).sort((x, y) => Math.sign(want(y)) - Math.sign(want(x)) || gain(y) - gain(x)).some((g) => Ch.craft(d, b.id, g, now));
+      for (let k = 0; k < b.lv; k++) recipesOf(b.type).sort((x, y) => Math.sign(want(y)) - Math.sign(want(x)) || gain(y) - gain(x)).some((g) => spent('craft', () => Ch.craft(d, b.id, g, now)));
     }
     sellSpare(2);
     // Сеем то, чего меньше всего относительно нужного.
@@ -264,7 +278,7 @@ function play(perDay: number, seed = 7, season = false) {
   const finish = () => {
     marks[END] = { ...mark(day), total: total() };
     boosters.free = stock() + boosters.used - boosters.bought - start;
-    return structuredClone({ d, log, earned, total: total(), boosters, continues, waited, blocked });
+    return structuredClone({ d, log, earned, total: total(), boosters, continues, waited, blocked, use });
   };
   let done: ReturnType<typeof finish> | null = null;
   while ((!done || (season && day < fair.begin + PASS.days - 1)) && day < 200) {
@@ -370,8 +384,8 @@ function play(perDay: number, seed = 7, season = false) {
 
 /** Случайностей для средних чисел: каждая — обычный и неторопливый игрок до конца сезона. Считаются в нескольких процессах. */
 const SEEDS_N = 12;
-type Part = { waited: number[]; fair: ReturnType<typeof play>['fair']; slow: ReturnType<typeof play>['fair'] };
-const part = (i: number): Part => ((a, b) => ({ waited: a.waited, fair: a.fair, slow: b.fair }))(play(PER_DAY, 7 + 31 * i, true), play(SLOW, 7 + 31 * i, true));
+type Part = { waited: number[]; use: Use; hands: number[]; lags: number[]; fair: ReturnType<typeof play>['fair']; slow: ReturnType<typeof play>['fair'] };
+const part = (i: number): Part => ((a, b) => ({ waited: a.waited, use: a.use, hands: HANDS.map((L) => a.marks[L].coins), lags: BUILD.map((t) => (a.log.find((e) => e.what === t)?.level ?? 199 + def(t).level) - def(t).level), fair: a.fair, slow: b.fair }))(play(PER_DAY, 7 + 31 * i, true), play(SLOW, 7 + 31 * i, true));
 const only = process.argv.indexOf('--part');
 if (only > 0) {
   const k = Number(process.argv[only + 1]);
@@ -399,6 +413,9 @@ const games = all.map((g) => g.waited);
 const waits = waited.map((_, k) => games.reduce((s, w) => s + (w[k] ?? 12), 0) / games.length);
 /** «Ярмарка» — по тем же 12 случайностям: день последней ступени и ступень неторопливого в конце сезона. */
 const mean = (list: number[]) => list.reduce((s, n) => s + n, 0) / list.length;
+/** Спрос на культуры и монеты на руках — тоже средние по 12 случайностям. */
+const uses = (Object.keys(SEEDS) as Seed[]).map((g) => ({ g, feed: 0, craft: 0, orders: 0, sold: 0, ...Object.fromEntries((['feed', 'craft', 'orders', 'sold'] as const).map((k) => [k, Math.round(mean(all.map((a) => a.use[g][k])))])) }));
+const hands = HANDS.map((_, k) => Math.round(mean(all.map((a) => a.hands[k]))));
 const fairs = all.map((g) => [g.fair, g.slow]);
 const passDay = Math.round(mean(fairs.map(([f]) => f.full || 99)));
 const passTier = Math.round(mean(fairs.map(([, s]) => s.tier)));
@@ -410,7 +427,8 @@ const first = (w: string) => log.find((e) => e.what === w);
 /** Новинки: постройки и растения. */
 const sold = [...BUILD.map((t) => def(t).level), ...Object.values(SEEDS).map((s) => s.level)].sort((a, b) => a - b);
 const gap = Math.max(...sold.map((l, i) => l - (sold[i - 1] ?? 1)));
-const lag = Math.max(...BUILD.map((t) => (first(t)?.level ?? 199) - def(t).level));
+/** Через сколько уровней после открытия куплена постройка — самая долгая, в среднем по 12 случайностям. */
+const lag = Math.round(Math.max(...BUILD.map((_, k) => mean(all.map((a) => a.lags[k])))));
 const m90 = marks[90];
 const last = marks[END];
 // Амбар новичка: 20 разных случайностей, по 5 уровней в день и по 10.
@@ -450,6 +468,16 @@ ${goals.map(([g, ok]) => `- ${ok ? '✓' : '✗'} ${g}`).join('\n')}
 ${rows.join('\n')}
 
 Заработано за ${last.day} дн.: урожай ${earned.harvest}; монеты — уровни ${earned.levelCoins}, лавка ${earned.sellCoins}, заказы ${earned.orderCoins} (выполнено ${d.orders.done}), пороги уюта ${earned.cozyCoins}, сундуки, уровни фермера и задания дня ${earned.progressCoins}, вход и уровень дня ${earned.dailyCoins}, «Рынок» ${earned.marketCoins}. Моделей тракторов: ${d.tractorsOwned.length} из ${TRACTOR_IDS.length}. Бустеры: даром ${boosters.free} (из мастерских ${boosters.made}), куплено ${boosters.bought}, потрачено ${boosters.used}. Продолжений: ${continues.n} на ${continues.coins} монет. Порогов уюта: ${d.cozyClaimed} из ${COZY_STEPS.length}.
+
+## Спрос на культуры
+
+Сколько штук за всю игру (до ${END}-го уровня) ушло в корм, рецепты и заказы, остальное — в лавку. Среднее по ${SEEDS_N} случайностям.
+
+| Культура | С уровня | Корм | Рецепты | Заказы | В дело | Лавка |
+| --- | --- | --- | --- | --- | --- | --- |
+${uses.map((u) => `| ${u.g} | ${SEEDS[u.g].level} | ${u.feed} | ${u.craft} | ${u.orders} | ${u.feed + u.craft + u.orders} | ${u.sold} |`).join('\n')}
+
+Монет на руках в среднем: ${HANDS.map((L, k) => `${L}-й уровень — ${hands[k]}`).join(', ')}.
 
 ## «Ярмарка»
 

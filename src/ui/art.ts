@@ -66,6 +66,8 @@ export const ART = {
   offer: (p: 'offer_bg' | 'offer_header' | 'offer_badge') => `offer/${p}`,
   tex: (t: 'grass' | 'road' | 'gravel') => `tiles/tex_${t}`,
   crop: (c: Crop | Seed | 'weed' | 'haystack') => `crops/${c}`,
+  /** Растение на грядке: сено растёт травой, а тюком становится в амбаре. */
+  plant: (c: Seed) => (c === 'grass' ? 'map/grass_tall' : `crops/${c}`),
   bed: (dark: boolean, alt: boolean) => `tiles/bed_${dark ? 'dark_' : ''}${alt ? 'b' : 'a'}`,
   tractor: (c: Crop) => `trains/tractor_${c}`,
   trailer: (c: Crop) => `trains/trailer_${c}`,

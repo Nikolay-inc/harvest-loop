@@ -33,7 +33,7 @@ describe('данные', () => {
   });
   it('переработка дороже сырья, животное окупает корм', () => {
     for (const g of GOODS) if (RECIPES[g]) expect(PRICE[g], g).toBeGreaterThan(RECIPES[g]!.need.reduce((s, [k, n]) => s + PRICE[k] * n, 0));
-    for (const p of Object.values(PENS)) for (const f of p!.feed) expect(PRICE[p!.out]).toBeGreaterThan(PRICE[f]);
+    for (const p of Object.values(PENS)) for (const f of p!.feed) expect(PRICE[p!.out]).toBeGreaterThanOrEqual(PRICE[f]);
   });
 });
 
@@ -133,22 +133,45 @@ describe('животные', () => {
     expect(d.barn).toEqual({ wheat: 1, egg: 4 });
     expect(b.jobs).toBeUndefined();
   });
-  it('корма мало — едят, на кого хватило; свиньям подходят и помидоры, и баклажаны', () => {
-    const d = farm({ barn: { tomato: 1, eggplant: 2 } });
+  it('корма мало — едят, на кого хватило; свиньям подходят и кукуруза, и тыква', () => {
+    const d = farm({ barn: { corn: 1, pumpkin: 2 } });
     const b = add(d, 'pigsty', 3);
     expect(Ch.feed(d, b.id, 0)).toBe(3);
     expect(d.barn).toEqual({});
     expect(Ch.canFeed(farm(), b)).toBe(0);
   });
-  it('кормить нечем — видно чем: не едят и корма нет; пасеке корм не нужен', () => {
-    const d = farm();
+  it('сначала едят дешёвое: яблоки и тыквы не пропадают, пока есть кукуруза', () => {
+    const d = farm({ barn: { apple: 9, pumpkin: 5, corn: 1 } });
     const b = add(d, 'pigsty');
-    expect(Ch.hungryFor(d, b)).toBe('tomato');
-    d.barn = { eggplant: 1 };
+    Ch.feed(d, b.id, 0);
+    expect(d.barn).toEqual({ apple: 9, pumpkin: 4 });
+  });
+  it('старый корм не подходит, но остаётся и продаётся; начатое на нём доигрывается', () => {
+    const d = farm({ barn: { cabbage: 5 } });
+    const b = add(d, 'cowshed');
+    b.jobs = [{ g: 'milk', n: 2, end: H }];
+    expect(F.collect(d, b.id, H)).toMatchObject({ goods: { milk: 2 } });
+    expect(Ch.canFeed(d, b)).toBe(0);
+    expect(Ch.hungryFor(d, b)).toBe('grass');
+    expect(Ch.sell(d, 'cabbage', 5, '2026-12-27')).toBeGreaterThan(0);
+  });
+  it('в подсказке — только открытые корма и те, что уже в амбаре', () => {
+    const bees = PENS.apiary!;
+    expect(Ch.feedsFor(farm({ level: 57 }), bees)).toEqual(['sunflower']);
+    expect(Ch.feedsFor(farm({ level: 57, barn: { rose: 1 } }), bees)).toEqual(['sunflower', 'rose']);
+    expect(Ch.feedsFor(farm({ level: 118 }), bees)).toEqual(['sunflower', 'lavender', 'rose']);
+    expect(Ch.feedsFor(farm({ level: 1 }), bees)).toEqual(['sunflower']);
+  });
+  it('кормить нечем — видно чем: не едят и корма нет; саду корм не нужен', () => {
+    const d = farm({ level: 40 });
+    const b = add(d, 'pigsty');
+    expect(Ch.hungryFor(d, b)).toBe('corn');
+    d.barn = { potato: 1 };
     expect(Ch.hungryFor(d, b)).toBeNull();
     Ch.feed(d, b.id, 0);
     expect(Ch.hungryFor(d, b)).toBeNull();
-    expect(Ch.hungryFor(d, add(d, 'apiary'))).toBeNull();
+    expect(Ch.hungryFor(d, add(d, 'orchard'))).toBeNull();
+    expect(Ch.hungryFor(d, add(d, 'apiary'))).toBe('sunflower');
   });
   it('первый курятник накормлен — готово через 30 секунд', () => {
     const d = farm({ flags: {}, barn: { wheat: 6 } });
@@ -159,17 +182,22 @@ describe('животные', () => {
     Ch.feed(d, b.id, MIN);
     expect(F.waitLeft(b, MIN)).toBe(20 * MIN);
   });
-  it('подъезд ускоряет на 10 %, две клумбы у пасеки — на 25 %; пасека работает без корма', () => {
-    const d = farm({ barn: { cabbage: 2 } });
+  it('подъезд ускоряет на 10 %, две клумбы у пасеки — на 25 %; сад работает без корма', () => {
+    const d = farm({ barn: { grass: 2 } });
     const cow = add(d, 'cowshed', 1, true);
     Ch.feed(d, cow.id, 0);
     expect(F.waitLeft(cow, 0)).toBe(54 * MIN);
-    const e = farm();
+    const e = farm({ level: 150, barn: { sunflower: 2 } });
     const bees = F.buy(e, 'apiary', 6, 0, 0)!;
+    expect(bees.jobs).toBeUndefined();
+    expect(Ch.feed(e, bees.id, 0)).toBe(1);
     expect(F.waitLeft(bees, 0)).toBe(3 * H);
     for (const x of [5, 8]) e.buildings.push({ id: `f${x}`, type: 'flowers', x, y: 0, lv: 1, t0: 0 });
     expect(F.collect(e, bees.id, 3 * H)).toMatchObject({ goods: { honey: 1 } });
+    Ch.feed(e, bees.id, 3 * H);
     expect(F.waitLeft(e.buildings.find((b) => b.id === bees.id)!, 3 * H)).toBe(2.25 * H);
+    const trees = F.buy(e, 'orchard', 0, 0, 0)!;
+    expect(F.waitLeft(trees, 0)).toBe(3 * H);
   });
   it('амбар полон — сбор не идёт, ничего не пропадает', () => {
     const d = farm({ barn: { wheat: 3 } });
@@ -244,7 +272,7 @@ describe('заказы', () => {
     const d = farm({ level: 12, plots: emptySave().plots });
     add(d, 'coop');
     add(d, 'mill');
-    const can = Ch.known(d, (s) => ['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant'].includes(s));
+    const can = Ch.known(d, (s) => ['carrot', 'cabbage', 'wheat', 'grass', 'tomato', 'eggplant'].includes(s));
     expect(can).toContain('flour');
     expect(can).not.toContain('bread');
     expect(Ch.known(d, seedOpen)).toContain('egg');

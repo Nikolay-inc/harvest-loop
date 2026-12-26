@@ -8,7 +8,7 @@ import { def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings'
 import { recipesOf } from '../data/goods';
 import { buildDone, buildLeft, isSite } from '../farm/build';
 import { timeText } from '../farm/time';
-import { barnBlocks, canFeed, craftWhyNot, doneJobs, have, hungryFor, jobsOf, penOf } from '../farm/chain';
+import { barnBlocks, canFeed, craftWhyNot, doneJobs, feedOrder, have, hungryFor, jobsOf, penOf } from '../farm/chain';
 import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
 import { BRIDGE_X, groupPlots, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plotOffer, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
@@ -633,13 +633,14 @@ export class FarmWorld {
     // Растения стоят на земле и растут от корня вверх.
     let k = 1;
     const plants = BED_PLANTS.map(([x, y]) => {
-      if (!hasArt(s, ART.crop(crop))) {
+      const art = ART.plant(crop);
+      if (!hasArt(s, art)) {
         // Рисунок опирается на корень: растёт от него вверх.
         const g = s.add.graphics({ x: x * CELL, y: y * CELL });
         drawPlant(g, crop, -CELL * PLANT * 0.45, CELL * PLANT);
         return g;
       }
-      const img = s.add.image(x * CELL, y * CELL, artKey(ART.crop(crop))).setOrigin(0.5, 0.93);
+      const img = s.add.image(x * CELL, y * CELL, artKey(art)).setOrigin(0.5, 0.93);
       k = (CELL * PLANT) / Math.max(img.width, img.height);
       return img;
     });
@@ -659,7 +660,7 @@ export class FarmWorld {
       if (barnBlocks(d, b, now)) return { good: 'barn_full' };
       return { good: b.type === 'bed' ? (isSeed(b.crop) ? b.crop : 'wheat') : doneJobs(b, now)[0].g };
     }
-    const feed = canFeed(d, b) > 0 && penOf(b)!.feed.find((g) => have(d, g));
+    const feed = canFeed(d, b) > 0 && feedOrder(d, penOf(b)!).find((g) => have(d, g));
     if (feed) return { good: feed, feed: true };
     const lack = hungryFor(d, b);
     if (lack) return { good: lack, feed: true, lack: true };

@@ -18,6 +18,28 @@
 Same style as the farm buildings you drew. Sprite sheet, transparent background, 2×2 grid (last cell empty) of 3 separate festive farm decorations in the same 3/4 top-down view, generous empty space between them, no ground, no text, each fits inside a square: 1) small blue-and-white striped fair tent with a yellow flag on top, 2) two wooden posts with a string of colorful triangular flags above a crate of vegetables, 3) giant prize pumpkin on a wooden stand with a golden rosette.
 ```
 
+## Корм и рагу (задача 19)
+
+Пока нарисованы кодом. Три отдельные картинки, по одному предмету на белом фоне. Файлы — `art-src/crops/grass.png`, `art-src/crops/oats.png`, `art-src/goods/veg_stew.png`. На самой грядке сено растёт высокой травой (`map/grass_tall`, картинка уже есть), тюк — значок в пузыре, амбаре и окнах.
+
+**crops/grass.png** · 1024×1024 · культура «Сено» (`crops/`): `grass`
+
+```text
+Cartoon mobile farm game icon, thick dark brown outline (#4A2E1B), glossy cel shading, warm bright colors, same style as Hay Day style crop icons. One small rectangular bale of golden hay tied with two reddish-brown ropes, a few loose straws sticking out on top, 3/4 view, centered, fills most of the frame. Plain pure white background, no ground, no shadow, no text.
+```
+
+**crops/oats.png** · 1024×1024 · культура «Овёс» (`crops/`): `oats`
+
+```text
+Cartoon mobile farm game icon, thick dark brown outline (#4A2E1B), glossy cel shading, warm bright colors, same style as Hay Day style crop icons. A small bunch of ripe oat stalks tied with a green ribbon: pale cream-beige drooping oat grains hanging from thin branching stems, clearly different from dense golden wheat ears, light green stems. Standing upright, centered, fills most of the frame. Plain pure white background, no ground, no shadow, no text.
+```
+
+**goods/veg_stew.png** · 1024×1024 · «Овощное рагу» (`goods/`): `veg_stew`
+
+```text
+Cartoon mobile farm game icon, thick dark brown outline (#4A2E1B), glossy cel shading, warm bright colors, same style as Hay Day style food icons. A round terracotta clay pot with two small handles full of thick red vegetable stew: chunky purple eggplant pieces, red tomato slices, a small green herb leaf on top. 3/4 view, centered, fills most of the frame. Plain pure white background, no ground, no shadow, no steam, no text.
+```
+
 ## Дикая земля
 
 Деревья, пень, бревно, грибы и трава пришли (листы `wild_*.png`). Своего камня нет: стоит камень с листа `farm_land.png`, он подходит по стилю. По желанию:

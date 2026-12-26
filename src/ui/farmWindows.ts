@@ -9,7 +9,7 @@ import { newInShop, seeShop, shopTabOf } from '../farm/unlocks';
 import { BUILD, canUpgrade, currency, def, MAX_LEVEL, maxLevel, TOP_LEVEL, SEEDS, SHOP_BUILD, SHOP_DECO, type ItemType } from '../data/buildings';
 import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, RECIPES, recipesOf, STALL, type Good } from '../data/goods';
 import { dayKey } from '../data/quests';
-import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, dailyGood, flowersNear, have, jobsOf, penOf, recipeLock, slots, stallPrice, workTime } from '../farm/chain';
+import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, dailyGood, feedsFor, flowersNear, have, jobsOf, penOf, recipeLock, slots, stallPrice, workTime } from '../farm/chain';
 import { buildDone, buildLeft, buildTime } from '../farm/build';
 import { GEM, rushPrice } from '../data/gems';
 import { farmNow } from '../farm/clock';
@@ -424,9 +424,12 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
   else if (now1) pair(scene, c, 190, -245, now1.icon, now1.text, TYPE.body, 380);
   // Загон: сколько корма и товара уже в амбаре.
   if (penOf(b) && flow) {
-    const goods = [...penOf(b)!.feed, flow.out[0]];
-    c.add(addItemImage(scene, -350, -74, 'barn', 60));
-    c.add(addRewardRow(scene, -300, -74, goods.map((good) => ({ good, text: fmt(have(d, good)) })), { size: 56, max: 280, lines: 1, left: true, font: 0.64 }).setName('in_barn'));
+    const goods = [...feedsFor(d, penOf(b)!), flow.out[0]];
+    // Кормов много — строка во всю ширину окна, чуть ниже подсказки справа: иначе числа не прочесть.
+    const wide = goods.length > 3;
+    const y = wide ? -66 : -74;
+    c.add(addItemImage(scene, -350, y, 'barn', wide ? 50 : 60));
+    c.add(addRewardRow(scene, -300, y, goods.map((good) => ({ good, text: fmt(have(d, good)) })), { size: wide ? 48 : 56, max: wide ? 670 : 280, lines: 1, left: true, font: 0.64 }).setName('in_barn'));
   }
   // Чем занята: сколько ещё ждать, нет корма, готово.
   if (it.kind === 'pen' || it.kind === 'work') {
@@ -435,7 +438,7 @@ export function openItem(scene: Phaser.Scene, d: SaveData, b: Building, now: num
     const idle = pen && !jobsOf(b).length;
     if (left) c.add(addTimer(scene, 190, -160, () => waitLeft(b, farmNow()), { size: TYPE.body, max: 380, done: t('stored_full') }));
     else c.add(fitText(text(scene, 190, -160, t(idle ? 'no_feed' : 'stored_full')), 380));
-    if (idle) c.add(fitText(text(scene, 190, -105, pen.feed.map(goodName).join(' / '), TYPE.caption + 3), 380));
+    if (idle) c.add(fitText(text(scene, 190, -105, feedsFor(d, pen).map(goodName).join(' / '), TYPE.caption + 3), 380));
     else if (type === 'apiary' && flowersNear(d, b) < FLOWERS.count) c.add(fitText(text(scene, 190, -105, t('bees_hint', { n: FLOWERS.count }), TYPE.caption + 3), 380));
   }
   // Улучшение: что станет и сколько стоит.

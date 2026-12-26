@@ -226,9 +226,10 @@ describe('производство', () => {
     expect(F.nearestBed(d, row[0], (b) => !b.crop && b.id !== 'g0')!.id).toBe('g2');
     expect(F.nearestBed(d, row[0], () => false)).toBeNull();
     // Порядок всегда один — по уровню открытия; закрытых — только две ближайшие.
-    expect(F.seedOrder(1)).toEqual(['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant']);
-    expect(F.seedOrder(14)).toEqual(['carrot', 'cabbage', 'wheat', 'tomato', 'eggplant', 'blueberry', 'corn']);
-    expect(F.seedOrder(280)).toEqual(Object.keys(SEEDS));
+    expect(F.seedOrder(1)).toEqual(['carrot', 'cabbage', 'wheat', 'grass', 'tomato']);
+    expect(F.seedOrder(14)).toEqual(['carrot', 'cabbage', 'wheat', 'grass', 'tomato', 'eggplant', 'blueberry', 'oats']);
+    expect(new Set(F.seedOrder(280))).toEqual(new Set(Object.keys(SEEDS)));
+    expect(F.seedOrder(280).at(-1)).toBe('pineapple');
   });
 });
 

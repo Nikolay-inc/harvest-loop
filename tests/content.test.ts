@@ -2,11 +2,27 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL_COUNT } from '../src/data/levels';
 import { def, ITEM_TYPES, canUpgrade, SEEDS, type ItemType } from '../src/data/buildings';
-import { GOODS, levelOf, PENS, PRICE, RECIPES } from '../src/data/goods';
+import { GOODS, levelOf, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
+import { CROPS } from '../src/ui/art';
 
 describe('новинки фермы', () => {
   it('у каждого товара есть, откуда он берётся', () => {
     for (const g of GOODS) expect(levelOf(g), g).toBeGreaterThan(0);
+  });
+
+  it('каждая культура для чего-то нужна: корм или рецепт', () => {
+    const used = new Set([...Object.values(PENS).flatMap((p) => [...p!.feed]), ...Object.values(RECIPES).flatMap((r) => r!.need.map(([g]) => g))]);
+    expect(Object.keys(SEEDS).filter((s) => !used.has(s as Good))).toEqual([]);
+  });
+
+  it('без корма — только сад', () => {
+    expect((Object.keys(PENS) as ItemType[]).filter((t) => !PENS[t]!.feed.length)).toEqual(['orchard']);
+  });
+
+  it('новые культуры — в конце списка: первые шесть читают уровни', () => {
+    expect(Object.keys(SEEDS).slice(0, 6)).toEqual([...CROPS]);
+    expect(Object.keys(SEEDS).slice(-2)).toEqual(['grass', 'oats']);
+    expect([SEEDS.grass.level, SEEDS.oats.level]).toEqual([5, 16]);
   });
 
   it('постройку есть чем занять в день открытия: корм или хотя бы один рецепт', () => {

@@ -14,9 +14,9 @@ import { emptySave, migrate, SAVE_VERSION } from '../src/state/save';
 const ids = (from: number, to: number) => unlocksBetween(from, to).map((u) => u.id);
 
 describe('открытия по уровням головоломки', () => {
-  it('4 — домик, 5 — «Ярмарка», 6 — коровник, помидор, заказы и молоко, 9 — мельница', () => {
+  it('4 — домик, 5 — сено и «Ярмарка», 6 — коровник, помидор, заказы и молоко, 9 — мельница', () => {
     expect(ids(3, 4)).toContain('cottage');
-    expect(ids(4, 5)).toContain('pass');
+    expect(ids(4, 5)).toEqual(expect.arrayContaining(['grass', 'pass']));
     expect(ids(5, 6).slice(0, 3)).toEqual(['cowshed', 'tomato', 'orders']);
     expect(ids(5, 6)).toContain('milk');
     expect(ids(8, 9)[0]).toBe('mill');

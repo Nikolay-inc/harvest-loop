@@ -43,7 +43,7 @@ describe('стройка', () => {
   });
 
   it('загон, рецепты, мастерская и склад ждут конца стройки', () => {
-    const d = farm({ barn: { cabbage: 9, wheat: 9 } });
+    const d = farm({ barn: { grass: 9, wheat: 9 } });
     const pen = put(d, 'cowshed', 0);
     const mill = put(d, 'mill', 0);
     const work = put(d, 'garage', 0);
@@ -56,17 +56,19 @@ describe('стройка', () => {
     expect(work.t0).toBe(buildTime('garage'));
   });
 
-  it('пасека, достроенная без игрока, уже собирает мёд', () => {
-    const d = farm();
-    const b = put(d, 'apiary', 0);
+  it('сад, достроенный без игрока, уже собирает яблоки; пасека ждёт цветов', () => {
+    const d = farm({ level: 300 });
+    const b = put(d, 'orchard', 0);
+    const bees = put(d, 'apiary', 0);
     expect(b.jobs).toBeUndefined();
     finishBuilds(d, 23 * 60 * MIN);
-    expect(b.jobs![0].end).toBeGreaterThan(buildTime('apiary'));
+    expect(b.jobs![0].end).toBeGreaterThan(buildTime('orchard'));
+    expect(bees.jobs).toBeUndefined();
     expect(ready(b, 23 * 60 * MIN)).toBe(true);
   });
 
   it('улучшение: уровень растёт в конце, до того постройка работает, второй раз не начать', () => {
-    const d = farm({ barn: { cabbage: 9 } });
+    const d = farm({ barn: { grass: 9 } });
     const b = put(d, 'cowshed', 0);
     finishBuilds(d, buildTime('cowshed'));
     const now = buildTime('cowshed');

@@ -12,7 +12,7 @@ export function richSave(): SaveData {
   d.plots = PLOT_LEVELS.map((l, p) => l <= 70 && p !== 29);
   const add = (type: string, x: number, y: number, lv = 1, jobs?: [Good, number, number][]) =>
     d.buildings.push({ id: `b${d.buildings.length}`, type, x, y, lv, t0: 0, ...(jobs ? { jobs: jobs.map(([g, n, min]) => ({ g, n, end: Date.now() + min * 60_000 })) } : {}) });
-  d.barn = { carrot: 7, cabbage: 5, wheat: 9, tomato: 4, blueberry: 3, egg: 6, milk: 8, wool: 3, flour: 4, bread: 2, milk_bottle: 1 };
+  d.barn = { grass: 6, carrot: 7, cabbage: 5, wheat: 9, tomato: 4, blueberry: 3, egg: 6, milk: 8, wool: 3, flour: 4, bread: 2, milk_bottle: 1 };
   d.orders.done = 12;
   d.orders.list = [
     { at: 0, want: [['bread', 2], ['egg', 3]], coins: 140, xp: 6 },

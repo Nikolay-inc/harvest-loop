@@ -33,7 +33,7 @@ export const PLOT_LEVELS: readonly number[] = [
 export const START_PLOTS = PLOT_LEVELS.flatMap((l, p) => (l === 1 ? [p] : []));
 
 /** Цена участка по счёту: от 300 монет, каждый следующий дороже на 77, а с 10-го — растёт быстрее, как и доход большой фермы (sim-economy); южные (с 33-го) — ещё круче. */
-export const PLOT_PRICES: number[] = Array.from({ length: PLOT_COUNT - START_PLOTS.length }, (_, k) => (k < 9 ? 300 + 77 * k : Math.round((300 + 77 * k + 24 * (k - 8) ** 1.5 + 110 * Math.max(0, k - 31)) / 50) * 50));
+export const PLOT_PRICES: number[] = Array.from({ length: PLOT_COUNT - START_PLOTS.length }, (_, k) => (k < 9 ? 300 + 77 * k : k === 9 ? 1050 : Math.round((300 + 77 * k + 24 * (k - 8) ** 1.5 + 110 * Math.max(0, k - 31)) / 50) * 50));
 
 /** Участок клетки; −1 — за краем карты, на дороге или реке. */
 export function plotOf(x: number, y: number): number {

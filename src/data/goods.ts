@@ -9,10 +9,12 @@ const HOUR = 3600;
 
 /** Цена лавки за единицу, монет; сырьё дешевле переработки. Порядок — как в амбаре. */
 export const PRICE = {
+  grass: 2,
   carrot: 3,
   cabbage: 3,
   wheat: 3,
   tomato: 4,
+  oats: 4,
   eggplant: 5,
   blueberry: 6,
   corn: 6,
@@ -49,6 +51,7 @@ export const PRICE = {
   sweater: 85,
   cheese: 95,
   popcorn: 32,
+  veg_stew: 34,
   oil: 42,
   chips: 104,
   jam: 46,
@@ -85,7 +88,10 @@ export const GOODS = Object.keys(PRICE) as Good[];
 export const isGood = (g: unknown): g is Good => typeof g === 'string' && Object.prototype.hasOwnProperty.call(PRICE, g);
 export const isCrop = (g: Good): g is Seed => Object.prototype.hasOwnProperty.call(SEEDS, g);
 
-/** Загон: каждое животное съедает одну единицу корма (любого из feed) и даёт одну единицу товара. */
+/**
+ * Загон: каждое животное съедает одну единицу корма (любого из feed) и даёт одну единицу товара. Хотя бы один корм
+ * открывается не позже самого загона (тест tests/content.test.ts). Корма нет в списке — загон работает сам.
+ */
 export interface Pen {
   animals: number;
   feed: readonly Good[];
@@ -93,19 +99,19 @@ export interface Pen {
   time: number;
 }
 export const PENS: Partial<Record<ItemType, Pen>> = {
-  coop: { animals: 3, feed: ['wheat'], out: 'egg', time: 20 * MIN },
-  cowshed: { animals: 2, feed: ['cabbage'], out: 'milk', time: HOUR },
-  sheepfold: { animals: 2, feed: ['carrot'], out: 'wool', time: 1.5 * HOUR },
-  pigsty: { animals: 2, feed: ['tomato', 'eggplant'], out: 'truffle', time: 2 * HOUR },
-  duckpond: { animals: 3, feed: ['corn'], out: 'feather', time: HOUR },
-  goatshed: { animals: 2, feed: ['potato', 'cabbage'], out: 'goat_milk', time: 2 * HOUR },
+  coop: { animals: 3, feed: ['wheat', 'corn'], out: 'egg', time: 20 * MIN },
+  cowshed: { animals: 2, feed: ['grass', 'corn'], out: 'milk', time: HOUR },
+  sheepfold: { animals: 2, feed: ['grass', 'oats'], out: 'wool', time: 1.5 * HOUR },
+  pigsty: { animals: 2, feed: ['corn', 'potato', 'pumpkin', 'apple'], out: 'truffle', time: 2 * HOUR },
+  duckpond: { animals: 3, feed: ['corn', 'wheat'], out: 'feather', time: HOUR },
+  goatshed: { animals: 2, feed: ['grass', 'cabbage'], out: 'goat_milk', time: 2 * HOUR },
   rabbitry: { animals: 3, feed: ['carrot', 'cabbage'], out: 'fluff', time: 2.5 * HOUR },
   fishpond: { animals: 3, feed: ['wheat', 'corn'], out: 'fish', time: 2 * HOUR },
-  // Пчёлам корм не нужен — мёд собирается сам, рядом с клумбами быстрее.
-  apiary: { animals: 1, feed: [], out: 'honey', time: 3 * HOUR },
-  // Сад — без корма, как пасека.
+  // Пчёлам — цветы; рядом с клумбами мёд готов быстрее.
+  apiary: { animals: 1, feed: ['sunflower', 'lavender', 'rose'], out: 'honey', time: 3 * HOUR },
+  // Сад — единственный без корма.
   orchard: { animals: 3, feed: [], out: 'apple', time: 3 * HOUR },
-  alpacas: { animals: 2, feed: ['corn', 'cabbage'], out: 'alpaca_wool', time: 3 * HOUR },
+  alpacas: { animals: 2, feed: ['grass', 'oats'], out: 'alpaca_wool', time: 3 * HOUR },
   ostriches: { animals: 2, feed: ['corn', 'wheat'], out: 'big_egg', time: 4 * HOUR },
 };
 
@@ -125,6 +131,7 @@ export const RECIPES: Partial<Record<Good, Recipe>> = {
   sweater: { at: 'weaving', need: [['wool', 3]], time: 2 * HOUR },
   cheese: { at: 'cheese', need: [['milk', 4]], time: 1.5 * HOUR },
   popcorn: { at: 'snackbar', need: [['corn', 3]], time: 20 * MIN },
+  veg_stew: { at: 'snackbar', need: [['eggplant', 2], ['tomato', 1]], time: 40 * MIN },
   chips: { at: 'snackbar', need: [['potato', 3], ['oil', 1]], time: HOUR },
   oil: { at: 'oilmill', need: [['sunflower', 3]], time: 45 * MIN },
   jam: { at: 'jamhouse', need: [['strawberry', 3]], time: 45 * MIN },

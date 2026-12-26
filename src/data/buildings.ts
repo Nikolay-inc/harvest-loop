@@ -207,6 +207,9 @@ export const SEEDS = {
   watermelon: { time: 3 * HOUR, xp: 8, level: 238 },
   coffee: { time: 4 * HOUR, xp: 9, level: 258 },
   pineapple: { time: 5 * HOUR, xp: 10, level: 278 },
+  // Корм: grass — «Сено» (не путать со стогом-помехой hay на уровнях), oats — «Овёс».
+  grass: { time: 10 * MIN, xp: 1, level: 5 },
+  oats: { time: 30 * MIN, xp: 2, level: 16 },
 };
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);

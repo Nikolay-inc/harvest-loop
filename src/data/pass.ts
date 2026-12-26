@@ -238,7 +238,7 @@ export const WEEKLY: Record<string, WeekTask> = {
   orders: { on: 'orders', side: 'farm', goal: by(15, 25, 30), points: 150, from: 7 },
   farmcoins: { on: 'farmcoins', side: 'farm', goal: by(1200, 5000, 9000), points: 150 },
   upgrade: { on: 'upgrade', side: 'farm', goal: by(2, 3, 3), points: 150, can: (d) => d.buildings.filter((b) => upgradePrice(b) !== null && !upgradeLock(d, b)).length >= 3 },
-  plant: { on: 'plant', side: 'farm', goal: by(60, 120, 160), points: 150 },
+  plant: { on: 'plant', side: 'farm', goal: by(70, 180, 260), points: 150 },
   deco: { on: 'deco', side: 'farm', goal: by(3, 4, 5), points: 150 },
 };
 const isCrop = (id: string) => WEEKLY[id].on.startsWith('crop_');

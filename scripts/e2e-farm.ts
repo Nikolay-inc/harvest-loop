@@ -677,12 +677,12 @@ try {
     // Новые растения, загоны и рецепты: пузырь на разных уровнях целиком на экране, закрытых — не больше двух.
     const fresh = only('new').map(async (size) => {
       const w = size.width;
-      for (const [L, open_, shut] of [[14, 5, 2], [45, 9, 2], [150, 15, 2], [300, 22, 0]] as const) {
+      for (const [L, open_, shut] of [[14, 6, 2], [45, 11, 2], [150, 17, 2], [300, 24, 0]] as const) {
         const save: SaveData = { ...emptySave(), level: L, harvest: 5000, coins: 5000, gems: 60, farmerSeen: 99, flags: { first_coop: true }, barn: Object.fromEntries(GOODS.map((g, i) => [g, i < 30 ? 3 : 1])) };
         save.plots = save.plots.map(() => true);
         save.buildings = save.buildings.filter((b) => b.type !== 'bed');
         for (const [i, [x, y]] of [[9, 9], [0, 0], [17, 5], [9, 17]].entries()) save.buildings.push({ id: `b${i + 1}`, type: 'bed', x, y, lv: 1, t0: 0 });
-        if (L === 300) (['cucumber', 'tea', 'cotton', 'cocoa', 'watermelon', 'coffee', 'pineapple', 'grape', 'pepper'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 10 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
+        if (L === 300) (['cucumber', 'tea', 'cotton', 'cocoa', 'watermelon', 'coffee', 'pineapple', 'grass', 'oats'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 10 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
         const page = await open(size, save);
         for (const id of ['b1', 'b2', 'b3', 'b4']) {
           const r = await page.evaluate((id) => {
@@ -722,7 +722,7 @@ try {
             });
             SaveService.update((d: any) => d.buildings.forEach((b: any) => ['teahouse', 'alpacas'].includes(b.type) && (b.lv = 5)));
             s.world.centerOn(9, 5, 540, 900);
-          }, ['duckpond', 'goatshed', 'rabbitry', 'fishpond', 'snackbar', 'oilmill', 'jamhouse', 'juicebar', 'icecream', 'tailor', 'restaurant', 'florist', 'school', 'observatory', 'ferris',
+          }, ['pigsty', 'apiary', 'duckpond', 'goatshed', 'rabbitry', 'fishpond', 'snackbar', 'oilmill', 'jamhouse', 'juicebar', 'icecream', 'tailor', 'restaurant', 'florist', 'school', 'observatory', 'ferris',
             'orchard', 'teahouse', 'alpacas', 'candleshop', 'chocolatery', 'museum', 'ostriches', 'toyshop', 'theatre', 'balloons', 'birdbath', 'flowerbike', 'sundial', 'hammock', 'telescope', 'gramophone', 'dovecote', 'treehouse', 'goldhen']);
           await go(page, 2500);
           const d = await state(page);
@@ -733,14 +733,14 @@ try {
             await go(page, 300);
             await shot(page, `new-farm${i}-${w}`);
           }
-          for (const t of ['goatshed', 'restaurant', 'teahouse', 'alpacas'] as const) {
+          for (const t of ['goatshed', 'pigsty', 'apiary', 'snackbar', 'restaurant', 'teahouse', 'alpacas'] as const) {
             const id = d.buildings.find((b) => b.type === t)!.id;
             await page.evaluate(({ id, t }) => {
               const s = (window as any).game.scene.getScene('Farm');
               const tap = () => s.tapItem(s.save.buildings.find((b: any) => b.id === id));
               tap();
               // Первое нажатие на загон кормит, второе — открывает окно.
-              if (t === 'alpacas') tap();
+              if (['alpacas', 'pigsty', 'apiary'].includes(t)) tap();
             }, { id, t });
             await go(page, 700);
             await shot(page, `new-${t}-${w}`);
@@ -757,7 +757,7 @@ try {
     // Стройка по времени: котлован, окно, ролик и клевер; улучшение, пока постройка работает.
     const building = only('build').map(async (size) => {
       const w = size.width;
-      const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 5000, gems: 60, barn: { wheat: 12, cabbage: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
+      const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 5000, gems: 60, barn: { wheat: 12, grass: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
       save.plots = save.plots.map(() => true);
       const now = Date.now();
       save.buildings.push({ id: 'b1', type: 'cowshed', x: 9, y: 9, lv: 1, t0: 0 });
@@ -786,7 +786,7 @@ try {
       await click(page, await at(await find('cowshed')), 700);
       await page.evaluate(async () => {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
-        SaveService.update((d: any) => delete d.barn.cabbage);
+        SaveService.update((d: any) => delete d.barn.grass);
       });
       await page.keyboard.press('Escape');
       await go(page, 500);
@@ -1011,7 +1011,7 @@ try {
       await click(page, await cell(page, 10, 5), 300);
       await shot(page, `feed-${w}`);
       let d = await state(page);
-      expect(of(d, 'sheepfold').jobs?.[0].n === 2 && d.barn.carrot === 5, `${w}: овцы накормлены одним тапом`);
+      expect(of(d, 'sheepfold').jobs?.[0].n === 2 && d.barn.grass === 4, `${w}: овцы накормлены одним тапом`);
       await click(page, await cell(page, 13, 4), 200);
       await shot(page, `milk-${w}`);
       d = await state(page);
