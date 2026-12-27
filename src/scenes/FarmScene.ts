@@ -126,9 +126,14 @@ interface Gesture {
   gy: number;
   dist: number;
   scale: number;
-  /** Инструмент в руке: культура или серп; at — где он был в прошлый раз, клетки карты. */
+  /**
+   * Инструмент в руке: культура или серп. bed — грядка, с которой жест начинается; seen — где был палец, пока до неё
+   * не дошёл; at — где был в прошлый раз, когда уже работает (нет at — ещё ничего не сажает). Клетки карты.
+   */
   tool?: Tool;
   held?: Phaser.GameObjects.Container;
+  bed?: string;
+  seen?: { x: number; y: number };
   at?: { x: number; y: number };
   /** Перетаскивание в уроке: шаг и клетка, откуда взяли. */
   lesson?: CoachStep;
@@ -1168,7 +1173,7 @@ export class FarmScene extends Phaser.Scene {
       this.vx *= k;
       this.vy *= k;
     }
-    if (g && g.moved && (g.kind === 'item' || g.kind === 'ghost' || g.tool)) {
+    if (g && g.moved && (g.kind === 'item' || g.kind === 'ghost' || g.at)) {
       const v = this.view;
       const step = (EDGE_SPEED * dt) / 1000;
       const dx = g.lastX < v.x + EDGE ? step : g.lastX > v.x + v.w - EDGE ? -step : 0;
@@ -1371,19 +1376,31 @@ export class FarmScene extends Phaser.Scene {
   private takeTool(p: Phaser.Input.Pointer, tool: Tool) {
     if (this.gesture) return;
     this.vx = this.vy = 0;
-    this.gesture = { kind: 'tool', tool, id: p.id, x: p.worldX, y: p.worldY, lastX: p.worldX, lastY: p.worldY, moved: false, gx: 0, gy: 0, dist: 0, scale: 1 };
+    this.gesture = { kind: 'tool', tool, bed: this.bubble?.bed, seen: this.world.toCell(p.worldX, p.worldY), id: p.id, x: p.worldX, y: p.worldY, lastX: p.worldX, lastY: p.worldY, moved: false, gx: 0, gy: 0, dist: 0, scale: 1 };
     if (tool.kind === 'seed' && this.save.settings.lastCrop !== tool.crop) SaveService.update((d) => void (d.settings.lastCrop = tool.crop));
     sfx('tap');
   }
   private liftTool(g: Gesture) {
     this.bubble?.setVisible(false);
+    this.world.aim(this.save.buildings.find((b) => b.id === g.bed) ?? null);
     g.held = addHeldTool(this, g.tool!, HUD + 21);
   }
-  /** Инструмент проехал до точки экрана: сажает или жнёт всё, что под пальцем. */
+  /**
+   * Инструмент проехал до точки экрана: сажает или жнёт всё, что под пальцем. Начинает со своей грядки: пузырь висит
+   * над соседними, и по дороге к ней палец их не трогает.
+   */
   private work(g: Gesture, x: number, y: number) {
     g.held?.setPosition(x, y);
     const to = this.world.toCell(x, y);
-    const from = g.at ?? to;
+    if (!g.at) {
+      const bed = this.save.buildings.find((b) => b.id === g.bed);
+      const start = bed && F.armPoint(bed, g.seen ?? to, to);
+      g.seen = to;
+      if (!start) return;
+      g.at = start;
+      this.world.aim(null);
+    }
+    const from = g.at;
     g.at = to;
     for (const b of F.bedsAlong(this.save, from, to)) if (!this.useTool(g.tool!, b, { x, y: y - 60 }, true)) return this.endTool(g);
   }
@@ -1406,13 +1423,15 @@ export class FarmScene extends Phaser.Scene {
     }
     return true;
   }
-  /** Палец отпустили. Без движения — одна грядка, и пузырь перескакивает к ближайшей такой же. */
+  /** Палец отпустили. Без движения — одна грядка, и пузырь перескакивает к ближайшей такой же; не дошёл — пузырь снова здесь. */
   private endTool(g: Gesture) {
     const q = this.bubble;
     const b = q && this.save.buildings.find((o) => o.id === q.bed);
     g.held?.destroy();
+    this.world.aim(null);
     this.gesture = null;
-    if (!g.moved && b && q) {
+    if (g.moved && !g.at) q?.setVisible(true);
+    else if (!g.moved && b && q) {
       const go = this.useTool(g.tool!, b, q.grip(), false);
       const next = go && F.nearestBed(this.save, b, (o) => (q.tool === 'seed' ? !o.crop : F.ready(o, farmNow())));
       if (next) this.openBubble(next);
@@ -2159,7 +2178,18 @@ export class FarmScene extends Phaser.Scene {
         const [a, z] = [this.world.toScreen(b.x * CELL, b.y * CELL), this.world.toScreen((b.x + 1) * CELL, (b.y + 1) * CELL)];
         return { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y };
       };
-      const near = () => ((b) => (b ? beds(ripe).filter((o) => Math.abs(o.x - b.x) + Math.abs(o.y - b.y) < 4) : []))(this.save.buildings.find((b) => b.id === this.bubble?.bed));
+      // Рука ведёт сначала к своей грядке (жест начинается с неё), дальше — каждый раз к ближайшей.
+      const near = () => {
+        const own = this.save.buildings.find((b) => b.id === this.bubble?.bed);
+        const left = own ? beds(ripe).filter((o) => o.id !== own.id && Math.abs(o.x - own.x) + Math.abs(o.y - own.y) < 4) : [];
+        const way = own ? [own] : [];
+        while (left.length) {
+          const at = way[way.length - 1];
+          left.sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
+          way.push(left.shift()!);
+        }
+        return way;
+      };
       const steps: CoachStep[] = [
         act(tap, () => calm() && beds(ripe).length > 0, () => ((b) => b && this.cellsRect(b.x, b.y, 1, 0))(beds(ripe)[0]) ?? null),
         {

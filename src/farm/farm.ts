@@ -315,6 +315,19 @@ export function bedsAlong(d: SaveData, a: { x: number; y: number }, b: { x: numb
   return [...out];
 }
 
+/**
+ * Жест начинается только со своей грядки — той, над которой висел пузырь (задача 25). Палец прошёл от a до b: точка,
+ * где он впервые оказался над ней, или null — ещё не дошёл. Быстрый палец между кадрами грядку не проскакивает.
+ */
+export function armPoint(bed: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } | null {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.12));
+  for (let i = 0; i <= n; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+    if (Math.floor(p.x) === bed.x && Math.floor(p.y) === bed.y) return p;
+  }
+  return null;
+}
+
 /** Ближайшая к предмету грядка из подходящих. */
 export function nearestBed(d: SaveData, from: { x: number; y: number }, fit: (b: Building) => boolean): Building | null {
   const dist = (b: Building) => Math.hypot(b.x - from.x, b.y - from.y);

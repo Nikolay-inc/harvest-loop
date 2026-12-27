@@ -130,6 +130,8 @@ export class FarmWorld {
   /** Клетки, которые мешают поставить предмет, — поверх всего. */
   private blocked: Phaser.GameObjects.Graphics;
   private reddened: Phaser.GameObjects.GameObject | null = null;
+  /** Рамка вокруг грядки, с которой начинается жест. */
+  private aimed: Phaser.GameObjects.Image | null = null;
   private quiet = false;
   private save: SaveData | null = null;
   private plotsSig = '';
@@ -619,6 +621,21 @@ export class FarmWorld {
     if (next) redden(next, true);
     this.reddened = next;
   }
+  /** Отсюда начинать жест: рамка вокруг клетки мягко пульсирует; null — убрать. */
+  aim(b: { x: number; y: number } | null) {
+    this.aimed?.destroy();
+    this.aimed = null;
+    if (!b) return;
+    const img = baked(this.scene, 'fx:aim', CELL + 56, CELL + 56, (g) => {
+      for (const [w, a] of [[44, 0.2], [32, 0.35], [20, 1]] as const) g.lineStyle(w, 0xffb81f, a).strokeRoundedRect(-CELL / 2 - 2, -CELL / 2 - 2, CELL + 4, CELL + 4, 18);
+      g.lineStyle(6, 0xfffdf0, 1).strokeRoundedRect(-CELL / 2 - 2, -CELL / 2 - 2, CELL + 4, CELL + 4, 18);
+    });
+    this.aimed = this.put(img.setPosition((b.x + 0.5) * CELL, (b.y + 0.5) * CELL).setName('aim'), Z.top - 10);
+    this.sort();
+    if (motionOn()) this.scene.tweens.add({ targets: img, scale: img.scale * 1.1, alpha: { from: 1, to: 0.65 }, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    img.once('destroy', () => this.scene.tweens?.killTweensOf(img));
+  }
+
   /** Картинка предмета — чтобы покрасить, пока он в руке. */
   spriteOf(id: string) {
     return this.sprites.get(id)?.root;

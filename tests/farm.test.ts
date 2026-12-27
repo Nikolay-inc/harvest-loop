@@ -278,6 +278,15 @@ describe('производство', () => {
     expect(F.bedsAlong(d, { x: -0.5, y: 2.5 }, { x: 6, y: 2.4 }).map((b) => b.id)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
     expect(F.bedsAlong(d, { x: 4.5, y: 2.5 }, { x: 4.5, y: 4.5 }).map((b) => b.id)).toEqual(['g4', 'far']);
     expect(F.bedsAlong(d, { x: 2.5, y: 5 }, { x: 2.5, y: 5 })).toEqual([]);
+    // Жест начинается только со своей грядки: до неё — null, над ней — точка входа, даже если палец её перелетел.
+    const own = { x: 2, y: 2 };
+    expect(F.armPoint(own, { x: 2.5, y: 6 }, { x: 2.5, y: 3.1 })).toBeNull();
+    expect(F.armPoint(own, { x: 4.5, y: 2.5 }, { x: 3.2, y: 2.5 })).toBeNull();
+    const start = F.armPoint(own, { x: 2.5, y: 4 }, { x: 2.5, y: 0.5 })!;
+    expect(Math.floor(start.x) === 2 && Math.floor(start.y) === 2 && start.y > 2.8).toBe(true);
+    expect(F.armPoint(own, { x: 2.5, y: 2.5 }, { x: 2.6, y: 2.4 })).toEqual({ x: 2.5, y: 2.5 });
+    // Дальше — обычный путь от точки входа: соседние грядки по дороге к своей в него не попадают.
+    expect(F.bedsAlong(d, F.armPoint(own, { x: 0.5, y: 2.5 }, { x: 4.5, y: 2.5 })!, { x: 4.5, y: 2.5 }).map((b) => b.id)).toEqual(['g2', 'g3', 'g4']);
     F.plant(d, 'g1', 'carrot', 0);
     expect(F.nearestBed(d, row[0], (b) => !b.crop && b.id !== 'g0')!.id).toBe('g2');
     expect(F.nearestBed(d, row[0], () => false)).toBeNull();

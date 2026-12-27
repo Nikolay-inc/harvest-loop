@@ -1099,13 +1099,23 @@ try {
       const grip = await ui(page, named('seed_carrot'));
       await page.mouse.move(grip.x, grip.y);
       await page.mouse.down();
+      // Пока жест не дошёл до своей грядки, карта стоит; дошёл — у края экрана едет.
       await page.mouse.move(w - 8, grip.y, { steps: 6 });
+      await go(page, 500);
+      expect((await cam()) === before, `${w}: до своей грядки карта не едет`);
+      const own = await cell(page, 27.5, 8.5);
+      await page.mouse.move(own.x, own.y, { steps: 6 });
+      await page.mouse.move(w - 8, own.y, { steps: 6 });
       await go(page, 500);
       await page.mouse.up();
       expect((await cam()) !== before, `${w}: у края карта едет за жестом`);
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(27.5, 9, 540, 960));
+      await page.evaluate(async () => {
+        const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+        SaveService.update((d: any) => d.buildings.forEach((b: any) => b.type === 'bed' && (delete b.crop, delete b.grow)));
+        (window as any).game.scene.getScene('Farm').world.centerOn(27.5, 9, 540, 960);
+      });
       await go(page, 300);
-      await click(page, await cell(page, 27.5, 8.5));
+      await click(page, await cell(page, 25.5, 8.5));
       before = await cam();
       await swipe(named('seed_carrot'), await Promise.all(row(8)), `sow-${w}`);
       let crops = (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => b.crop ?? '-');
@@ -1145,6 +1155,80 @@ try {
       await shot(page, `reap-full-${w}`);
       d = await state(page);
       expect(d.barn.carrot === 4 && d.buildings.filter((b) => b.crop).length === 8, `${w}: амбар заполнился — серп остановился`);
+      await page.context().close();
+    });
+    // Задача 25: пузырь висит над соседними грядками — жест начинается только со своей.
+    const armed = only('beds').map(async (size) => {
+      const w = size.width;
+      const save = { ...emptySave(), level: 5, barn: {} };
+      save.buildings = save.buildings.filter((b) => b.type !== 'bed');
+      for (let i = 0; i < 16; i++) save.buildings.push({ id: `q${i}`, type: 'bed', x: 33 + (i % 4), y: 8 + Math.floor(i / 4), lv: 1, t0: 0 });
+      for (const p of save.plots.keys()) if (p < 64) save.plots[p] = true;
+      const page = await open(size, save);
+      await page.evaluate(() => ((s) => s.world.centerOn(35, 8.5, 540, s.view.y + 440))((window as any).game.scene.getScene('Farm')));
+      await go(page, 300);
+      const look = () =>
+        page.evaluate(() => {
+          const s = (window as any).game.scene.getScene('Farm');
+          const own = s.save.buildings.find((b: any) => b.id === s.bubble?.bed);
+          const q = s.bubble?.rect();
+          return { bed: s.bubble?.bed ?? null, shown: !!s.bubble?.visible, aim: !!s.world.aimed, below: !!q && q.y > s.world.toScreen(0, (own.y + 1) * 132).y };
+        });
+      const beds = async () => (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => (b.crop ? '1' : '0')).join('');
+      const pic = async (name: string) => (await shot(page, `armed-${name}-${w}`), copyFileSync(`${OUT}/farm-armed-${name}-${w}.png`, `artifacts/e2e/plant-armed-${name}-${w}.png`));
+      const at = (x: number, y: number) => cell(page, 33.5 + x, 8.5 + y);
+      const to = async (x: number, y: number) => {
+        const q = await at(x, y);
+        await page.mouse.move(q.x, q.y, { steps: 5 });
+        await go(page, 60);
+      };
+      const take = async (what: string) => {
+        await draw(page);
+        const a = await ui(page, named(what));
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await go(page, 60);
+      };
+      for (const [kind, tool, before, own, after] of [
+        ['sow', 'seed_carrot', '0000000000000000', '0100000000000000', '1111000000000000'],
+        ['reap', 'sickle', '1111111111111111', '1011111111111111', '0000111111111111'],
+      ] as const) {
+        if (kind === 'reap') {
+          await page.evaluate(async () => {
+            const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
+            SaveService.update((d: any) => d.buildings.forEach((b: any) => b.type === 'bed' && ((b.t0 = 1), (b.crop ??= 'carrot'))));
+          });
+          await go(page, 1100);
+        }
+        await click(page, await at(1, 0));
+        const start = await look();
+        expect(start.bed === 'q1' && start.shown && start.below, `${w} ${kind}: пузырь у своей грядки, под ней — другие`);
+        await pic(`${kind}-bubble`);
+        // Отпустили по дороге: ничего не тронуто, пузырь на месте.
+        await take(tool);
+        for (const [x, y] of [[3, 3], [0, 2], [3, 1]]) await to(x, y);
+        const way = await look();
+        expect(way.aim && !way.shown && (await beds()) === before, `${w} ${kind}: по дороге к своей грядке соседние не тронуты, она подсвечена`);
+        await pic(`${kind}-way`);
+        await page.mouse.up();
+        await go(page, 300);
+        const back = await look();
+        expect(back.bed === 'q1' && back.shown && !back.aim && (await beds()) === before, `${w} ${kind}: отпустили раньше — ничего не тронуто, пузырь снова на месте`);
+        await pic(`${kind}-back`);
+        // Второй раз — через соседние до своей, потом весь ряд и назад.
+        await take(tool);
+        for (const [x, y] of [[2, 3], [2, 1], [1, 1]]) await to(x, y);
+        expect((await beds()) === before, `${w} ${kind}: через соседние — всё ещё не тронуты`);
+        await to(1, 0);
+        const on = await look();
+        expect(!on.aim && (await beds()) === own, `${w} ${kind}: дошёл до своей — тронута только она, подсветка погасла`);
+        await to(0, 0);
+        await to(3, 0);
+        await pic(`${kind}-row`);
+        await page.mouse.up();
+        await go(page, 300);
+        expect((await beds()) === after && !(await look()).bed, `${w} ${kind}: дальше — весь ряд, пузырь закрылся: ${await beds()}`);
+      }
       await page.context().close();
     });
     // Строка наград во всех окнах: число справа от своей картинки, следующая картинка — после числа.
@@ -1397,7 +1481,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...map, ...edges, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
+    await Promise.all([...basic, ...land, ...map, ...edges, ...foot, ...frames, ...beds, ...armed, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {
