@@ -301,6 +301,10 @@ export class FarmScene extends Phaser.Scene {
     this.makeBuildUi();
     this.world.setCover(() => this.covered());
 
+    // Разработка, ?traffic: сразу пустить грузовик или пса.
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('traffic'))
+      (['truck', 'dog'] as const).forEach((who, i) => addButton(this, W / 2, topY + 200 + i * 110, `DEV: ${who}`, () => this.world.showTraffic(who), { kind: 'orange', w: 240, h: 96, size: TYPE.body }).setDepth(HUD));
+
     this.input.keyboard?.on('keydown-ENTER', () => this.mode === 'play' && this.startLevel());
     this.input.keyboard?.on('keydown-ESC', () => popBack());
 

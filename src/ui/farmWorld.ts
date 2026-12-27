@@ -14,7 +14,7 @@ import { ordersReady } from '../farm/orders';
 import { BRIDGES, groupPlots, HOME, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plotOffer, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
 import { wildOf } from '../farm/wild';
 import type { Building, SaveData } from '../state/save';
-import { ART, artKey, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
+import { ART, artBox, artKey, DOG_RUN, hasArt, TRUCK, TRUCK_ART, type IconName, type Animal } from './art';
 import { BED_LOOK, BED_PLANTS, bedKey, PLANT } from './bedArt';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, drawPlant, type GoodPic } from './goodArt';
@@ -32,6 +32,8 @@ import { BUBBLE, bubbleAt, contentBox, limits, type Box } from '../farm/edges';
 
 /** Доворот грузовика, мс. */
 const TURN_MS = 150;
+/** Грузовик в клетках: длина сбоку, ширина спереди и сзади; body — какая доля картинки сверху — кузов (ниже — колёса). */
+const TRUCK_SIZE = { long: 1.4, wide: 0.56, body: 0.62 } as const;
 /** За сколько клеток до доски заказов появляется грузовик. */
 const RUN_UP = 14;
 
@@ -976,13 +978,13 @@ export class FarmWorld {
 
   private readonly ends = [-3.4, MAP_COLS + 3.4] as const;
 
-  /** Спрайты «к камере» и «от камеры» — с листа truck.png; пока их нет, грузовик не сворачивает с главной дороги. */
+  /** Виды «к камере» и «от камеры»; нет картинок — грузовик не сворачивает с главной дороги. */
   private truckViews(): { down: string; up: string } | null {
-    const [down, up] = [TRUCK.down, TRUCK.up];
-    return hasArt(this.scene, down) && hasArt(this.scene, up) ? { down: artKey(down), up: artKey(up) } : null;
+    const { down, up } = TRUCK;
+    return hasArt(this.scene, down) && hasArt(this.scene, up) ? { down, up } : null;
   }
 
-  /** Машина носом по ходу: тень и кабина, кабина поворачивается через face. Начало координат — колёса. */
+  /** Машина носом по ходу: тень, колёса и кузов, поворачивается через face. Начало координат — низ колёс. */
   private truck() {
     const s = this.scene;
     const views = this.truckViews();
@@ -991,8 +993,10 @@ export class FarmWorld {
     const root = this.put(s.add.container(0, 0, [shade, cab]), 0);
     // Новый боковой рисунок — носом вправо, старый и рисунок кодом — влево.
     const side = hasArt(s, TRUCK.right) ? TRUCK.right : hasArt(s, TRUCK_ART) ? TRUCK_ART : null;
-    const img = side ? s.add.image(0, 0, artKey(side)).setOrigin(0.5, 0.97) : null;
-    if (img) cab.add(img);
+    const img = side ? s.add.image(0, 0, artKey(side)) : null;
+    // Кузов — верх той же картинки поверх неё: он покачивается, а колёса под ним стоят на месте.
+    const body = side ? s.add.image(0, 0, artKey(side)) : null;
+    if (img && body) cab.add([img, body]);
     else {
       const g = s.add.graphics();
       g.fillStyle(OUTLINE, 1).fillRoundedRect(-100, -96, 92, 78, 16).fillRoundedRect(-14, -66, 112, 48, 8);
@@ -1000,19 +1004,23 @@ export class FarmWorld {
       g.fillStyle(0xbfe6f5, 1).fillRoundedRect(-84, -82, 44, 30, 8);
       g.fillStyle(OUTLINE, 1).fillRect(6, -100, 40, 38).fillRect(48, -92, 34, 30);
       g.fillStyle(0xd99b55, 1).fillRect(10, -96, 32, 32).fillRect(52, -88, 26, 24);
-      for (const x of [-62, 56]) g.fillStyle(0x3a3029, 1).fillCircle(x, -16, 22).fillStyle(0xd5cbbd, 1).fillCircle(x, -16, 10);
+      for (const x of [-62, 56]) g.fillStyle(0x3a3029, 1).fillCircle(x, -22, 22).fillStyle(0xd5cbbd, 1).fillCircle(x, -22, 10);
       cab.add(g);
     }
     let mirror = 1;
     const face = (dir: Dir) => {
       const flat = dir === 'left' || dir === 'right';
       mirror = flat && (dir === 'right') !== (side === TRUCK.right) ? -1 : 1;
-      shade.clear().fillStyle(0x1d2a12, 0.28).fillEllipse(0, -10, CELL * (flat ? 1.45 : 0.95), 34);
-      if (!img || (!flat && !views)) return;
-      img.setTexture(flat ? artKey(side!) : views![dir as 'down' | 'up']).setOrigin(0.5, 0.97);
-      img.setScale((CELL * (flat ? 1.6 : 0.92)) / img.width);
+      const long = CELL * (flat ? TRUCK_SIZE.long : TRUCK_SIZE.wide);
+      shade.clear().fillStyle(0x1d2a12, 0.3).fillEllipse(0, -3, long * 0.94, 20);
+      if (!img || !body || (!flat && !views)) return;
+      const name = flat ? side! : views![dir as 'down' | 'up'];
+      // Ширина и опора — по непрозрачной части: на повороте машина не меняет размер, колёса остаются на дороге.
+      const [l, , r, b] = artBox(name);
+      for (const o of [img, body]) o.setTexture(artKey(name)).setOrigin((l + r) / 2, b).setScale(long / ((r - l) * o.width));
+      body.setCrop(0, 0, body.width, body.height * TRUCK_SIZE.body);
     };
-    return { root, cab, face, squash: (k: number) => void (cab.scaleX = mirror * k) };
+    return { root, face, squash: (k: number) => void (cab.scaleX = mirror * k), rock: (y: number) => void ((body ?? cab).y = y) };
   }
 
   /**
@@ -1020,7 +1028,8 @@ export class FarmWorld {
    * ждёт, пока погрузят (onStop → готово по done), и уезжает.
    */
   drive(stop?: { type: string; x: number; y: number }, onStop?: (at: { x: number; y: number }, done: () => void) => void) {
-    const place = (c: { x: number; y: number }) => ({ x: (c.x + 0.5) * CELL, y: (c.y + 0.86) * CELL });
+    // Колёса — у нижнего края полотна: дорожка уже главной дороги, поэтому на ней чуть выше.
+    const place = (c: { x: number; y: number }) => ({ x: (c.x + 0.5) * CELL, y: (c.y + 0.86 - 0.13 * Math.min(1, Math.abs(c.y - ROAD_Y))) * CELL });
     if (!motionOn() || !this.save) return void onStop?.({ x: ((stop?.x ?? 0) + 0.5) * CELL, y: ROAD_Y * CELL }, () => {});
     const { scene: s, save: d } = this;
     const paths = !!this.truckViews();
@@ -1030,7 +1039,7 @@ export class FarmWorld {
     const from = stop ? { x: this.entry(stop.x, west), y: ROAD_Y } : west ? ends[0] : ends[1];
     const ok = driveable(d, paths);
     let ride = new Ride(stop ? stopAt(d, stop, from, paths) : route(ok, from, to)!, false, !!stop);
-    const { root, cab, face, squash } = this.truck();
+    const { root, face, squash, rock } = this.truck();
     let dir = ride.dir!;
     let turn = 0;
     let shift = 0;
@@ -1060,7 +1069,7 @@ export class FarmWorld {
       }
       // Кузов покачивается тем сильнее, чем быстрее едет; на месте — чуть дрожит мотор.
       shift += ms * (0.008 + 0.012 * (ride.v / RIDE.cruise));
-      cab.y = -Math.abs(Math.sin(shift)) * (wait ? 1.5 : 1.5 + 3 * (ride.v / RIDE.cruise));
+      rock(-Math.abs(Math.sin(shift)) * (1 + ride.v / RIDE.cruise));
       if (puffs > 0 && (next -= ms) <= 0) {
         puffs--;
         next = 90;
@@ -1098,17 +1107,34 @@ export class FarmWorld {
     this.scene.tweens.add({ targets: puff, x: puff.x + bx * 46, y: puff.y + by * 30 - 26, scale: 2.1, alpha: 0, duration: 620, ease: 'Quad.Out', onComplete: () => puff.destroy() });
   }
 
+  /** Пёс пробегает по дороге на лапах: четыре кадра бега, внизу картинки — линия лап. Нет кадров — едет грузовик. */
   private stroll() {
     const s = this.scene;
-    if (!hasArt(s, ART.dog('happy'))) return this.drive();
+    const run = DOG_RUN.map((n) => ART.dog(n));
+    if (!run.every((n) => hasArt(s, n))) return this.drive();
     const left = Math.random() < 0.5;
-    const [from, to] = left ? [this.ends[1], this.ends[0]] : this.ends;
-    const y = (ROAD_Y + 0.82) * CELL;
-    const dog = this.put(s.add.image(from * CELL, y, artKey(ART.dog('happy'))).setOrigin(0.5, 1), y);
-    dog.setScale((CELL * 1.05) / dog.height).setFlipX(left);
+    const from = (this.entry(this.toCell(this.view.x + this.view.w / 2, 0).x, !left) + 0.5) * CELL;
+    const to = (left ? this.ends[0] : this.ends[1]) * CELL;
+    const y = (ROAD_Y + 0.8) * CELL;
+    const shade = s.add.graphics().fillStyle(0x1d2a12, 0.26).fillEllipse(0, -2, CELL * 0.62, 14);
+    const pic = s.add.image(0, 0, artKey(run[0])).setOrigin(0.5, 1).setFlipX(left);
+    pic.setScale((CELL * 0.95) / pic.width);
+    const dog = this.put(s.add.container(from, y, [shade, pic]), y).setName('dog_run');
     this.sort();
-    const hop = s.tweens.add({ targets: dog, y: y - 16, angle: left ? -4 : 4, duration: 190, ease: 'Sine.Out', yoyo: true, repeat: -1 });
-    s.tweens.add({ targets: dog, x: to * CELL, duration: Math.abs(to - from) * CELL * 8, onComplete: () => (hop.stop(), dog.destroy()) });
+    s.tweens.add({
+      targets: dog,
+      x: to,
+      duration: Math.abs(to - from) * 4.2,
+      onUpdate: (tw) => void pic.setTexture(artKey(run[Math.floor(tw.elapsed / 90) % run.length])),
+      onComplete: () => dog.destroy(),
+    });
+  }
+
+  /** Сразу грузовик или пёс — кнопки разработки (?traffic). */
+  showTraffic(who: 'truck' | 'dog') {
+    if (who === 'dog') return this.stroll();
+    const board = this.save?.buildings.find((b) => b.type === 'orders');
+    this.drive(board, (_at, go) => void this.scene.time.delayedCall(1500, go));
   }
 
   private sort() {

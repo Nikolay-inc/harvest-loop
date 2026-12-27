@@ -58,6 +58,9 @@ export const ICONS_TODO = [] as const satisfies readonly string[];
 export const ALL_ICONS = [...ICONS, ...ICONS_TODO] as const;
 export type IconName = (typeof ALL_ICONS)[number];
 
+/** Кадры бега пса (лист dog/dog_run.png): одна рамка на все, нижний край — линия лап. */
+export const DOG_RUN = ['run_1', 'run_2', 'run_3', 'run_4'] as const;
+
 export const ART = {
   ui: (part: UiPart) => `ui/${part}`,
   icon: (name: IconName) => `icons/${name}`,
@@ -77,7 +80,7 @@ export const ART = {
   map: (m: 'forest_plot' | 'sign_wood' | 'bush' | 'rock' | 'fence_h' | 'fence_v') => `map/${m}`,
   animal: (a: Animal, eat: boolean) => `animals/${a}${eat ? '_eat' : ''}`,
   good: (g: string) => `goods/${g}`,
-  dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep') => `dog/${pose}`,
+  dog: (pose: 'wave' | 'point' | 'happy' | 'sad' | 'think' | 'sleep' | (typeof DOG_RUN)[number]) => `dog/${pose}`,
 };
 
 /** Дикая земля закрытых участков (листы wild_*.png); камень — с листа farm_land. */
@@ -85,9 +88,9 @@ export const WILD_ART = ['tree_oak', 'tree_pine', 'tree_birch', 'stump', 'grass_
 /** Чего на листах ещё нет (docs/ART-TODO.md). */
 export const WILD_TODO = ['rocks'] as const;
 
-/** Грузовик заказов (лист farm_animals): нарисован носом влево, вправо — отражение. */
+/** Прежний грузовик (лист farm_animals), запасной: нарисован носом влево, вправо — отражение. */
 export const TRUCK_ART = 'buildings/truck';
-/** Лист truck.png ещё не пришёл (docs/ART-TODO.md): вправо, к камере, от камеры; влево — отражение «вправо». */
+/** Грузовик по направлениям: вправо, к камере, от камеры; влево — отражение «вправо». */
 export const TRUCK = { right: 'buildings/truck_right', down: 'buildings/truck_down', up: 'buildings/truck_up' } as const;
 
 /** Стройка (лист build_site.png): начало и почти готовый каркас. */

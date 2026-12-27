@@ -144,6 +144,8 @@ export interface WhiteOpts {
   zones?: readonly (Box & { ground: number; solid?: boolean })[];
   /** Тень на земле зеленоватая (под травой), а не тёплая. */
   green?: boolean;
+  /** Своя ширина каймы: у светлой шерсти со светлым контуром широкая съела бы краску. */
+  fringe?: number;
 }
 
 /** Ширина каймы, где краска смешана с белым фоном, px (мягкий край травы под постройкой). */
@@ -158,7 +160,7 @@ const FRINGE_SMALL = 3;
  * прозрачность («белое → прозрачное»), внутрь идём, пока не встретили непрозрачную краску: тёмный контур не пускает
  * дальше, поэтому белая шерсть и перья целы. С `shadow` так же разбирается мягкая тень на земле любой ширины.
  */
-function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes, hole = HOLE, zones, green }: WhiteOpts) {
+function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: number, h: number, { shadow, holes, hole = HOLE, zones, green, fringe = FRINGE }: WhiteOpts) {
   const white = (p: number) => Math.min(src[p * 4], src[p * 4 + 1], src[p * 4 + 2]) > 243;
   const mask = new Uint8Array(w * h);
   // Объект под пикселем: 0 — нет, иначе номер в zones + 1.
@@ -188,7 +190,7 @@ function unmixWhite(data: Uint8Array, src: Uint8Array, isBg: Uint8Array, w: numb
         const [r, g, b] = [src[q * 4], src[q * 4 + 1], src[q * 4 + 2]];
         const small = seen[p] === 2;
         const soft = shadow && !small && ground(q) && Math.min(r, g, b) > 125 && (green ? Math.max(r, g, b) - Math.min(r, g, b) < 50 : r >= g - 6 && g >= b - 6 && r - b < 75);
-        if (step >= (small ? FRINGE_SMALL : FRINGE) && !soft) continue;
+        if (step >= (small ? Math.min(fringe, FRINGE_SMALL) : fringe) && !soft) continue;
         const k = Math.min(1, soft ? ((255 - (r + g + b) / 3) / 255) * 1.15 : (1 - Math.min(r, g, b) / 255) * 1.12);
         seen[q] = seen[p];
         data[q * 4 + 3] = src[q * 4 + 3];
@@ -531,6 +533,59 @@ export function cutGrass(img: Img): Img {
   const out = new Uint8Array((x1 - x0 + 1) * (y1 - y0 + 1) * 4);
   for (let y = y0; y <= y1; y++) out.set(data.subarray((y * w + x0) * 4, (y * w + x1 + 1) * 4), (y - y0) * (x1 - x0 + 1) * 4);
   return { data: out, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+/**
+ * Убрать нарисованные линии земли: полоски не толще `thick` px и длиннее `long` px — и их продолжение под лапами
+ * (на `reach` px в стороны). Сами предметы толще — их не трогает.
+ */
+export function cutLines(img: Img, thick = 8, long = 24, reach = 90): Img {
+  const { width: w, height: h } = img;
+  const data = img.data.slice();
+  const thin = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++)
+    for (let y = 0; y < h; y++) {
+      let e = y;
+      while (e < h && img.data[(e * w + x) * 4 + 3] > 0) e++;
+      if (e > y && e - y <= thick) for (let k = y; k < e; k++) thin[k * w + x] = 1;
+      y = e;
+    }
+  // Полоска целиком: тонкие столбики, стоящие рядом.
+  const { labels, count } = label(thin, w, h);
+  const lines = Array.from({ length: count + 1 }, () => ({ l: w, r: -1, t: h, b: -1 }));
+  for (let p = 0; p < labels.length; p++) {
+    if (!labels[p]) continue;
+    const [o, x, y] = [lines[labels[p]], p % w, Math.floor(p / w)];
+    [o.l, o.r, o.t, o.b] = [Math.min(o.l, x), Math.max(o.r, x), Math.min(o.t, y), Math.max(o.b, y)];
+  }
+  for (const o of lines) {
+    if (o.r - o.l < long || o.b - o.t > thick) continue;
+    for (let y = o.t; y <= Math.min(h - 1, o.b + 3); y++) for (let x = Math.max(0, o.l - reach); x <= Math.min(w - 1, o.r + reach); x++) data[(y * w + x) * 4 + 3] = 0;
+  }
+  return { data, width: w, height: h };
+}
+
+/** Кадры одного движения — в одинаковых рамках: нижний край непрозрачного у всех на нижней кромке, середина тела — посередине. */
+export function alignFrames(frames: readonly Img[]): Img[] {
+  const at = frames.map((f) => {
+    const [l, t, r, b] = opaqueBox(f);
+    let [sum, n] = [0, 0];
+    for (let p = 0; p < f.width * f.height; p++) if (f.data[p * 4 + 3] >= OPAQUE) (sum += p % f.width), n++;
+    return { mid: Math.round(sum / n), l: Math.round(l * f.width), t: Math.round(t * f.height), r: Math.round(r * f.width), b: Math.round(b * f.height) };
+  });
+  const half = Math.max(...at.map((a) => Math.max(a.mid - a.l, a.r - a.mid))) + 2;
+  const h = Math.max(...at.map((a) => a.b - a.t)) + 2;
+  return frames.map((f, i) => {
+    const data = new Uint8Array(half * 2 * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < half * 2; x++) {
+        const [fx, fy] = [x + at[i].mid - half, y + at[i].b - h];
+        if (fx < 0 || fy < 0 || fx >= f.width) continue;
+        const p = (fy * f.width + fx) * 4;
+        data.set(f.data.subarray(p, p + 4), (y * half * 2 + x) * 4);
+      }
+    return { data, width: half * 2, height: h };
+  });
 }
 
 /** Один масштаб на лист: наибольшая сторона самого крупного объекта становится `size` (не увеличиваем). */

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES } from '../src/data/buildings';
 import sharp from 'sharp';
 import { opaqueBox } from '../scripts/art/slice';
-import { ANIMALS, SITE_ART, ART, artBox, CROPS, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, TRUCK, WILD_ART, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
+import { ANIMALS, SITE_ART, ART, artBox, CROPS, DOG_RUN, ICONS, ICONS_TODO, itemArtName, UI_PARTS, UI_TODO, TRUCK, WILD_ART, WILD_TODO, pickMode, totalBytes, wantsPreview } from '../src/ui/art';
 import { ART_SHEETS, EXPECTED_ART, sheetArtNames } from '../src/ui/artSheets';
 
 const md = readFileSync(new URL('../docs/ART.md', import.meta.url), 'utf8');
@@ -82,7 +82,8 @@ describe('art-src/manifest.json = docs/ART.md', () => {
       ...(['forest_plot', 'sign_wood', 'bush', 'rock', 'fence_h', 'fence_v'] as const).map(ART.map),
       ...WILD_ART.map((n) => `map/${n}`),
       ...ANIMALS.flatMap((a) => [ART.animal(a, false), ART.animal(a, true)]),
-      ...(['wave', 'point', 'happy', 'sad', 'think', 'sleep'] as const).map(ART.dog),
+      ...(['wave', 'point', 'happy', 'sad', 'think', 'sleep', ...DOG_RUN] as const).map(ART.dog),
+      ...Object.values(TRUCK),
     ];
     for (const n of used) expect(EXPECTED_ART).toContain(n);
   });
@@ -96,10 +97,6 @@ describe('art-src/manifest.json = docs/ART.md', () => {
     for (const n of WILD_TODO) {
       expect(todo).toContain(`\`${n}\``);
       expect(EXPECTED_ART).not.toContain(`map/${n}`);
-    }
-    for (const n of Object.values(TRUCK)) {
-      expect(todo).toContain(`\`${n.split('/')[1]}\``);
-      expect(EXPECTED_ART).not.toContain(n);
     }
     // Растения, товары, животные и стройка: картинка есть на листах или имя — в промпте ART-TODO.
     for (const n of [...GOODS.map((g) => (isCrop(g) ? ART.crop(g) : ART.good(g))), ...SITE_ART]) {

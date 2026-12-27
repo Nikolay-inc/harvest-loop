@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } f
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { ART_SHEETS, type ArtSheet } from '../src/ui/artSheets';
-import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, opaqueBox, seamScore, sheetScale, trim, type Found, type Img } from './art/slice';
+import { alignFrames, cropObject, cutGlow, cutGrass, cutLines, ensureAlpha, findObjects, groupRows, mirrorTile, opaqueBox, seamScore, sheetScale, trim, type Found, type Img } from './art/slice';
 
 const WEBP = { quality: 86, alphaQuality: 100, effort: 5 } as const;
 /** Шов плитки, после которого она укладывается зеркально (seamScore). */
@@ -130,7 +130,8 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   const zones = sheet.ground
     ? findObjects(ensureAlpha(raw).img, { expected: names.length }).objects.map((o, i) => ({ ...o, ground: o.y + o.h * (sheet.grounds?.[names[i]] ?? sheet.ground!), solid: sheet.solid?.includes(names[i]) }))
     : undefined;
-  const { img, kind } = ensureAlpha(raw, { ...sheet, zones });
+  const { img: clean, kind } = ensureAlpha(raw, { ...sheet, zones });
+  const img = sheet.frames ? cutLines(clean) : clean;
   if (kind !== 'alpha') {
     console.warn(
       kind === 'checker'
@@ -159,8 +160,10 @@ async function cutSheet(sheet: ArtSheet, file: string, outRoot: string, debugDir
   clearOld(dir, Object.keys(sheet.big ?? {}).map((n) => `${n}_big`));
   const scale = sheetScale(objects, size);
   let bytes = 0;
+  const cuts = objects.map((o) => cropObject(img, labels, o));
+  if (sheet.frames) cuts.splice(0, cuts.length, ...alignFrames(cuts));
   for (let i = 0; i < objects.length; i++) {
-    const cut = cropObject(img, labels, objects[i]);
+    const cut = cuts[i];
     bytes += await writeWebp(join(dir, `${names[i]}.webp`), sheet.noGrass?.includes(names[i]) ? cutGrass(cut) : cut, scale);
     const large = sheet.big?.[names[i]];
     if (large) bytes += await writeWebp(join(dir, `${names[i]}_big.webp`), cut, Math.min(1, large / Math.max(cut.width, cut.height)));

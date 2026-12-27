@@ -2,7 +2,7 @@
 // соринки, фон без прозрачности и «шахматка», один масштаб на лист.
 
 import { describe, expect, it } from 'vitest';
-import { cropObject, cutGlow, cutGrass, ensureAlpha, findObjects, groupRows, mirrorTile, readingOrder, seamScore, sheetScale, transparentShare, trim, type Img } from '../scripts/art/slice';
+import { alignFrames, cropObject, cutGlow, cutGrass, cutLines, ensureAlpha, findObjects, groupRows, mirrorTile, opaqueBox, readingOrder, seamScore, sheetScale, transparentShare, trim, type Img } from '../scripts/art/slice';
 
 type RGBA = [number, number, number, number];
 
@@ -259,5 +259,33 @@ describe('предмет в сиянии на белом листе', () => {
     const out = trim(cutGlow(make(), 'drop'));
     expect(out.width).toBeLessThan(40);
     expect(out.width).toBe(out.height);
+  });
+});
+
+describe('кадры бега (лист dog_run)', () => {
+  const box = (img: Img, x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) img.data.set([200, 140, 60, 255], (y * img.width + x) * 4);
+  };
+  const blank = (width: number, height: number): Img => ({ data: new Uint8Array(width * height * 4), width, height });
+  const alpha = (img: Img, x: number, y: number) => img.data[(y * img.width + x) * 4 + 3];
+  it('линия земли убирается вместе с куском под лапой, пёс цел', () => {
+    const img = blank(200, 80);
+    box(img, 80, 20, 120, 62);
+    box(img, 20, 60, 180, 63);
+    const out = cutLines(img);
+    expect([alpha(out, 40, 61), alpha(out, 160, 61), alpha(out, 100, 61)]).toEqual([0, 0, 0]);
+    expect([alpha(out, 100, 58), alpha(out, 81, 21)]).toEqual([255, 255]);
+  });
+  it('кадры — в одинаковых рамках, лапы на нижней кромке, тело посередине', () => {
+    const [a, b] = [blank(60, 50), blank(90, 70)];
+    box(a, 10, 10, 40, 40);
+    box(b, 30, 5, 80, 45);
+    const out = alignFrames([a, b]);
+    expect([out[0].width, out[0].height]).toEqual([out[1].width, out[1].height]);
+    for (const f of out) {
+      const [l, , r, bottom] = opaqueBox(f);
+      expect(bottom).toBe(1);
+      expect(l + r).toBeCloseTo(1, 1);
+    }
   });
 });

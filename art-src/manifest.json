@@ -1458,6 +1458,68 @@
       "holes": true,
       "hole": 60,
       "ground": 0.9
+    },
+    {
+      "file": "buildings/truck_right.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "buildings",
+      "names": [
+        "truck_right"
+      ],
+      "size": 400,
+      "holes": true,
+      "hole": 6,
+      "ground": 0.9
+    },
+    {
+      "file": "buildings/truck_down.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "buildings",
+      "names": [
+        "truck_down"
+      ],
+      "size": 320
+    },
+    {
+      "file": "buildings/truck_up.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "buildings",
+      "names": [
+        "truck_up"
+      ],
+      "size": 320
+    },
+    {
+      "file": "dog/dog_run.png",
+      "kind": "sprites",
+      "grid": [
+        4,
+        1
+      ],
+      "folder": "dog",
+      "names": [
+        "run_1",
+        "run_2",
+        "run_3",
+        "run_4"
+      ],
+      "size": 220,
+      "frames": true,
+      "holes": true,
+      "hole": 250,
+      "fringe": 1
     }
   ]
 }

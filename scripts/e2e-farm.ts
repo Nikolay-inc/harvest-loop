@@ -1508,26 +1508,18 @@ try {
       const lane = [[23, 11], [23, 10], [23, 9], [24, 9], [25, 9]].map(([x, y], i) => ({ id: `b${i + 1}`, type: 'path', x, y, lv: 1, t0: 0 }));
       const page = await open(size, { ...emptySave(), level: 12, buildings: [...lane, { id: 's9', type: 'orders', x: 24, y: 8, lv: 1, t0: 0 }] } as any);
       for (const full of [false, true]) {
-        const name = full ? 'с листом' : 'без листа';
+        const name = full ? 'все виды' : 'только сбоку';
         const out = await page.evaluate(
           async (full) => {
             const g = (window as any).game;
             const s = g.scene.getScene('Farm');
             const W = s.world;
             W.centerOn(24.5, 10, 540, 960);
-            if (full) {
-              // Листа truck.png ещё нет: вместо него простые рисунки, проверяется только езда.
-              const draw = (key: string, back: boolean) => {
-                const q = s.add.graphics();
-                q.fillStyle(0x4a2e1b).fillRoundedRect(0, 0, 120, 150, 22).fillStyle(0xe8423f).fillRoundedRect(6, 6, 108, 138, 18);
-                q.fillStyle(back ? 0xd99b55 : 0xbfe6f5).fillRoundedRect(20, back ? 26 : 34, 80, back ? 70 : 40, 8);
-                q.fillStyle(back ? 0xb0201c : 0xfff3b0).fillCircle(26, 116, 11).fillCircle(94, 116, 11).generateTexture(key, 120, 150).destroy();
-              };
-              draw('t:down', false);
-              draw('t:up', true);
-              W.truckViews = () => ({ down: 't:down', up: 't:up' });
-            }
+            // Без видов спереди и сзади грузовик не сворачивает с главной дороги.
+            const views = W.truckViews;
+            if (!full) W.truckViews = () => null;
             const { driveable } = await (0, eval)(`import('/src/farm/route.ts')`);
+            const { artBox } = await (0, eval)(`import('/src/ui/art.ts')`);
             const ok = driveable(s.save, full);
             const rnd = Math.random;
             Math.random = () => 0.1; // слева направо
@@ -1538,7 +1530,7 @@ try {
             const c = W.root.list.find((o: any) => !before.has(o) && o.type === 'Container');
             const img = c.list[1].list[0];
             const side = img.texture.key;
-            const r = { grass: 0, jump: 0, jerk: 0, looks: [] as string[], min: 1, wrong: 0, stop: [] as number[], puffs: 0, gone: false };
+            const r = { size: {} as Record<string, number>, sway: 0, off: 0, grass: 0, jump: 0, jerk: 0, looks: [] as string[], min: 1, wrong: 0, stop: [] as number[], puffs: 0, gone: false };
             let [x, y, v] = [c.x, c.y, NaN];
             // Шаги без отрисовки: проверяется езда, а не картинка.
             const step = () => s.sys.step(((window as any).hlNow += 16), 16);
@@ -1552,7 +1544,12 @@ try {
               r.jump = Math.max(r.jump, now);
               if (!Number.isNaN(v)) r.jerk = Math.max(r.jerk, Math.abs(now - v));
               const flat = img.texture.key === side;
-              const look = flat ? (c.list[1].scaleX < 0 ? 'right' : 'left') : img.texture.key.slice(2);
+              const look = flat ? (c.list[1].scaleX > 0 ? 'right' : 'left') : img.texture.key.split('_').pop();
+              // Колёса стоят на дороге, качается только кузов; размер — по непрозрачной части.
+              const [bl, , br, bb] = artBox(img.texture.key.slice(4));
+              r.size[look] = Math.round((br - bl) * img.displayWidth);
+              r.off = Math.max(r.off, Math.abs(img.y + (bb - img.originY) * img.displayHeight));
+              r.sway = Math.max(r.sway, -c.list[1].list[1].y);
               if (look !== r.looks[r.looks.length - 1]) r.looks.push(look);
               const squash = Math.abs(c.list[1].scaleX);
               r.min = Math.min(r.min, squash);
@@ -1568,6 +1565,7 @@ try {
               [x, y, v] = [c.x, c.y, now];
             }
             r.gone = !c.active;
+            W.truckViews = views;
             return r;
           },
           full,
@@ -1577,23 +1575,91 @@ try {
         expect(!out.wrong && out.looks.join() === (full ? 'right,up,right,left,down,right' : 'right'), `${w}: ${name} — рисунок по ходу: ${out.looks}`);
         expect(out.stop.join() === (full ? '24,9' : '24,12'), `${w}: ${name} — встал у доски: ${out.stop}`);
         expect(out.puffs > 2, `${w}: ${name} — пыль при старте`);
+        expect(out.off < 0.5 && out.sway > 0.5 && out.sway <= 2, `${w}: ${name} — колёса на дороге, кузов качается до ${out.sway.toFixed(1)}`);
+        if (full) expect(out.size.right === out.size.left && out.size.up === out.size.down && out.size.right > 170 && out.size.right < 220 && out.size.up < 80, `${w}: размер на поворотах один: ${JSON.stringify(out.size)}`);
         if (full) expect(out.min > 0.8 && out.min < 0.88, `${w}: доворот сжимает кузов до ${out.min.toFixed(2)}`);
-        // Снимки: на ходу и у доски.
-        await page.evaluate(() => {
-          const rnd = Math.random;
-          Math.random = () => 0.1;
-          (window as any).game.scene.getScene('Farm').world.drive({ type: 'orders', x: 24, y: 8 }, (_a: unknown, done: () => void) => ((window as any).hlGo = done));
-          Math.random = rnd;
-        });
-        const skip = (ms: number) => page.evaluate((ms) => { const w = window as any; for (let k = 0; k < ms; k += 16) w.game.scene.getScene('Farm').sys.step((w.hlNow += 16), 16); }, ms);
-        await skip(full ? 5700 : 4300);
-        await shot(page, `truck-${full ? 'full' : 'road'}-1-${w}`);
-        await skip(5000);
-        await page.evaluate('window.hlGo()');
-        await skip(500);
-        await shot(page, `truck-${full ? 'full' : 'road'}-2-${w}`);
-        await skip(9000);
       }
+      // Снимки: грузовик в каждую сторону — кадр посреди прямого отрезка.
+      const near = async (name: string) => {
+        const at = await page.evaluate(() => {
+          const w = window as any;
+          const s = w.game.scene.getScene('Farm');
+          const p = s.world.toScreen(w.hlCar.x, w.hlCar.y);
+          const cam = s.cameras.main;
+          const box = w.game.canvas.getBoundingClientRect();
+          return { x: box.x + ((p.x - cam.worldView.x) / cam.worldView.width) * box.width, y: box.y + ((p.y - cam.worldView.y) / cam.worldView.height) * box.height };
+        });
+        await shot(page, name);
+        const file = `${OUT}/farm-${name}-near.png`;
+        await page.screenshot({ path: file, clip: { x: Math.max(0, Math.min(w - 220, at.x - 110)), y: at.y - 130, width: 220, height: 190 } });
+        if (w === 430) copyFileSync(file, `artifacts/e2e/${name.replace(/-\d+$/, '')}.png`);
+      };
+      await page.evaluate(() => {
+        const w = window as any;
+        const W = w.game.scene.getScene('Farm').world;
+        const rnd = Math.random;
+        Math.random = () => 0.1;
+        const before = new Set(W.root.list);
+        W.drive({ type: 'orders', x: 24, y: 8 }, (_a: unknown, done: () => void) => done());
+        Math.random = rnd;
+        w.hlCar = W.root.list.find((o: any) => !before.has(o) && o.type === 'Container');
+      });
+      for (const dir of ['right', 'up', 'left', 'down'])  {
+        const seen = await page.evaluate((dir) => {
+          const w = window as any;
+          const s = w.game.scene.getScene('Farm');
+          const cab = w.hlCar.list[1];
+          for (let k = 0, n = 0; k < 2500 && w.hlCar.active; k++) {
+            s.sys.step((w.hlNow += 16), 16);
+            const key = cab.list[0].texture.key.split('_').pop();
+            const p = s.world.toScreen(w.hlCar.x, w.hlCar.y);
+            n = (key === 'right' ? (cab.scaleX > 0 ? 'right' : 'left') : key) === dir && Math.abs(cab.scaleX) === 1 && p.x > 200 && p.x < 880 ? n + 1 : 0;
+            if (n > 14) return true;
+          }
+          return false;
+        }, dir);
+        expect(seen, `${w}: грузовик едет: ${dir}`);
+        if (seen) await near(`truck-${dir}-${w}`);
+      }
+      // Пёс бежит на лапах: кадры меняются, картинка не подпрыгивает и не наклоняется.
+      for (const left of [false, true]) {
+        const dog = await page.evaluate((left) => {
+          const w = window as any;
+          const s = w.game.scene.getScene('Farm');
+          s.world.root.list.filter((o: any) => o === w.hlCar).forEach((o: any) => o.destroy());
+          const rnd = Math.random;
+          Math.random = () => (left ? 0.1 : 0.9);
+          s.world.stroll();
+          Math.random = rnd;
+          const c = (w.hlCar = s.world.root.list.find((o: any) => o.name === 'dog_run'));
+          const pic = c.list[1];
+          const [y, x0, keys] = [c.y, c.x, new Set<string>()];
+          let hop = 0;
+          for (let k = 0; k < 1200; k++) {
+            s.sys.step((w.hlNow += 16), 16);
+            keys.add(pic.texture.key);
+            hop = Math.max(hop, Math.abs(c.y - y) + Math.abs(pic.y) + Math.abs(pic.angle));
+            const p = s.world.toScreen(c.x, c.y);
+            if (p.x > 480 && p.x < 600) break;
+          }
+          return { keys: keys.size, hop, ok: pic.originY === 1 && pic.flipX === left && (left ? c.x < x0 : c.x > x0) };
+        }, left);
+        expect(dog.keys === 4 && !dog.hop && dog.ok, `${w}: пёс бежит ${left ? 'влево' : 'вправо'}: кадров ${dog.keys}, прыжков ${dog.hop}`);
+        await near(`dog-run-${left ? 'left' : 'right'}-${w}`);
+        const gone = await page.evaluate(() => { const w = window as any; for (let k = 0; k < 2600 && w.hlCar.active; k++) w.game.scene.getScene('Farm').sys.step((w.hlNow += 16), 16); return !w.hlCar.active; });
+        expect(gone, `${w}: пёс убежал`);
+      }
+      // Нет кадров бега — вместо пса едет грузовик.
+      const swap = await page.evaluate(() => {
+        const s = (window as any).game.scene.getScene('Farm');
+        const has = s.textures.exists;
+        s.textures.exists = (k: string) => !k.startsWith('art:dog/run') && has.call(s.textures, k);
+        const n = s.world.root.list.length;
+        s.world.stroll();
+        delete s.textures.exists;
+        return s.world.root.list.length === n + 1 && !s.world.root.list.some((o: any) => o.name === 'dog_run');
+      });
+      expect(swap, `${w}: без кадров бега пса нет — едет грузовик`);
       await page.context().close();
     });
     await Promise.all(truck);
