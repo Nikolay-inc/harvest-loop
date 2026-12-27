@@ -83,6 +83,11 @@ const TIP_FADE = 200;
 const INVITE = { after: 60, stay: 9, again: 180 };
 /** Палец сдвинулся дальше — это прокрутка, а не тап. */
 const SLOP = 14;
+/** Панели на ферме: ширина колонки боковых кнопок и низ полосы под шапкой (от верхнего ряда счётчиков). */
+const SIDE = 40 + 2 * 68;
+const RANK_LOW = 160;
+/** Пёс над нижним краем экрана вместе с облачком. */
+const DOG_UP = 376;
 const LONG_PRESS = 380;
 /** После стольких попыток подряд без толку урок перетаскивания отпускает игрока. */
 const LESSON_TRIES = 4;
@@ -249,7 +254,7 @@ export class FarmScene extends Phaser.Scene {
     this.rowY = rowY;
     this.toastY = rowY - 220;
     this.homeY = (topY + 150 + rowY - 20) / 2;
-    this.touring = false;
+    this.touring = this.dogOut = false;
     if (this.save.buildings.some((b) => b.t0 > farmNow() + 24 * 3600_000 || B.buildLeft(b, farmNow()) > 24 * 3600_000)) SaveService.update((d) => void F.healClock(d, farmNow()));
 
     this.world = new FarmWorld(this, this.view);
@@ -257,6 +262,7 @@ export class FarmScene extends Phaser.Scene {
     this.world.sync(this.save, farmNow());
     this.signs();
     this.world.setUpgrade(A.nextUpgrade(this.save));
+    this.world.setFrame(() => this.frame(topY));
     if (lastCam) this.world.moveTo(lastCam.x, lastCam.y, lastCam.scale);
     else this.world.home(W / 2, this.homeY);
     this.listen();
@@ -926,15 +932,27 @@ export class FarmScene extends Phaser.Scene {
     this.levelsBtn.x = this.playBtn.x - half - gap - r;
   }
 
+  /**
+   * Место для карты между шапкой, колонками кнопок и низом: до упора прокрученная карта целиком внутри (farm/edges.ts).
+   * Низ зависит от того, что там сейчас: «Играть», пёс или инструменты стройки с подсказкой про дорогу.
+   */
+  private frame(topY: number) {
+    const v = this.view;
+    const low = this.mode === 'build' ? (this.roadHint ? 225 : 116) : 30;
+    // На широком экране слева и справа от колонок есть место для целой постройки — там кнопки ничего не закрывают.
+    const side = -v.x > 3 * CELL ? 0 : 1;
+    return { x0: side ? SIDE : v.x, y0: topY + RANK_LOW, x1: side ? W - SIDE : v.x + v.w, y1: Math.min(this.rowY - low, this.dogOut ? this.dogY - DOG_UP : Infinity) };
+  }
+
   /** Что закрывает карту: шапка, боковые кнопки, «Играть» и пёс. */
   private covered(): Rect[] {
     const round = [this.shopBtn, this.garageBtn, this.questBtn, this.buildBtn, this.gearBtn, this.gift, this.passBtn, this.levelsBtn, ...this.extra.values()].filter((b): b is RoundButton => !!b && b.visible);
     const v = this.view;
     return [
-      { x: v.x, y: v.y, w: v.w, h: this.shopBtn.y - 80 - v.y },
+      { x: v.x, y: v.y, w: v.w, h: this.rank.left.y - 112 + RANK_LOW - v.y },
       ...round.map((b) => around(b)!),
       around(this.playBtn)!,
-      ...(this.dogOut ? [{ x: this.dog.x - 150, y: this.dogY - 340, w: 300, h: 340 }] : []),
+      ...(this.dogOut ? [{ x: this.dog.x - 150, y: this.dogY - DOG_UP, w: 300, h: DOG_UP }] : []),
     ];
   }
 
@@ -1173,15 +1191,24 @@ export class FarmScene extends Phaser.Scene {
       const s = F.sizeOf(b);
       return c.x >= b.x && c.x < b.x + s && c.y >= b.y - (flat(b) ? 0 : s * 0.4) && c.y < b.y + s;
     });
+    // Пузырь — поверх всего: тап по нему — тап по его постройке, даже если он висит над чужими клетками.
+    const bubble = (bed: boolean, reach: (r: number) => number) => {
+      let best: { b: Building; far: number } | null = null;
+      for (const b of this.mode === 'play' ? d.buildings : []) {
+        const q = (b.type === 'bed') === bed && this.world.bubblePoint(b.id);
+        const far = q ? Math.hypot(q.x - x, q.y - y) : Infinity;
+        if (q && far < reach(q.r) && far < (best?.far ?? Infinity)) best = { b, far };
+      }
+      return best?.b;
+    };
+    const exact = bubble(false, (r) => r);
+    if (exact) return exact;
     // Клетка под пальцем важнее крыши соседа.
     const own = hits.find((b) => c.y >= b.y);
-    if (this.mode === 'play' && !(own && this.world.bubblePoint(own.id))) {
-      // Пузырь висит над чужими клетками — тап по нему собирает свою постройку (грядки — только по клетке).
-      const bubble = d.buildings.find((b) => {
-        const q = b.type === 'bed' ? undefined : this.world.bubblePoint(b.id);
-        return q && Math.hypot(q.x - x, q.y - y) < 62 * this.world.scale;
-      });
-      if (bubble) return bubble;
+    if (!(own && this.world.bubblePoint(own.id))) {
+      // Чуть мимо пузыря — тоже он. Пузырь грядки висит над соседней: та важнее, если под пальцем и сама грядка.
+      const near = bubble(false, (r) => Math.max(r, 62 * this.world.scale)) ?? (own?.type === 'bed' ? undefined : bubble(true, (r) => r));
+      if (near) return near;
     }
     return own ?? hits.sort((a, b) => b.y + F.sizeOf(b) - a.y - F.sizeOf(a))[0] ?? null;
   }

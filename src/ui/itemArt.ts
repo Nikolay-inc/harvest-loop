@@ -749,6 +749,14 @@ export function itemLook(scene: Phaser.Scene, t: ItemType): ItemLook {
   return { key, scale: 1, originX: 0.5, originY: (side * (1 + TOP)) / h };
 }
 
+/** На сколько точек карты предмет поднимается над нижним краем своих клеток: по непрозрачной части картинки. */
+export function itemRise(scene: Phaser.Scene, t: ItemType): number {
+  const look = itemLook(scene, t);
+  const name = itemArtName(t);
+  const top = def(t).kind !== 'bed' && look.key === artKey(name) ? artBox(name)[1] : 0;
+  return (look.originY - top) * scene.textures.get(look.key).getSourceImage().height * look.scale;
+}
+
 /** Стройка кодом: в начале — фундамент, доски и ограждение; дальше — каркас с лесами. */
 const SITE: Record<1 | 2, (p: Pen) => void> = {
   1: (p) => {

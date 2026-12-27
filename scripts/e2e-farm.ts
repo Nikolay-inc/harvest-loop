@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { createServer } from 'vite';
 import { solve, type MarketData } from '../src/core/market';
 import { def, ITEM_TYPES, shopItemsAt } from '../src/data/buildings';
-import { PLOT_LEVELS } from '../src/farm/map';
+import { MAP_COLS, MAP_ROWS, PLOT_LEVELS } from '../src/farm/map';
 import { xpFor } from '../src/farm/farm';
 import { BARN, GOODS, PRICE, STALL, type Good } from '../src/data/goods';
 import { dailyGood } from '../src/farm/chain';
@@ -34,13 +34,15 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors: string[] = [];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date, chrome = browser): Promise<Page> {
+async function open(size: (typeof SIZES)[number], save: SaveData, lang = 'ru', query = '&coach=off', date?: Date, chrome = browser, safe = ''): Promise<Page> {
   // Подарок за вход уже взят: окно не мешает остальным проверкам.
   if (!date) save = { ...save, daily: { ...save.daily, day: dayKey(Date.now()), streak: 1 } };
   // Карточка «Новое на ферме» и метки «NEW» — только в своей части (unlocks).
   if (!query.includes('&unlocks')) save = { ...save, unlocksSeenLevel: save.level, shopSeen: shopItemsAt(save.level) };
   const ctx = await chrome.newContext({ viewport: size, locale: 'ru-RU' });
   await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify(save));
+  // Вырез и полоска «домой», CSS-точки: «верх,право,низ,лево» — тем же путём, что отступы Android.
+  if (safe) await ctx.addInitScript((v) => { (window as any).AndroidInsets = { get: () => v }; }, safe);
   const page = await ctx.newPage();
   if (date) await page.clock.setFixedTime(date);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -144,7 +146,7 @@ const onBorder = () => {
   s.children.list.forEach((o: any) => walk(o, null));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `map`, `frames`, `scroll`, `truck`, `chest`, `unlocks`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `map`, `edges`, `frames`, `scroll`, `truck`, `chest`, `unlocks`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -626,6 +628,128 @@ try {
       await rich.context().close();
     });
     if (only('map').length) map.push(wholeMap());
+    // Края карты: прокрутили до упора — постройки, пузыри и таблички целиком между шапкой, колонками кнопок и низом.
+    const EDGES = [
+      { width: 375, height: 667, safe: '0,0,0,0' },
+      { width: 393, height: 852, safe: '59,0,34,0' },
+      { width: 1024, height: 1366, safe: '24,0,20,0' },
+    ];
+    const edges = (only('edges').length ? EDGES : []).map(async ({ safe, ...size }) => {
+      const w = size.width;
+      const d: SaveData = { ...emptySave(), level: 960, coins: 5000, farmerSeen: 999, barn: { wheat: 20, grass: 20 } } as SaveData;
+      d.plots = PLOT_LEVELS.map(() => true);
+      d.buildings = d.buildings.filter((b) => ['house', 'barn', 'stall', 'orders'].includes(b.type));
+      const [right, low] = [MAP_COLS, MAP_ROWS];
+      const add = (id: string, type: string, x: number, y: number, more = {}) => d.buildings.push({ id, type, x, y, lv: 1, t0: 0, ...more });
+      const done = (g: string) => ({ jobs: [{ g, n: 2, end: 1 }] });
+      for (const [side, y] of [['top', 0], ['low', low - 2]] as const) {
+        add(`${side}-coop`, 'coop', 21, y);
+        add(`${side}-cow`, 'cowshed', 23, y, done('milk'));
+        add(`${side}-mill`, 'mill', 25, y, { lv: 5, ...done('flour') });
+        for (let i = 0; i < 3; i++) add(`${side}-bed${i}`, 'bed', 27 + i, side === 'top' ? 0 : low - 1, { crop: 'wheat', t0: 1 });
+      }
+      add('low-site', 'sheepfold', 19, low - 2, { build: { from: Date.now(), end: Date.now() + 3_600_000 } });
+      add('left-coop', 'coop', 0, 9);
+      add('right-coop', 'coop', right - 2, 9);
+      add('left-bed', 'bed', 0, 7, { crop: 'wheat', t0: 1 });
+      add('right-bed', 'bed', right - 1, 7, { crop: 'wheat', t0: 1 });
+      const page = await open(size, d, 'ru', '&coach=off&rc=build_time_mult:1', undefined, browser, safe);
+      /** Рамки на экране, точки раскладки: всё, что стоит у края (ids), и панели. */
+      const look = (ids: string[]) =>
+        page.evaluate((ids) => {
+          const s = (window as any).game.scene.getScene('Farm');
+          const W = s.world;
+          const box = (o: any) => ((b) => ({ x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }))(o.getBounds());
+          const all = (list: any[]) => list.map(box).reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }));
+          const things = ids.map((id) => {
+            const c = W.bubbles.get(id);
+            // Пузырь — от верхней точки покачивания до хвостика; прозрачные поля его картинки не в счёт.
+            const p0 = W.bubblePoint(id);
+            const bubble = p0 && { x0: p0.x - p0.r, y0: p0.y - p0.r - 10 * W.scale, x1: p0.x + p0.r, y1: p0.y + p0.r + 20 * W.scale };
+            const site = W.sites.get(id);
+            const b = s.save.buildings.find((q: any) => q.id === id);
+            const n = b.type === 'bed' ? 1 : 2;
+            const [p, q] = [W.toScreen(b.x * 132, b.y * 132), W.toScreen((b.x + n) * 132, (b.y + n) * 132)];
+            return { id, bubble, seen: !!c?.visible, site: site && box(site.root), cells: { x0: p.x, y0: p.y, x1: q.x, y1: q.y } };
+          });
+          const top = all([...Object.values(s.counters), s.rank.left, s.rank.bar, s.rank.stars, s.rank.chest]);
+          const low = all([s.playBtn, s.levelsBtn]);
+          const round = [s.shopBtn, s.garageBtn, s.questBtn, s.buildBtn, s.gearBtn].map(box);
+          return { things, top, low, round, view: { y0: s.view.safeTop }, scale: W.scale };
+        }, ids);
+      type Rect = { x0: number; y0: number; x1: number; y1: number };
+      const hits = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+      /** Масштаб, середина по клетке и прокрутка до упора — той же функцией, что палец. */
+      const push = (scale: number, x: number, y: number, dx: number, dy: number) =>
+        page.evaluate(([scale, x, y, dx, dy]) => {
+          const W = (window as any).game.scene.getScene('Farm').world;
+          W.zoomAt(540, 960, scale);
+          W.centerOn(x, y, 540, 960);
+          for (let i = 0; i < 40; i++) W.pan(dx * 500, dy * 500);
+        }, [scale, x, y, dx, dy]);
+      for (const [name, scale] of [['min', 0.7], ['mid', 1], ['max', 1.4]] as const) {
+        for (const [side, dy] of [['top', 1], ['bottom', -1]] as const) {
+          const key = side === 'top' ? 'top' : 'low';
+          const ids = ['coop', 'cow', 'mill', 'bed0', 'bed1', 'bed2'].map((q) => `${key}-${q}`).concat(side === 'top' ? [] : ['low-site']);
+          await push(scale, 25, side === 'top' ? 0 : low, 0, dy);
+          await go(page, 66);
+          const q = await look(ids);
+          const bad = q.things.filter((o) => (o.bubble && (hits(o.bubble, q.top) || hits(o.bubble, q.low))) || (o.site && hits(o.site, q.low)) || hits(o.cells, q.top) || hits(o.cells, q.low));
+          const bubbles = q.things.filter((o) => o.bubble);
+          expect(bubbles.length === 6 && bubbles.every((o) => o.seen) && !bad.length, `${w}, ${name}, ${side}: 6 пузырей целиком между панелями: ${JSON.stringify(bad)}`);
+          if (side === 'top') {
+            const gap = Math.min(...bubbles.map((o) => o.bubble!.y0)) - q.top.y1;
+            expect(gap >= 0 && gap < 160, `${w}, ${name}: от шапки до верхнего пузыря ${Math.round(gap)} — рядом, но не под ней`);
+          }
+          await shot(page, `edge-${side}-${name}-${w}`);
+          copyFileSync(`${OUT}/farm-edge-${side}-${name}-${w}.png`, `artifacts/e2e/farm-edge-${side}-${name}-${w}.png`);
+        }
+        for (const [side, x, dx] of [['left', 0, 1], ['right', right, -1]] as const) {
+          await push(scale, x, 9, dx, 0);
+          await go(page, 66);
+          const q = await look([`${side}-coop`, `${side}-bed`]);
+          const bad = q.things.filter((o) => q.round.some((r) => hits(o.cells, r) || (o.bubble && hits(o.bubble, r))));
+          expect(!bad.length && q.things.every((o) => o.seen), `${w}, ${name}, ${side}: боковые кнопки ничего не закрывают: ${JSON.stringify(bad)}`);
+        }
+      }
+      // Тап по пузырю у самого края — то же, что тап по постройке.
+      const tapBubble = async (id: string) => {
+        // Постройка — посередине, вверх — до упора: пузырь не за боковой кнопкой.
+        await push(1, d.buildings.find((b) => b.id === id)!.x + 1, 0, 0, 1);
+        await go(page, 66);
+        const at = await ui(page, `s.world.bubbles.get(${JSON.stringify(id)}).list[0]`);
+        await click(page, at, 700);
+        await shot(page, `edge-tap-${id}-${w}`);
+        return state(page);
+      };
+      let q = await tapBubble('top-coop');
+      expect(!!q.buildings.find((b) => b.id === 'top-coop')!.jobs?.length, `${w}: тап по пузырю курятника покормил кур`);
+      q = await tapBubble('top-cow');
+      expect((q.barn.milk ?? 0) === 2, `${w}: тап по пузырю коровника собрал молоко (${q.barn.milk ?? 0})`);
+      await go(page, 1500);
+      await tapBubble('top-bed1');
+      expect(await page.evaluate(() => (window as any).game.scene.getScene('Farm').bubble?.bed === 'top-bed1'), `${w}: тап по пузырю грядки открыл серп`);
+      // Низ меняется: инструменты стройки и пёс выше кнопки «Уровень» — нижний ряд виден и над ними.
+      const lowest = (hud: string) =>
+        page.evaluate((hud) => {
+          const s = (window as any).game.scene.getScene('Farm');
+          const list = (0, eval)(`(s) => ${hud}`)(s).filter(Boolean).map((o: any) => o.getBounds().top);
+          return { map: s.world.toScreen(0, s.world.content.y1).y, hud: Math.min(...list) };
+        }, hud);
+      await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); s.closeBubble(); s.enterBuild(); });
+      await push(1, 25, low, 0, -1);
+      await go(page, 300);
+      const tools = await lowest('[s.buildUi, s.roadHint]');
+      expect(tools.map <= tools.hud, `${w}: в стройке нижний ряд над инструментами: ${Math.round(tools.map)} ≤ ${Math.round(tools.hud)}`);
+      await shot(page, `edge-build-${w}`);
+      await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); s.exitBuild(); s.dogWait = 0; s.settled = true; s.invite(); });
+      await go(page, 600);
+      await push(1, 25, low, 0, -1);
+      const dog = await lowest('[s.dogOut && s.dog]');
+      expect(dog.map <= dog.hud + 1 && dog.hud < 1e6, `${w}: пёс не закрывает нижний ряд: ${Math.round(dog.map)} ≤ ${Math.round(dog.hud)}`);
+      await shot(page, `edge-dog-${w}`);
+      await page.context().close();
+    });
     // Постройки стоят внутри своих клеток: ферма как у игрока, обычный вид и стройка.
     const foot = only('footprints').map(async (size) => {
       const page = await open(size, richSave());
@@ -1273,7 +1397,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...map, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
+    await Promise.all([...basic, ...land, ...map, ...edges, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {

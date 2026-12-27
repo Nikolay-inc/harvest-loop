@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings';
+import { canUpgrade, def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings';
 import { recipesOf } from '../data/goods';
 import { buildDone, buildLeft, isSite } from '../farm/build';
 import { timeText } from '../farm/time';
@@ -19,7 +19,7 @@ import { BED_LOOK, BED_PLANTS, bedKey, PLANT } from './bedArt';
 import { drawForestTree, houseChimney } from './farmArt';
 import { addGood, drawPlant, type GoodPic } from './goodArt';
 import { OUTLINE } from './icons';
-import { CELL, itemLook, MOUTH, mouthKey, siteLook, tileKey } from './itemArt';
+import { CELL, itemLook, itemRise, MOUTH, mouthKey, siteLook, tileKey } from './itemArt';
 import { addBadge, addDot, addIcon, drawFlower, drawTuft, labelStyle, rng } from './kit';
 import { motionOn } from './motion';
 import { C } from './theme';
@@ -28,6 +28,7 @@ import { dust } from './particles';
 import { TYPE } from './typo';
 import type { ViewRect } from './viewport';
 import { addWild } from './wildArt';
+import { BUBBLE, bubbleAt, contentBox, limits, type Box } from '../farm/edges';
 
 /** Доворот грузовика, мс. */
 const TURN_MS = 150;
@@ -38,8 +39,16 @@ export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.4;
 /** Лес за краем карты, клетки: по бокам и сверху — картинками, дальше (видно только в облёте) — плиткой. */
 const FAR = 9;
+/** До скольких клеток за краем растёт лес картинками: столько видно за верхним рядом на самом мелком масштабе. */
+const WOODS = 7;
 /** Кусок карты, который показывается и прячется целиком, клетки. */
 const CHUNK = 6;
+/** Плашка стройки у нижнего края постройки: размер, на сколько поднята и на сколько всё же свисает. */
+const SITE_PLATE = { w: 212, h: 62, lift: 6, down: 31 };
+/** Улучшенная постройка чуть крупнее. */
+const lookScale = (lv: number) => 1 + 0.04 * (Math.min(MAX_LEVEL, lv) - 1);
+/** Просьба покормить — меньше готового. */
+const bubbleR = (bed: boolean, n: number, ask?: boolean) => (bed ? BUBBLE.bed : ask || n === 1 ? BUBBLE.ask : BUBBLE.done);
 /** Облёт карты, мс: отъезд, пауза, возврат. */
 export const TOUR = { out: 1500, hold: 1000, back: 1200 } as const;
 
@@ -235,20 +244,39 @@ export class FarmWorld {
     }
     const w = (MAP_COLS + FAR * 2 + 20) * CELL;
     const h = 60 * CELL;
-    return [-3.6 * CELL - h / 2, (MAP_ROWS + 3.6) * CELL + h / 2].map((y) => this.put(s.add.tileSprite((MAP_COLS * CELL) / 2, y, w, h, key).setTileScale(1.45), Z.band + 5));
+    return [(0.4 - WOODS) * CELL - h / 2, (MAP_ROWS + WOODS - 0.4) * CELL + h / 2].map((y) => this.put(s.add.tileSprite((MAP_COLS * CELL) / 2, y, w, h, key).setTileScale(1.45), Z.band + 5));
   }
 
-  /** Поставить карту: левый верх контейнера и масштаб — в пределах карты с каймой леса. */
-  moveTo(x: number, y: number, scale = this.scale) {
+  /** Поставить карту: левый верх контейнера и масштаб — в пределах, где ничто не прячется под панелями. */
+  moveTo(x: number, y: number, scale = this.scale, loose = false) {
     this.scale = Phaser.Math.Clamp(scale, ZOOM_MIN, ZOOM_MAX);
-    const s = this.scale * CELL;
-    const v = this.view;
-    const fit = (pos: number, from: number, size: number, a: number, b: number) => {
-      const max = from - a * s;
-      const min = from + size - b * s;
-      return min > max ? (min + max) / 2 : Phaser.Math.Clamp(pos, min, max);
+    const l = limits(this.frame(), this.content, this.scale);
+    if (loose) {
+      // Свободного места стало меньше (пёс ушёл, стройка кончилась), а карта уже за пределом: не дёргаем, только не дальше.
+      [l.x0, l.x1] = [Math.min(l.x0, this.root.x), Math.max(l.x1, this.root.x)];
+      [l.y0, l.y1] = [Math.min(l.y0, this.root.y), Math.max(l.y1, this.root.y)];
+    }
+    this.set(Phaser.Math.Clamp(x, l.x0, l.x1), Phaser.Math.Clamp(y, l.y0, l.y1), this.scale);
+  }
+  /** Свободное место экрана между панелями: до упора прокрученная карта целиком внутри него. */
+  private frame: () => Box = () => ({ x0: this.view.x, y0: this.view.y, x1: this.view.x + this.view.w, y1: this.view.y + this.view.h });
+  setFrame(frame: () => Box) {
+    this.frame = frame;
+  }
+  /** Земля и всё, что из неё торчит: крыши, пузыри, плашки строек. */
+  private content: Box = contentBox(MAP_COLS, MAP_ROWS, CELL, []);
+  private rises = new Map<ItemType, number>();
+  private measure(d: SaveData) {
+    const rise = (t: ItemType) => {
+      let up = this.rises.get(t);
+      if (up === undefined) this.rises.set(t, (up = itemRise(this.scene, t)));
+      return up;
     };
-    this.set(fit(x, v.x, v.w, -1.6, MAP_COLS + 1.6), fit(y, v.y, v.h, -3.2, MAP_ROWS + 3.4), this.scale);
+    this.content = contentBox(MAP_COLS, MAP_ROWS, CELL, d.buildings.map((b) => {
+      const t = typeOf(b);
+      const grows = canUpgrade(t);
+      return { x: b.x, y: b.y, n: sizeOf(b), up: rise(t) * lookScale(b.lv), down: grows ? SITE_PLATE.down : 0, bubble: grows || ['bed', 'trade'].includes(def(t).kind), bed: t === 'bed' };
+    }));
   }
   private set(x: number, y: number, scale: number) {
     const v = this.view;
@@ -258,7 +286,7 @@ export class FarmWorld {
     this.cull();
   }
   pan(dx: number, dy: number) {
-    this.moveTo(this.root.x + dx, this.root.y + dy);
+    this.moveTo(this.root.x + dx, this.root.y + dy, this.scale, true);
   }
   /** Зум вокруг точки экрана. */
   zoomAt(x: number, y: number, scale: number) {
@@ -507,9 +535,9 @@ export class FarmWorld {
     if (!art) this.treeTextures();
     const edge = art ? 0.85 : 0.5;
     let row = 0;
-    for (let y = -4; y <= MAP_ROWS + 4; y += step * 0.8, row++) {
+    for (let y = -WOODS; y <= MAP_ROWS + WOODS; y += step * 0.8, row++) {
       const line = new Map<number, { img: Phaser.GameObjects.Image; depth: number }[]>();
-      for (let x = -4 + (row % 2) * step * 0.5; x <= MAP_COLS + 4; x += step) {
+      for (let x = -WOODS + (row % 2) * step * 0.5; x <= MAP_COLS + WOODS; x += step) {
         const rand = rng(Math.round((x + 40) * 97 + (y + 40) * 7919));
         const px = x + (rand() - 0.5) * 0.5;
         const py = y + (rand() - 0.5) * 0.4;
@@ -647,6 +675,7 @@ export class FarmWorld {
   /** Привести предметы к сохранению: появились, исчезли, передвинулись, изменили вид. held — их двигает рука. */
   sync(d: SaveData, now: number, held?: string) {
     this.save = d;
+    this.measure(d);
     const alive = new Set(d.buildings.map((b) => b.id));
     for (const [id, s] of this.sprites) {
       if (alive.has(id)) continue;
@@ -720,7 +749,7 @@ export class FarmWorld {
       c.root.destroy();
       this.sites.delete(id);
     }
-    const [w, h] = [212, 62];
+    const { w, h } = SITE_PLATE;
     for (const [id, b] of busy) {
       let c = this.sites.get(id);
       if (!c) {
@@ -743,7 +772,7 @@ export class FarmWorld {
         c.bar.clear().fillStyle(0xd9c39a, 1).fillRoundedRect(-w / 2 + 62, 13, full, 9, 4.5).fillStyle(0x5fc931, 1).fillRoundedRect(-w / 2 + 62, 13, Math.max(9, full * buildDone(b, now)), 9, 4.5);
       }
       const n = sizeOf(b);
-      c.root.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - 6);
+      c.root.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - SITE_PLATE.lift);
     }
   }
 
@@ -762,7 +791,7 @@ export class FarmWorld {
     if (kind === 'bed') return this.buildBed(b, root, sig);
     const look = itemLook(s, t);
     const img = s.add.image(0, 0, look.key).setOrigin(b.flip ? 1 - look.originX : look.originX, look.originY);
-    img.setScale(look.scale * (1 + 0.04 * (Math.min(MAX_LEVEL, b.lv) - 1))).setFlipX(!!b.flip);
+    img.setScale(look.scale * lookScale(b.lv)).setFlipX(!!b.flip);
     root.add(img);
     /** Точка картинки (доли сторон) относительно низа предмета. */
     const spot = (x: number, y: number) => ({ x: (b.flip ? -1 : 1) * (x - look.originX) * img.displayWidth, y: (y - look.originY) * img.displayHeight });
@@ -866,11 +895,11 @@ export class FarmWorld {
       if (!c) {
         c = this.put(this.scene.add.container(0, 0), Z.top - 10).setData('sig', sig(what)).setVisible(!this.quiet);
         // Просьба покормить — меньше и зеленее готового.
-        const r = small ? 27 : what.feed || n === 1 ? 42 : 54;
+        const r = bubbleR(small, n, what.feed);
         const [rim, face] = what.lack ? [0xb4531a, 0xffe2ae] : what.feed ? [0x3d7a2a, 0xe4f6cf] : [OUTLINE, what.icon === 'check' ? 0x6fd13a : 0xfff6e4];
         const g = baked(this.scene, `fx:bubble${r}:${rim}:${face}`, r * 2 + 12, r * 2 + 52, (q) => {
           q.fillStyle(0x000000, 0.18).fillCircle(0, 6, r + 3);
-          q.fillStyle(rim, 1).fillCircle(0, 0, r + 4).fillTriangle(-16, r - 4, 16, r - 4, 0, r + 24);
+          q.fillStyle(rim, 1).fillCircle(0, 0, r + BUBBLE.rim).fillTriangle(-16, r - 4, 16, r - 4, 0, r + BUBBLE.tail);
           q.fillStyle(face, 1).fillCircle(0, 0, r).fillTriangle(-10, r - 5, 10, r - 5, 0, r + 16);
         });
         const pic = what.icon ? addIcon(this.scene, 0, 0, what.icon, r * 1.45) : addGood(this.scene, 0, 0, what.good!, r * 1.4);
@@ -883,12 +912,13 @@ export class FarmWorld {
         if (motionOn()) this.scene.tweens.add({ targets: body, y: -10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: (b.x * 90 + b.y * 50) % 600 });
         this.bubbles.set(id, c);
       }
-      c.setPosition((b.x + n / 2) * CELL, (b.y + n) * CELL - (small ? CELL * 1.14 : n === 1 ? CELL * 1.3 : n * CELL * 1.02));
+      const at = bubbleAt(b, n, small, CELL);
+      c.setPosition(at.x, at.y).setData('r', bubbleR(small, n, what.feed));
     }
   }
   bubblePoint(id: string) {
     const c = this.bubbles.get(id);
-    return c && this.toScreen(c.x, c.y);
+    return c && { ...this.toScreen(c.x, c.y), r: (c.getData('r') + BUBBLE.rim) * this.scale };
   }
   /** Пузыри и таблички мешают строить. */
   setQuiet(on: boolean) {
