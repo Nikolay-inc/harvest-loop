@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, maxLevel, UPGRADE_COINS, UPGRADE_FROM } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
 import * as F from '../src/farm/farm';
-import { BRIDGE_X, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
+import { BRIDGES, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
 import { layoutOf, wildOf } from '../src/farm/wild';
 import { START_FARM } from '../src/farm/start';
 import { emptySave, type SaveData } from '../src/state/save';
@@ -29,12 +29,17 @@ describe('карта', () => {
   });
   it('соседи — во все стороны, через реку — только по мосту', () => {
     expect(neighbours(0).sort((a, b) => a - b)).toEqual([1, PLOT_COLS]);
-    expect(neighbours(21).sort((a, b) => a - b)).toEqual([15, 20, 22, 27]);
-    expect(neighbours(20)).not.toContain(26);
-    expect(plotOf(BRIDGE_X, RIVER_Y + 1)).toBe(27);
+    // Мосты — в 3-м, 9-м и 14-м столбцах участков; рядом с мостом через реку не попасть.
+    for (const [x, col] of BRIDGES.map((x, i) => [x, [2, 8, 13][i]])) {
+      const p = 3 * PLOT_COLS + col;
+      expect(neighbours(p).sort((a, b) => a - b)).toEqual([p - PLOT_COLS, p - 1, p + 1, p + PLOT_COLS]);
+      expect(neighbours(p + PLOT_COLS)).toContain(p);
+      expect(neighbours(p - 1)).not.toContain(p - 1 + PLOT_COLS);
+      expect(plotOf(x, RIVER_Y + 1)).toBe(p + PLOT_COLS);
+    }
   });
   it('старт — в середине; каждый участок к своему уровню соседствует с открытой землёй', () => {
-    expect(START_PLOTS).toEqual([14, 15, 20, 21]);
+    expect(START_PLOTS).toEqual([39, 40, 55, 56]);
     const plots = startPlots();
     for (const l of [...new Set(PLOT_LEVELS)].sort((a, b) => a - b).slice(1)) {
       const now = PLOT_LEVELS.flatMap((v, p) => (v === l ? [p] : []));
@@ -44,12 +49,26 @@ describe('карта', () => {
     expect(plots.every(Boolean)).toBe(true);
     for (let i = 1; i < PLOT_PRICES.length; i++) expect(PLOT_PRICES[i]).toBeGreaterThan(PLOT_PRICES[i - 1]);
   });
+  it('широкая карта: новые участки — со 150-го до 950-го уровня, без пауз длиннее 20, от середины к краям', () => {
+    expect([PLOT_COLS, PLOT_COUNT, MAP_COLS]).toEqual([16, 128, 48]);
+    const added = PLOT_LEVELS.filter((_, p) => p % PLOT_COLS < 5 || p % PLOT_COLS > 10);
+    expect([added.length, Math.min(...added), Math.max(...added)]).toEqual([80, 150, 950]);
+    const all = [...new Set(PLOT_LEVELS)].sort((a, b) => a - b);
+    for (let i = 1; i < all.length; i++) expect(all[i] - all[i - 1], `после ${all[i - 1]}-го`).toBeLessThanOrEqual(all[i] > 140 ? 20 : 24);
+    // В одном ряду дальше от середины — позже.
+    for (let p = 0; p < PLOT_COUNT; p++) {
+      const x = p % PLOT_COLS;
+      if (x < 5) expect(PLOT_LEVELS[p]).toBeGreaterThan(x < 4 ? PLOT_LEVELS[p + 1] : 0);
+      if (x > 11) expect(PLOT_LEVELS[p]).toBeGreaterThan(PLOT_LEVELS[p - 1]);
+    }
+    expect(PLOT_PRICES).toHaveLength(124);
+  });
   it('одинаковые подписи соседей — одна табличка', () => {
     const plots = startPlots();
     const edge = plots.flatMap((_, p) => (onEdge(plots, p) ? [p] : []));
     const groups = groupPlots(edge, (p) => String(PLOT_LEVELS[p]));
     expect(groups.flat().sort((a, b) => a - b)).toEqual(edge);
-    expect(groups).toContainEqual([8, 9]);
+    expect(groups).toContainEqual([23, 24]);
     for (const g of groups) for (const p of g) for (const q of neighbours(p)) if (edge.includes(q) && !g.includes(q)) expect(PLOT_LEVELS[q]).not.toBe(PLOT_LEVELS[p]);
   });
   it('дикая земля: 2–4 дерева и просветы, каждый раз одинаково, соседи не повторяются', () => {
@@ -62,6 +81,11 @@ describe('карта', () => {
       for (const o of list) expect(o.x > 0 && o.x < 3 && o.y > 0 && o.y <= 3).toBe(true);
       for (const q of neighbours(p)) expect(layoutOf(q)).not.toBe(layoutOf(p));
     }
+    // На всей карте — все узоры, и ни один не занимает больше пятой части участков.
+    const n = new Map<number, number>();
+    for (let p = 0; p < PLOT_COUNT; p++) n.set(layoutOf(p), (n.get(layoutOf(p)) ?? 0) + 1);
+    expect(n.size).toBe(12);
+    expect(Math.max(...n.values())).toBeLessThan(PLOT_COUNT / 5);
   });
 });
 
@@ -75,7 +99,7 @@ describe('стартовая ферма', () => {
     const d = emptySave();
     expect(d.buildings.filter((b) => F.ready(b, Date.now()))).toHaveLength(4);
     expect(F.whyNot(d, 'coop')).toBeNull();
-    expect(F.findSpot(d, 'coop', 9, 6)).toBeTruthy();
+    expect(F.findSpot(d, 'coop', 24, 6)).toBeTruthy();
   });
 });
 
@@ -85,9 +109,9 @@ describe('главная дорога', () => {
     const d = emptySave();
     expect(ROAD_Y).toBe(12);
     d.plots.fill(true);
-    for (const y of [12, 13]) expect(F.cellFree(d, 4, y)).toBe(false);
-    expect([...F.roadNet(d)].sort()).toEqual(['8:10', '8:11', '8:8', '8:9']);
-    expect(F.hasAccess(d, { type: 'house', x: 7, y: 6 })).toBe(true);
+    for (const y of [12, 13]) expect(F.cellFree(d, 19, y)).toBe(false);
+    expect([...F.roadNet(d)].sort()).toEqual(['23:10', '23:11', '23:8', '23:9']);
+    expect(F.hasAccess(d, { type: 'house', x: 22, y: 6 })).toBe(true);
   });
   it('подъезд — только по связанной дорожке; земляная и каменная соединяются', () => {
     const d = rich();
@@ -109,9 +133,11 @@ describe('главная дорога', () => {
     const top = RIVER_Y + 1;
     put(d, 'path', 0, top);
     expect(F.roadNet(d).has(`0:${top}`)).toBe(false);
-    put(d, 'path', BRIDGE_X, top);
-    expect(F.roadNet(d).has(`${BRIDGE_X}:${top}`)).toBe(true);
-    expect(F.joinMask(d, d.buildings.at(-1)!)).toBe(1);
+    for (const x of BRIDGES) {
+      put(d, 'path', x, top);
+      expect(F.roadNet(d).has(`${x}:${top}`)).toBe(true);
+      expect(F.joinMask(d, d.buildings.at(-1)!)).toBe(1);
+    }
   });
 });
 
@@ -129,14 +155,14 @@ describe('каталог', () => {
 describe('покупки и расстановка', () => {
   it('покупка тратит нужную валюту, даёт опыт, занимает клетки', () => {
     const d = rich();
-    const at = F.findSpot(d, 'mill', 9, 6)!;
+    const at = F.findSpot(d, 'mill', 24, 6)!;
     const b = F.buy(d, 'mill', at.x, at.y, 1000)!;
     expect(d.harvest).toBe(9999 - def('mill').price);
     expect(d.coins).toBe(9999);
     expect(d.farmerXp).toBe(def('mill').price / 10);
     expect(F.fits(d, 'rock', at.x + 1, at.y + 1)).toBe(false);
     expect(F.fits(d, 'mill', at.x, at.y, b.id)).toBe(true);
-    F.buy(d, 'lamp', ...(Object.values(F.findSpot(d, 'lamp', 9, 6)!) as [number, number]), 0);
+    F.buy(d, 'lamp', ...(Object.values(F.findSpot(d, 'lamp', 24, 6)!) as [number, number]), 0);
     expect(d.coins).toBe(9999 - 25);
   });
   it('отказы: уровень, лимит, деньги', () => {
@@ -151,10 +177,10 @@ describe('покупки и расстановка', () => {
   });
   it('перенос, поворот, склад и обратно — уровень сохраняется', () => {
     const d = rich();
-    const { x, y } = F.findSpot(d, 'coop', 9, 6)!;
+    const { x, y } = F.findSpot(d, 'coop', 24, 6)!;
     const b = F.buy(d, 'coop', x, y, 0)!;
     b.lv = 2;
-    expect(F.move(d, b.id, 7, 6)).toBe(false); // там дом
+    expect(F.move(d, b.id, 22, 6)).toBe(false); // там дом
     expect(F.move(d, 's1', 0, 0)).toBe(false); // закрытый участок
     expect(F.store(d, b.id, 0)).toBe(true);
     expect(F.store(d, 's1', 0)).toBe(false); // дом
@@ -179,16 +205,16 @@ describe('участки', () => {
   it('открываются только соседние, за монеты и по уровню; каждый следующий дороже', () => {
     const d = rich({ level: 2, coins: 310 });
     expect(F.plotWhyNot(d, 0)).toBe('neighbour');
-    expect(F.openPlot(d, 16)).toBe(true);
+    expect(F.openPlot(d, 41)).toBe(true);
     expect(d.coins).toBe(10);
-    expect(F.plotWhyNot(d, 22)).toBe('level');
-    expect(F.plotWhyNot({ ...d, level: 30 }, 22)).toBe('money');
-    expect(plotOffer(d.plots, 22).price).toBeGreaterThan(300);
+    expect(F.plotWhyNot(d, 57)).toBe('level');
+    expect(F.plotWhyNot({ ...d, level: 30 }, 57)).toBe('money');
+    expect(plotOffer(d.plots, 57).price).toBeGreaterThan(300);
   });
   it('звёзды для земли не нужны: за мост пускает уровень', () => {
     const d = rich({ level: 23 });
-    expect(F.plotWhyNot(d, 27)).toBeNull();
-    expect(F.plotWhyNot(d, 26)).toBe('neighbour');
+    expect(F.plotWhyNot(d, 72)).toBeNull();
+    expect(F.plotWhyNot(d, 71)).toBe('neighbour');
   });
 });
 

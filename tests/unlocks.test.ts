@@ -47,9 +47,10 @@ describe('открытия по уровням головоломки', () => {
     expect(ids(4, 5)).not.toContain('pass');
     PASS.enabled = true;
   });
-  it('ближайшее впереди: после 8-го — мельница, в конце — ничего', () => {
+  it('ближайшее впереди: после 8-го — мельница, после готовых уровней — земля, в конце — ничего', () => {
+    expect(nextUnlock(LEVEL_COUNT + 100)).toMatchObject({ kind: 'plot', level: 410 });
     expect(nextUnlock(8)).toMatchObject({ id: 'mill', level: 9 });
-    expect(nextUnlock(LEVEL_COUNT + 100)).toBeNull();
+    expect(nextUnlock(950)).toBeNull();
   });
 });
 

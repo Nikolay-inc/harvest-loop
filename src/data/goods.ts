@@ -183,10 +183,10 @@ export const STALL = { mult: 1.5 };
 export const ROAD_TIME = 0.9;
 export const FLOWERS = { count: 2, near: 2, time: 0.75, types: ['flowers', 'pots', 'planter'] as readonly string[] };
 
-/** Доска заказов: с какого уровня, мест до 30-го, до 60-го, до 150-го уровня и дальше, награда к цене лавки, когда приходит новый заказ (мс). */
+/** Доска заказов: с какого уровня, мест до 30-го, до 60-го, до 150-го, до 220-го уровня и дальше (на широкой карте хозяйство больше — и заказов больше), награда к цене лавки, когда приходит новый заказ (мс). */
 export const ORDERS = {
   from: 6,
-  slots: [3, 4, 5, 7] as readonly number[],
+  slots: [3, 4, 5, 7, 9] as readonly number[],
   bonus: [1.3, 1.6] as readonly [number, number],
   next: [15 * MIN * 1000, 25 * MIN * 1000] as readonly [number, number],
   dropped: 30 * MIN * 1000,

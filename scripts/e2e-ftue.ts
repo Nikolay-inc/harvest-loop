@@ -95,7 +95,7 @@ const step = (page: Page): Promise<Step | null> =>
   });
 
 /** Дождаться шага и дать ему встать на место; null — за wait мс не появился. */
-async function next(page: Page, wait = 4000): Promise<Step | null> {
+async function next(page: Page, wait = 8000): Promise<Step | null> {
   for (let k = 0; k < wait; k += 200) {
     if (await step(page)) {
       await go(page, 700);
@@ -258,11 +258,19 @@ async function newbie(size: (typeof SIZES)[number], lang: string) {
   await win(page);
   await press(page, 'win_farm');
   // Новый уровень фермера — обычное окно с сундуком: закрываем его, как игрок.
-  for (let k = 0; k < 12 && !(await step(page)); k++) {
+  // Перед уроком — облёт карты: один раз, сам возвращается к дому.
+  let tour = false;
+  for (let k = 0; k < 16 && !(await step(page)); k++) {
     await go(page, 900);
+    if (await page.evaluate(() => (window as any).hlScene().touring)) {
+      if (!tour) await page.evaluate(() => (window as any).hlDraw()), await page.screenshot({ path: `e2e-out/ftue/tour-${size.width}-${lang}.png` });
+      tour = true;
+      continue;
+    }
     if (await page.evaluate(() => (window as any).hlScene().rewarding)) await page.mouse.click(size.width / 2, size.height / 2), await go(page, 600);
     for (const b of ['take', 'chest_take', 'reward_take']) if (await has(page, b)) await press(page, b);
   }
+  expect(tour && (await state(page)).flags.farm_tour === true, `${tag}: первый приход на ферму после знакомства — облёт карты`);
   const was = (await state(page)).buildings.find((b) => b.type === 'coop')!;
   await lesson(MOVE, 0, 'move');
   await go(page, 500);
@@ -301,7 +309,7 @@ async function stubborn(size: (typeof SIZES)[number], lang: string) {
   await now('shop', 'отменил покупку');
   const s = (await until('drag'))!;
   // Бросить на дом: место занято — встаёт на ближайшее свободное.
-  const house = await page.evaluate(() => ((w) => ((p) => w.hlCss(p.x, p.y))(w.hlScene().world.toScreen(8 * 132, 7 * 132)))(window as any));
+  const house = await page.evaluate(() => ((w) => ((p) => w.hlCss(p.x, p.y))(w.hlScene().world.toScreen(23 * 132, 7 * 132)))(window as any));
   await perform(page, s, house);
   await now('place', 'бросил на занятое место');
   await until('place');
@@ -339,7 +347,7 @@ async function stubborn(size: (typeof SIZES)[number], lang: string) {
   // Тесный двор: тянет не туда, куда ведёт рука, а куда попало, — постройка всё равно встаёт; только тапает — урок отпускает.
   const wild: [string, number, number, number][] = [['на две клетки вверх', 0, -2, 0], ['влево на грядки', -3, 0, 0], ['меньше чем на полклетки', 0, -0.4, 0], ['взялся за пустую клетку рядом', 0, 1, -2.1], ['просто тапает', 0, 0, 0]];
   const yard = { ...save, level: 4, farmerSeen: 99, flags: { ...save.flags, tut_farm_intro: true, tut_moves: true, tut_stars: true } };
-  yard.buildings = [...yard.buildings, { id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0 }];
+  yard.buildings = [...yard.buildings, { id: 'b1', type: 'coop', x: 24, y: 9, lv: 1, t0: 0 }];
   for (const [what, dx, dy, off] of wild) {
     const p = await open(size, lang, yard);
     await perform(p, (await next(p))!);
@@ -349,7 +357,7 @@ async function stubborn(size: (typeof SIZES)[number], lang: string) {
     for (let k = 0; k < (dx || dy ? 1 : 4); k++) await perform(p, { ...m, path: [from, { x: from.x + dx * cell, y: from.y + dy * cell }] });
     const b = (await state(p)).buildings.find((q) => q.id === 'b1')!;
     const after = await next(p, 1500);
-    if (dx || dy) expect(m.id === 'move' && after?.id === 'move_done' && (b.x !== 9 || b.y !== 9), `${tag}: ${what} → ${after?.id}, курятник ${b.x}:${b.y}`);
+    if (dx || dy) expect(m.id === 'move' && after?.id === 'move_done' && (b.x !== 24 || b.y !== 9), `${tag}: ${what} → ${after?.id}, курятник ${b.x}:${b.y}`);
     else expect(!after && (await state(p)).flags.tut_move === true, `${tag}: ${what} → затемнения нет, играет дальше (${after?.id ?? 'урока нет'})`);
     await p.context().close();
   }

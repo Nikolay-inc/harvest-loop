@@ -128,7 +128,7 @@
 
 ## Ферма (этап 5)
 
-- Слои: каталог и числа — `src/data/buildings.ts` (`ITEMS`, `SEEDS`, `COZY_STEPS`); карта — `src/farm/map.ts` (одна поляна 6×8 участков по 3×3 клетки, поперёк неё дорога `ROAD_Y` и река `RIVER_Y` с мостом `BRIDGE_X`; уровень — у участка, `PLOT_LEVELS`, цена — по счёту, `PLOT_PRICES`); правила — `src/farm/farm.ts` (чистые функции над `SaveData`, вызывать внутри `SaveService.update`); стартовая ферма — `src/farm/start.ts`; время — `farmNow()` из `src/farm/clock.ts`, не `Date.now()`. Тест — `tests/farm.test.ts`.
+- Слои: каталог и числа — `src/data/buildings.ts` (`ITEMS`, `SEEDS`, `COZY_STEPS`); карта — `src/farm/map.ts` (одна поляна 16×8 участков по 3×3 клетки, поперёк неё дорога `ROAD_Y` и река `RIVER_Y` с мостами `BRIDGES`; дом — `HOME`; уровень — у участка, `PLOT_LEVELS`, цена — по счёту, `PLOT_PRICES`); правила — `src/farm/farm.ts` (чистые функции над `SaveData`, вызывать внутри `SaveService.update`); стартовая ферма — `src/farm/start.ts`; время — `farmNow()` из `src/farm/clock.ts`, не `Date.now()`. Тест — `tests/farm.test.ts`.
 - Экран: `FarmScene` — жесты, режимы, интерфейс; `src/ui/farmWorld.ts` (`FarmWorld`) — всё, что двигается с картой, в одном контейнере (прокрутка — сдвиг, зум — масштаб, порядок — `root.sort('depth')`); `sync(save, now)` приводит картинки к сохранению. Координаты: `toCell` / `toScreen`. Окна — `src/ui/farmWindows.ts` (`openWindow` закрывается и «Назад»).
 - Предмет стоит внутри своих клеток: `seat` в `src/ui/itemArt.ts` ставит его по непрозрачной части картинки (`src/ui/artBox.json`, пересчитывает `npm run art`), своя ширина — `FIT` (не больше 1; высокому узкому предмету нужна строка, иначе он вырастет выше дома). То, что добавляется к постройке (флажки, животные), — тоже внутрь клеток. Проверка и раскадровка `docs/footprints.png` — `npm run e2e-farm -- footprints`.
 - Рисунки предметов — `src/ui/itemArt.ts`: картинка `itemArtName(t)` (`buildings/<тип>_1`, `decor/<тип>`), иначе рисунок кодом (`DRAW`, класс `Pen` в долях стороны) один раз в текстуру `item:<тип>`. Новый предмет: строка в `ITEMS`, рисунок в `DRAW`, `item_<тип>` в i18n, имя в промпте ART-TODO (проверяет `tests/art.test.ts`).
@@ -142,6 +142,15 @@
 - Сохранение v2: у построек `crop` и `flip`, стартовые предметы с id `s*`, купленные — `b*`. Сохранение v8: одна ферма вместо трёх районов; старая геометрия и переносы — только в `src/farm/legacy.ts`, новую карту там не менять задним числом.
 - Дикая земля закрытых участков — `src/farm/wild.ts` (что и где, узоры по номеру участка) и `src/ui/wildArt.ts` (картинки `wild_*.png`, ширина в клетках — `WIDTH`). Таблички соседей с одинаковой подписью склеивает `groupPlots`.
 - На карте таблички — только у участков, которые уже продаются (цена); закрытый по уровню — подсказка над участком (`FarmScene.tip`: привязана к точке карты, место каждый кадр ставит `placeTip`, время — `TIP_SHOW`, `TIP_FADE`). Предмет магазина открывает только `level`; новый предмет ставить туда, где пауза между уровнями больше. Проверка — `npm run e2e-farm -- land`.
+
+## Широкая карта (задача 20)
+
+- 16 столбцов участков: прежние 6 — посередине, `x` сдвинут на 15 клеток. Сохранение v18 — `toWideMap` в `legacy.ts`; настоящее сохранение v17 для теста — `tests/fixtures/save-v17.json`.
+- `FarmWorld` рисует кусками (`chunk`, рамка в точках карты), прячет и показывает их `cull()`. Новое на карте — в кусок или с проверкой `sees`; живой `Graphics` на карту не ставить: он пересчитывается каждый кадр. Рисунок кодом — через `baked` (ключ — по всему, от чего зависит вид).
+- Облёт — `FarmWorld.tour`, показ один раз — `tourDue` в `newbie.ts`, флаг `farm_tour`. Пока он идёт (`FarmScene.touring`), `calm()` ложно: окна и уроки ждут.
+- Земля после 300-го уровня — цели `sim-economy` «дальше 300-го»: модель играет до последнего участка.
+- Проверка — `npm run e2e-farm -- map` (снимки `artifacts/e2e/map-*.png`, вся карта — `docs/map-wide.png`), скорость на медленном процессоре — `npm run perf`.
+- Облако: сохранение версии новее своей игра не читает и не перезаписывает (`sync.ts`).
 
 ## Грядки жестом (задание 3)
 
@@ -224,7 +233,7 @@
 - Уровни — `isLong`, поля-картинки каждые 10 (`isPicture`, рисунок `levels/pics/NNN.txt`: буквы OGYRPB — цвета, клеток каждого цвета — кратно 3), цели и запас ходов — в `lvCfg`, набор помех — `YARD_MIXES`. Сгенерировал заново — сверь `HARD_LEVELS`.
 - Уровни построек — `maxLevel(тип)` (амбар и мастерские бустеров — 3, остальные — 5); 4-й и 5-й открываются по уровню игрока: `upgradeLock` (`UPGRADE_FROM`). Новое место, где предлагается улучшение, должно его проверять.
 - С какого уровня доступен товар — `levelOf(g)` в `goods.ts`. Размер и число заказов — `ORDERS.grow`, `ORDERS.slots`.
-- Новые участки дописывать в конец `PLOT_LEVELS` (рядами на юг): номера и координаты прежних не меняются, миграция не нужна.
+- Новые участки дописывать в конец `PLOT_LEVELS` (рядами на юг): номера и координаты прежних не меняются, миграция не нужна. Новые столбцы — только с миграцией, как `toWideMap` (ниже).
 
 ## Новинки фермы (23.12.2026)
 
@@ -253,13 +262,13 @@
 - Отправка — `launchSound` (комбайн — `COMBINE_PITCH`, повтор поверх — тише). Послушать и сравнить: `npm run dev -- --host` и `?sounds` (`src/dev/soundsPage.ts`, в сборку не попадает).
 - iOS: сессию держит `GameAudio` в `AppDelegate.swift` (категория — одна константа, веб получает её через `src/audio/session.ts`). После паузы от 1 с, звонка и окон согласия контекст не продолжают, а создают заново (`engine.renew`): WebKit возвращает его «играющим», но без звука. Новое системное окно поверх игры — `audioAfterDialog()`. Состояние звука — пять тапов по номеру версии в настройках.
 - Окно настроек — `src/ui/settingsWindow.ts`; новая настройка — поле `Settings` и строка в `ROWS`.
-- `npm run perf` — обращения к видеокарте на кадр (до 60) и вес загрузки; вес считается по `dist/`, сначала `npm run build`.
+- `npm run perf` — обращения к видеокарте на кадр (до 60), кадры в секунду фермы на процессоре в 6 раз медленнее и вес загрузки; вес считается по `dist/`, сначала `npm run build`.
 
 ## Монетизация (этап 9)
 
 - Правила — чистые функции `src/monetization/rules.ts` (`AD_RULES`, `SHOP_RULES`, `PRODUCTS`, `applyPurchase`); состояние — `save.shop` (сохранение v9: `pending` — покупка ждёт подтверждения). Сцены зовут только `Ads` и `Store`, SDK подключается адаптером: `setAdProvider`, `setStoreProvider`. Поставщика нет — кнопок нет.
 - Выдача покупки — только `Store.purchase` → `applyPurchase(d, key, tx)`: повтор `tx` ничего не даёт. Напрямую монеты за покупку не начислять.
-- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `dots`, `unlocks`, `footprints`, `developed`, `chain`, `progress`, `store`, `offer`, `pass`, `daily`, `build`, `levels`, `new`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `load`, `qps`.
+- Окна — `src/ui/storeWindow.ts`; проверка — `?ads=fake&store=fake` в разработке, `npm run e2e-farm -- store`. Бот фермы идёт частями: `basic`, `beds`, `rewards`, `land`, `map`, `frames`, `scroll`, `truck`, `chest`, `dots`, `unlocks`, `footprints`, `developed`, `chain`, `progress`, `store`, `offer`, `pass`, `daily`, `build`, `levels`, `new`, `langs`, `fail` (проигрыш и продолжение), `canvas`, `load`, `qps`.
 - Персональные предложения — `src/monetization/offers.ts` (кому, когда, состав, выгода; тест `tests/offers.test.ts`), окно — `src/ui/offerWindow.ts`, показ — `FarmScene.offerShow` / `offerTick`. Повод — `Moment.set`, проигрыш — `Moment.lost()`. Состав запоминается в `save.offer.reward` и в `shop.pending`: покупка выдаёт ровно показанное. Число «×N» — только из `offerDeal`. Перегенерировал уровни — сверь `HARD_LEVELS` (тест). Сохранение v11: `offer`. Проверка — `npm run e2e-farm -- offer`.
 - Ключи и блоки — `src/monetization/config.ts` (только публичные). Боевая реклама — лишь в сборке для магазина (`VITE_ADMOB_TEST=0`: `npm run android:bundle -- --store`, `npm run cap:ios:store`); тестировщикам (TestFlight, тесты Google Play) и в отладке — тестовые блоки Google (`testAds`), у номера версии пометка «test ads». В вебе рекламы и покупок нет.
 - AdMob — `admob.ts`: `startAds` (согласие Google → ATT на iOS → запуск → загрузка), зовёт его `FarmScene.shopTick` с 4-го уровня на спокойной ферме. Ответ на согласие включает и статистику Firebase в Европе (`consent.ts`, `syncStatsConsent`). «Выбор рекламы» в настройках — `openAdPrivacy`.

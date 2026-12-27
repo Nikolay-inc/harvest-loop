@@ -7,7 +7,7 @@ import type { Order, SaveData } from '../state/save';
 import { have, known, take } from './chain';
 
 export const ordersOpen = (d: SaveData) => d.level >= ORDERS.from && d.buildings.some((b) => b.type === 'orders');
-export const orderSlots = (d: SaveData) => ORDERS.slots[d.level > 150 ? 3 : stageOf(d.level) - 1];
+export const orderSlots = (d: SaveData) => ORDERS.slots[d.level > 220 ? 4 : d.level > 150 ? 3 : stageOf(d.level) - 1];
 
 const PEN_GOODS = new Set(Object.values(PENS).map((p) => p!.out));
 export const orderValue = (want: Order['want']) => want.reduce((s, [g, n]) => s + PRICE[g] * n, 0);

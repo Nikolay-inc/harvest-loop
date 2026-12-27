@@ -1,7 +1,16 @@
-import { fits, hasAccess, typeOf } from '../src/farm/farm';
+import raw17 from './fixtures/save-v17.json';
+import { fits, hasAccess, roadless, sizeOf, typeOf } from '../src/farm/farm';
+import { PLOT_COUNT, plotOf } from '../src/farm/map';
+import { tourDue } from '../src/farm/newbie';
+import { mergeSaves } from '../src/state/merge';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { emptySave, memoryBackend, migrate, SAVE_KEY, SAVE_VERSION, SaveService, type Migration } from '../src/state/save';
+import { emptySave, memoryBackend, migrate, SAVE_KEY, SAVE_VERSION, SaveService, type Migration, type SaveData } from '../src/state/save';
 import { createPreferencesBackend, type PrefsApi } from '../src/state/preferencesBackend';
+
+/** Настоящие сохранения 17-й версии: развитая ферма (scripts/richSave.ts того дня) и новый игрок. */
+const v17 = raw17 as unknown as { rich: SaveData; fresh: SaveData; roadless: string[] };
+/** Участок карты в 6 столбцов на карте в 16. */
+const wide = (p: number) => Math.floor(p / 6) * 16 + (p % 6) + 5;
 
 describe('формат сохранения', () => {
   it('новое сохранение — по схеме плана', () => {
@@ -64,7 +73,7 @@ describe('формат сохранения', () => {
     expect(d.stars).toEqual({ 1: 3, 3: 1 });
     expect(d.boosters).toEqual({ tow: 2, shed: 0, turn: 0 });
     expect(d.buildings).toEqual([{ id: 'b1', type: 'coop', x: 1, y: 2, lv: 5, t0: 100 }]);
-    expect(d.plots).toHaveLength(48);
+    expect(d.plots).toHaveLength(PLOT_COUNT);
     expect(d.plots.filter(Boolean)).toHaveLength(1);
     expect(d.inventory).toEqual([{ type: 'mill', lv: 2 }]);
     expect(d.tractorsOwned).toEqual(['classic', 'retro']);
@@ -90,7 +99,7 @@ describe('формат сохранения', () => {
     expect(migrate({ version: 2, coins: 7 }, steps, 3).harvest).toBe(14);
   });
 
-  it('v5 → v8: старая ферма получает подъезд и встаёт на новую карту на те же места относительно дома', () => {
+  it('v5 → сейчас: старая ферма получает подъезд и встаёт на новую карту на те же места относительно дома', () => {
     const d = migrate({
       version: 5,
       level: 35,
@@ -104,14 +113,14 @@ describe('формат сохранения', () => {
         { id: 'b2', type: 'clock', x: 3, y: 28, lv: 1, t0: 0 },
       ],
     });
-    const at = (id: string) => ((b) => [b.x, b.y])(d.buildings.find((b) => b.id === id)!);
+    const at = (id: string) => ((b) => [b.x - 15, b.y])(d.buildings.find((b) => b.id === id)!);
     expect([at('s1'), at('b1')]).toEqual([[7, 4], [9, 14]]);
     // Старые 3, 4, 6, 7 и подаренные 9, 10 — вокруг дома, 13 — за мостом.
-    expect(d.plots.flatMap((o, p) => (o ? [p] : []))).toEqual([8, 9, 14, 15, 20, 21, 27]);
+    expect(d.plots.flatMap((o, p) => (o ? [p] : []))).toEqual([8, 9, 14, 15, 20, 21, 27].map(wide));
     expect(hasAccess(d, d.buildings[0])).toBe(true);
   });
 
-  it('v7 → v8: участки и постройки, которым места нет, переезжают целиком; ничего не теряется', () => {
+  it('v7 → сейчас: участки и постройки, которым места нет, переезжают целиком; ничего не теряется', () => {
     const old = [
       { id: 'h', type: 'house', x: 1, y: 6 },
       { id: 'mill', type: 'mill', x: 6, y: 3 },
@@ -121,10 +130,10 @@ describe('формат сохранения', () => {
       { id: 'townhall', type: 'townhall', x: 4, y: 31 },
     ].map((b) => ({ ...b, lv: 2, t0: 0 }));
     const d = migrate({ version: 7, level: 80, plots: Array(36).fill(true), buildings: old, inventory: [] });
-    const at = (id: string) => ((b) => b && [b.x, b.y])(d.buildings.find((b) => b.id === id));
+    const at = (id: string) => ((b) => b && [b.x - 15, b.y])(d.buildings.find((b) => b.id === id));
     expect([at('h'), at('mill'), at('bakery')]).toEqual([[7, 6], [12, 3], [9, 17]]);
     // Вся старая земля открыта; южные ряды (со 147-го уровня) — ещё впереди.
-    expect(d.plots.map(Boolean)).toEqual(Array.from({ length: 48 }, (_, p) => p < 36));
+    expect(d.plots.flatMap((o, p) => (o ? [p] : []))).toEqual(Array.from({ length: 36 }, (_, p) => wide(p)));
     // Часы и забор стояли на одном участке — и остались рядом.
     const [clock, fence] = [at('clock')!, at('fence')!];
     expect([clock[0] - fence[0], clock[1] - fence[1]]).toEqual([2, 2]);
@@ -135,12 +144,50 @@ describe('формат сохранения', () => {
     expect(half.plots.filter(Boolean)).toHaveLength(18);
   });
 
-  it('v13 → v14: участков стало 48, открытые остаются, 4-й и 5-й уровень построек переживают загрузку', () => {
+  it('v13 → сейчас: открытые участки остаются, 4-й и 5-й уровень построек переживают загрузку', () => {
     const d = migrate({ version: 13, level: 170, plots: Array(36).fill(true), buildings: [{ id: 'b', type: 'coop', x: 0, y: 0, lv: 5, t0: 0 }, { id: 'g', type: 'garage', x: 3, y: 0, lv: 5, t0: 0 }], inventory: [{ type: 'mill', lv: 4 }] });
     expect(d.plots.filter(Boolean)).toHaveLength(36);
-    expect(d.plots).toHaveLength(48);
     expect(d.buildings.map((b) => b.lv)).toEqual([5, 3]);
     expect(d.inventory[0].lv).toBe(4);
+  });
+
+  it('v17 → v18: карта шире — развитая ферма стоит, как стояла', () => {
+    const d = migrate(structuredClone(v17.rich));
+    const was = v17.rich;
+    expect(d.buildings).toHaveLength(was.buildings.length);
+    was.buildings.forEach((b, i) => {
+      const { x, ...rest } = d.buildings[i];
+      const { x: x0, ...rest0 } = b;
+      expect(rest).toMatchObject(rest0);
+      expect(x - x0, b.id).toBe(15);
+      // Ни на дороге, ни на реке; земля под постройкой — та же, что была (пруд этой фермы стоял на закрытой).
+      const n = sizeOf(b);
+      for (let k = 0; k < n * n; k++) {
+        const [i, j] = [k % n, Math.floor(k / n)];
+        const p = plotOf(x + i, b.y + j);
+        const p0 = Math.floor((b.y + j > 13 ? b.y + j - 2 : b.y + j) / 3) * 6 + Math.floor((x0 + i) / 3);
+        expect(p, `${b.id} ${b.type}`).toBe(wide(p0));
+        expect(d.plots[p]).toBe(was.plots[p0]);
+      }
+    });
+    expect(d.plots).toHaveLength(PLOT_COUNT);
+    expect(d.plots.flatMap((o, p) => (o ? [p] : []))).toEqual(was.plots.flatMap((o, p) => (o ? [wide(p)] : [])));
+    // Подъезды те же, запас, склад и монеты не тронуты.
+    expect(roadless(d).map((b) => b.id)).toEqual(v17.roadless);
+    expect([d.inventory, d.barn, d.coins, d.level]).toEqual([was.inventory, was.barn, was.coins, was.level]);
+  });
+  it('v17 → v18: нетронутая стартовая ферма — как у нового игрока; облёт карты — только новичкам', () => {
+    const d = migrate(structuredClone(v17.fresh));
+    const now = emptySave();
+    expect(d.buildings).toEqual(now.buildings);
+    expect(d.plots).toEqual(now.plots);
+    expect(tourDue({ ...d, flags: { ...d.flags, tut_farm_intro: true } })).toBe(true);
+    const known = migrate({ ...structuredClone(v17.fresh), flags: { tut_farm_intro: true } });
+    expect(tourDue(known)).toBe(false);
+    // Облако проходит той же дорогой: на втором устройстве лежит старая карта.
+    const merged = mergeSaves(now, { ...structuredClone(v17.rich), updatedAt: '2099-01-01T00:00:00.000Z' });
+    expect(merged.buildings.find((b) => b.type === 'house')).toMatchObject({ x: 22, y: 6 });
+    expect(merged.plots).toHaveLength(PLOT_COUNT);
   });
 
   it('нет шага миграции — ошибка, а не тихая потеря данных', () => {

@@ -2,7 +2,7 @@
 // При входе: забрать облачное → слить с локальным по updatedAt (state/merge.ts) → записать обратно. Дальше каждое
 // изменение уходит в облако с небольшой задержкой (несколько изменений подряд — одна запись).
 
-import { SaveService, type SaveData } from '../state/save';
+import { SAVE_VERSION, SaveService, type SaveData } from '../state/save';
 import { mergeSaves, toCloudPayload } from '../state/merge';
 import type { CloudStore } from './store';
 import { syncClock } from '../farm/clock';
@@ -43,6 +43,8 @@ export class CloudSync {
     try {
       const cloud = await this.store.load(userId);
       if (this.userId !== userId) return; // успели выйти
+      // На другом устройстве игра новее: её ферму здесь не прочесть и записывать поверх нельзя — ждём обновления.
+      if (((cloud as { version?: number } | null)?.version ?? 0) > SAVE_VERSION) return this.setStatus('offline');
       const merged = mergeSaves(SaveService.load(), cloud);
       SaveService.replace(merged);
       await this.push(merged, true);

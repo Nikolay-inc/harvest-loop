@@ -6,7 +6,8 @@ import { ROAD_Y } from '../src/farm/map';
 import { emptySave, migrate, type SaveData } from '../src/state/save';
 
 const old = (buildings: object[]) => ({ ...emptySave(), version: 12, plots: Array(36).fill(true), buildings });
-const at = (d: SaveData, id: string) => d.buildings.find((b) => b.id === id)!;
+/** Где стоит на карте той версии: широкая карта (v18) сдвинула всё на 15 клеток. */
+const at = (d: SaveData, id: string) => ((b) => ({ ...b, x: b.x - 15 }))(d.buildings.find((b) => b.id === id)!);
 const item = (id: string, type: string, x: number, y: number, more = {}) => ({ id, type, x, y, lv: 1, t0: 0, ...more });
 const lane = (x: number, from: number) => Array.from({ length: ROAD_Y - from }, (_, i) => item(`p${x}_${from + i}`, 'path', x, from + i));
 
@@ -32,7 +33,7 @@ describe('постройки 2×2', () => {
     for (const [paths, x, y] of cases) {
       const d = migrate(old([...paths, item('t', 'townhall', x, y)]));
       const b = at(d, 't');
-      expect(hasAccess(d, b), JSON.stringify([b.x, b.y])).toBe(true);
+      expect(hasAccess(d, d.buildings.find((q) => q.id === 't')!), JSON.stringify([b.x, b.y])).toBe(true);
       expect(b.x >= x && b.x + sizeOf(b) <= x + 3 && b.y >= y && b.y + sizeOf(b) <= y + 3).toBe(true);
     }
   });

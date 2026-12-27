@@ -1,6 +1,6 @@
 // Грузовик: путь только по дороге и дорожкам, плавная езда, остановка у доски.
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_X, RIVER_Y, ROAD_Y } from '../src/farm/map';
+import { BRIDGES, RIVER_Y, ROAD_Y } from '../src/farm/map';
 import { driveable, Ride, RIDE, ROAD_ENDS, route, stopAt, type Cell } from '../src/farm/route';
 import { emptySave } from '../src/state/save';
 
@@ -9,6 +9,7 @@ const farm = (...paths: [number, number][]) => {
   d.buildings = paths.map(([x, y], i) => ({ id: `p${i}`, type: 'path', x, y, lv: 1, t0: 0 }));
   return d;
 };
+const BRIDGE = BRIDGES[1];
 const left: Cell = { x: ROAD_ENDS[0], y: ROAD_Y };
 const right: Cell = { x: ROAD_ENDS[1], y: ROAD_Y };
 /** Дорожка вверх от дороги и вправо: 8:11, 8:10, 8:9, 9:9, 10:9. */
@@ -26,9 +27,9 @@ describe('путь грузовика', () => {
     expect(route(ok, left, { x: 5, y: 10 })).toBeNull();
   });
   it('за реку — через мост', () => {
-    const ok = driveable(farm([BRIDGE_X, RIVER_Y + 1], [BRIDGE_X + 1, RIVER_Y + 1]), true);
-    const path = route(ok, right, { x: BRIDGE_X + 1, y: RIVER_Y + 1 })!;
-    expect(path).toContainEqual({ x: BRIDGE_X, y: RIVER_Y });
+    const ok = driveable(farm([BRIDGE, RIVER_Y + 1], [BRIDGE + 1, RIVER_Y + 1]), true);
+    const path = route(ok, right, { x: BRIDGE + 1, y: RIVER_Y + 1 })!;
+    expect(path).toContainEqual({ x: BRIDGE, y: RIVER_Y });
   });
   it('без спрайтов «вверх» и «вниз» — только по главной дороге', () => {
     const d = farm(...lane);

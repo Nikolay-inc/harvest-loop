@@ -2,7 +2,7 @@
 // участок, районы; скриншоты — e2e-out/farm-*.png. Падает при ошибке в консоли или если сохранение не то, что ждали.
 //   --items  только лист всех предметов каталога (картинки или рисунок кодом) → e2e-out/items.png
 //   --skins  только 12 моделей тракторов → e2e-out/skins.png
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
@@ -25,6 +25,7 @@ const SIZES = [
   { width: 430, height: 932 },
 ];
 mkdirSync(OUT, { recursive: true });
+mkdirSync('artifacts/e2e', { recursive: true });
 const server = await createServer({ server: { port: 5198 }, logLevel: 'error' });
 await server.listen();
 /** Порт занят другой программой — Vite берёт следующий свободный. */
@@ -143,7 +144,7 @@ const onBorder = () => {
   s.children.list.forEach((o: any) => walk(o, null));
   return hit;
 };
-/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `frames`, `scroll`, `truck`, `chest`, `unlocks`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
+/** Часть прогона: `-- basic`, `beds`, `rewards`, `land`, `map`, `frames`, `scroll`, `truck`, `chest`, `unlocks`, `screens`, `developed`, `chain`, `progress`, `store`, `pass`, `daily`, `langs`, `fail`, `canvas`, `load`, `qps`; без имени — всё. */
 const part = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const only = (name: string) => (part && part !== name ? [] : SIZES);
 let checks = 0;
@@ -157,6 +158,24 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: `${OUT}/farm-${name}.png` });
 };
 
+/** Вся карта одной картинкой, новый игрок: стартовые участки открыты → docs/map-wide.png. */
+async function wholeMap() {
+  const page = await open({ width: 1800, height: 1130 }, { ...emptySave(), level: 1 });
+  await page.evaluate(() => {
+    const s = (window as any).game.scene.getScene('Farm');
+    const W = s.world;
+    const c = s.cameras.main.worldView;
+    W.view = { x: c.x, y: c.y, w: c.width, h: c.height };
+    for (const o of s.children.list) if (o !== W.root && o.depth > -40) o.setVisible(false);
+    W.backdrop();
+    const k = Math.min(c.width / (50 * 132), c.height / (30 * 132));
+    W.set(c.x + c.width / 2 - 24 * 132 * k, c.y + c.height / 2 - 13 * 132 * k, k);
+  });
+  await draw(page);
+  await sharp(await page.screenshot()).png({ palette: true, quality: 90 }).toFile('docs/map-wide.png');
+  await page.context().close();
+}
+
 /**
  * Каждый предмет стоит внутри своих клеток. Рамку считаем по самим пикселям кадра: предмет рисуется на чёрном и на белом,
  * разница даёт прозрачность, мягкая тень (меньше 0,35) не в счёт. Заодно — раскадровка docs/footprints.png.
@@ -168,7 +187,7 @@ async function footprints() {
     const s = (window as any).game.scene.getScene('Farm');
     s.enterBuild();
     s.world.zoomAt(540, 960, 1);
-    s.world.centerOn(9, 6, 540, 960);
+    s.world.centerOn(24, 6, 540, 960);
     // Раз в секунду ферма сверяется с сохранением — здесь предметы ставим сами.
     s.world.syncFor = s.world.sync.bind(s.world);
     s.world.sync = () => {};
@@ -185,7 +204,7 @@ async function footprints() {
           const w = window as any;
           const [g, s] = [w.game, w.game.scene.getScene('Farm')];
           const W = s.world;
-          W.syncFor({ ...s.save, buildings: [{ id: 'x1', type: t, x: 8, y: 6, lv, t0: 0 }] }, Date.now());
+          W.syncFor({ ...s.save, buildings: [{ id: 'x1', type: t, x: 23, y: 6, lv, t0: 0 }] }, Date.now());
           const root = W.sprite('x1');
           const gl = g.renderer.gl as WebGLRenderingContext;
           const [bw, bh] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
@@ -215,10 +234,10 @@ async function footprints() {
           const cam = s.cameras.main;
           const k = (bw / g.scale.width) * cam.zoom;
           const at = (cx: number, cy: number) => ((p: any) => ({ x: (p.x - cam.worldView.x) * k, y: (p.y - cam.worldView.y) * k }))(W.toScreen(cx * 132, cy * 132));
-          const [c0, c1] = [at(8, 6), at(8 + n, 6 + n)];
+          const [c0, c1] = [at(23, 6), at(23 + n, 6 + n)];
           const side = c1.x - c0.x;
           // Подсветка клеток — для раскадровки.
-          W.showCells(Array.from({ length: n * n }, (_, i) => ({ x: 8 + (i % n), y: 6 + Math.floor(i / n), ok: true })));
+          W.showCells(Array.from({ length: n * n }, (_, i) => ({ x: 23 + (i % n), y: 6 + Math.floor(i / n), ok: true })));
           return { left: (c0.x - x0) / side, right: (x1 - c1.x) / side, down: (y1 - c1.y) / side, high: (y1 - y0) / side, empty: x1 < 0 };
         },
         { t, lv, n: def(t).size },
@@ -228,7 +247,7 @@ async function footprints() {
       if (lv > 1) continue;
       // Плитка раскадровки: клетки с сеткой и запас сверху под высокое.
       const n = def(t).size;
-      const [a, b] = [await cell(page, 7.5, 6 + n + 0.4 - (n + 1) * 1.25), await cell(page, 8 + n + 0.5, 6 + n + 0.4)];
+      const [a, b] = [await cell(page, 22.5, 6 + n + 0.4 - (n + 1) * 1.25), await cell(page, 23 + n + 0.5, 6 + n + 0.4)];
       await draw(page);
       tiles.push({ png: await page.screenshot({ clip: { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y } }), name: t });
     }
@@ -308,17 +327,17 @@ try {
       await shot(page, `start-${w}`);
       expect(await page.evaluate(() => { const W = (window as any).game.scene.getScene('Farm').world; const list = W.save.buildings.filter((b: any) => /path$/.test(b.type)); return list.some((b: any) => b.y === 11) && list.every((b: any) => !!W.sprites.get(b.id).mouth === (b.y === 11)); }), `${w}: дорожка плавно входит в главную дорогу`);
       // Сбор созревшей грядки и посадка.
-      await click(page, await cell(page, 6.5, 8.5));
+      await click(page, await cell(page, 21.5, 8.5));
       await shot(page, `sickle-${w}`);
       await click(page, await ui(page, 's.bubble.list[3]'), 1300);
       let d = await state(page);
-      expect(d.barn.carrot === 2 && !d.buildings.find((b) => b.x === 6 && b.y === 8)!.crop, `${w}: грядка собрана`);
-      expect(await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return s.bubble?.tool === 'sickle' && s.bubble.bed !== s.save.buildings.find((b: any) => b.x === 6 && b.y === 8).id; }), `${w}: серп перескочил к соседней спелой`);
-      await click(page, await cell(page, 6.5, 8.5));
+      expect(d.barn.carrot === 2 && !d.buildings.find((b) => b.x === 21 && b.y === 8)!.crop, `${w}: грядка собрана`);
+      expect(await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return s.bubble?.tool === 'sickle' && s.bubble.bed !== s.save.buildings.find((b: any) => b.x === 21 && b.y === 8).id; }), `${w}: серп перескочил к соседней спелой`);
+      await click(page, await cell(page, 21.5, 8.5));
       await shot(page, `seeds-${w}`);
       await click(page, await ui(page, named('seed_cabbage')));
       d = await state(page);
-      expect(d.buildings.find((b) => b.x === 6 && b.y === 8)!.crop === 'cabbage', `${w}: капуста посажена`);
+      expect(d.buildings.find((b) => b.x === 21 && b.y === 8)!.crop === 'cabbage', `${w}: капуста посажена`);
       // Курятник из магазина.
       await click(page, await label(page, 'Уровень 1').then(() => ui(page, `s.children.list.find((o) => o.type === 'Container' && o.x === 108 && o.depth === 10000)`)));
       await shot(page, `shop-${w}`);
@@ -330,9 +349,9 @@ try {
       expect(!!coop && d.harvest === 0, `${w}: курятник куплен и поставлен`);
       expect(await page.evaluate(() => (window as any).game.scene.getScene('Farm').mode === 'play'), `${w}: стройка закончилась сама`);
       // Долгое нажатие на яблоню и перенос.
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(9.8, 9.3, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(24.8, 9.3, 540, 960));
       await go(page, 150);
-      await drag(page, await cell(page, 11.5, 6.6), await cell(page, 10.5, 11.6), true);
+      await drag(page, await cell(page, 26.5, 6.6), await cell(page, 25.5, 11.6), true);
       d = await state(page);
       expect(d.buildings.find((b) => b.id === 's4')!.y === 11, `${w}: яблоня перенесена долгим нажатием`);
       await shot(page, `build-${w}`);
@@ -345,7 +364,7 @@ try {
       expect((await state(page)).inventory.length === 0, `${w}: и обратно`);
       // Амбар на клетку вправо: мешают яблоня и клумба — краснеют все клетки и сам амбар. Обратно — снова зелёные.
       const paint = () => page.evaluate(() => { const v = (window as any).game.scene.getScene('Farm').world; return { cells: v.cells.commandBuffer.includes(0xf0483e), top: v.blocked.commandBuffer.length > 0, held: !!v.reddened }; });
-      const [a, b] = [await cell(page, 10, 7.4), await cell(page, 11, 7.4)];
+      const [a, b] = [await cell(page, 25, 7.4), await cell(page, 26, 7.4)];
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
       await go(page, 600);
@@ -361,7 +380,7 @@ try {
       await go(page, 400);
       const after = await paint();
       expect(red.cells && red.top && red.held && [green, after].every((q) => !q.cells && !q.top && !q.held), `${w}: ставить нельзя — клетки красные: ${JSON.stringify([red, green, after])}`);
-      expect((await state(page)).buildings.find((q) => q.id === 's2')!.x === 9, `${w}: амбар вернулся на место`);
+      expect((await state(page)).buildings.find((q) => q.id === 's2')!.x === 24, `${w}: амбар вернулся на место`);
       // Настройки: выключить музыку. Возврат с победой: урожай летит в амбар, куры гуляют.
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').scene.restart({ gain: 40 }));
       await page.evaluate(() => (window as any).game.scene.processQueue());
@@ -380,7 +399,7 @@ try {
       await page.keyboard.press('Escape');
       await go(page, 400);
       // Панель дома.
-      await click(page, await cell(page, 8, 7.3));
+      await click(page, await cell(page, 23, 7.3));
       await shot(page, `house-${w}`);
       await page.keyboard.press('Escape');
       await page.context().close();
@@ -390,37 +409,37 @@ try {
       const rich = await open(size, richSave());
       await shot(rich, `rich-${w}`);
       const plots = (await state(rich)).plots.filter(Boolean).length;
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(10.5, 16, 540, 960));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(25.5, 16, 540, 960));
       await go(rich, 150);
       await shot(rich, `village-${w}`);
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(11.5, 7.5, 540, 960));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(26.5, 7.5, 540, 960));
       await go(rich, 2600);
       await shot(rich, `herd-${w}`);
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(14.5, 16, 540, 960));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(29.5, 16, 540, 960));
       await go(rich, 150);
-      await click(rich, await cell(rich, 16.5, 15.5));
+      await click(rich, await cell(rich, 31.5, 15.5));
       await shot(rich, `plot-${w}`);
       await rich.keyboard.press('Escape');
       await go(rich, 300);
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(14.5, 7, 540, 960));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(29.5, 7, 540, 960));
       await go(rich, 150);
       await shot(rich, `town-${w}`);
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').openPlot(29));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').openPlot(74));
       expect((await state(rich)).plots.filter(Boolean).length === plots + 1, `${w}: участок открыт`);
       // Дым из труб — у обоих домов.
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(7, 3.6, 540, 900));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(22, 3.6, 540, 900));
       await go(rich, 2600);
       await shot(rich, `smoke-${w}`);
       // Дорога: грузовик проезжает, постройка без дорожки получает значок в стройке.
       await rich.evaluate(() => {
         const s = (window as any).game.scene.getScene('Farm');
-        s.world.centerOn(10.5, 9, 540, 900);
-        s.world.drive({ type: 'orders', x: 10, y: 11 }, () => {});
+        s.world.centerOn(25.5, 9, 540, 900);
+        s.world.drive({ type: 'orders', x: 25, y: 11 }, () => {});
       });
       await go(rich, 6000);
       await rich.evaluate(async () => {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
-        SaveService.update((d: any) => (d.buildings = d.buildings.filter((b: any) => !(b.type === 'path' && b.y === 8 && b.x > 10))));
+        SaveService.update((d: any) => (d.buildings = d.buildings.filter((b: any) => !(b.type === 'path' && b.y === 8 && b.x > 25))));
         (window as any).game.scene.getScene('Farm').enterBuild();
       });
       await go(rich, 500);
@@ -448,9 +467,9 @@ try {
       await rich.evaluate(() => (window as any).game.scene.getScene('Farm').endGhost());
       await go(rich, 400);
       // Мельница: собрать, потом панель.
-      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(10.5, 8, 540, 900));
-      await click(rich, await cell(rich, 13, 10), 1300);
-      await click(rich, await cell(rich, 13, 10));
+      await rich.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(25.5, 8, 540, 900));
+      await click(rich, await cell(rich, 28, 10), 1300);
+      await click(rich, await cell(rich, 28, 10));
       await shot(rich, `mill-${w}`);
       await rich.keyboard.press('Escape');
       await go(rich, 300);
@@ -484,9 +503,9 @@ try {
       const text = await page.evaluate(() => { const all: string[] = []; const walk = (o: any) => (o.text && all.push(o.text), (o.list || []).forEach(walk)); (window as any).game.scene.getScene('Farm').children.list.forEach(walk); return all; });
       expect(!text.includes('Хутор') && text.includes('Уровень 7'), `${w}: званий нет, кнопка уровня на месте`);
       // Закрытый по уровню: табличек нет, тап — подсказка у пальца и никакого окна.
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(5, 9.5, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(20, 9.5, 540, 960));
       await go(page, 150);
-      await click(page, await cell(page, 4.5, 10.5), 300);
+      await click(page, await cell(page, 19.5, 10.5), 300);
       await shot(page, `land-tip-${w}`);
       const tip = await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); const c = s.children.getByName('tip'); return c && { text: c.list.find((o: any) => o.type === 'Text')?.text, in: c.x - c.width / 2 >= s.view.x && c.x + c.width / 2 <= s.view.x + s.view.w }; });
       expect(tip?.text === 'с 12-го уровня' && tip.in, `${w}: тап по закрытому участку — ${tip?.text}`);
@@ -498,7 +517,7 @@ try {
           const c = s.children.getByName('tip');
           return { map: { x: s.world.root.x, y: s.world.root.y }, view: s.view.x, tip: c && { x: c.x, y: c.y, w: c.width / 2 } };
         });
-      const at = await cell(page, 4.5, 10.5);
+      const at = await cell(page, 19.5, 10.5);
       const px = w / 1080;
       await click(page, at, 200);
       const was = await tipPos();
@@ -516,25 +535,25 @@ try {
       await go(page, 750);
       expect(!(await tipPos()).tip, `${w}: через секунду подсказки нет`);
       // Участок ушёл за край — подсказка уходит с ним, к краю не прилипает.
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(5, 9.5, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(20, 9.5, 540, 960));
       await go(page, 150);
-      await click(page, await cell(page, 4.5, 10.5), 100);
+      await click(page, await cell(page, 19.5, 10.5), 100);
       await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); s.world.pan(-1300, 0); });
       await go(page, 33);
       const gone = await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); const c = s.children.getByName('tip'); const v = s.view; const p = s.tipAt && s.world.toScreen(s.tipAt.at.x, s.tipAt.at.y); return c && { off: p.x - v.x, tip: c.x - v.x - s.tipAt.w }; });
       expect(gone && gone.off < 0 && Math.abs(gone.off - gone.tip) < 3, `${w}: участок за краем — подсказка ушла с ним: ${JSON.stringify(gone)}`);
       await go(page, 1500);
       // Участок к востоку от дома продаётся со 2-го уровня.
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(12, 7.5, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(27, 7.5, 540, 960));
       await go(page, 150);
-      await click(page, await cell(page, 13.5, 7.5));
+      await click(page, await cell(page, 28.5, 7.5));
       await shot(page, `land-buy-${w}`);
       await click(page, await label(page, '300'), 260);
       await shot(page, `land-clear-${w}`);
       await go(page, 1500);
       const d = await state(page);
-      expect(d.plots[16] && d.coins === 200, `${w}: участок куплен за 300`);
-      expect(await page.evaluate(() => !(window as any).game.scene.getScene('Farm').world.wild.has(16)), `${w}: деревья с участка исчезли`);
+      expect(d.plots[41] && d.coins === 200, `${w}: участок куплен за 300`);
+      expect(await page.evaluate(() => !(window as any).game.scene.getScene('Farm').world.wild.has(41)), `${w}: деревья с участка исчезли`);
       // Вся карта издалека.
       await go(page, 2500);
       await page.mouse.move(w / 2, size.height / 2);
@@ -543,10 +562,74 @@ try {
       await shot(page, `land-far-${w}`);
       await page.context().close();
     });
+    // Широкая карта: облёт новичку один раз, тап — пропустить, мосты, дальние участки, вся карта целиком.
+    const map = only('map').map(async (size) => {
+      const w = size.width;
+      const known = { tut_farm_intro: true, tut_moves: true, tut_stars: true };
+      const newbie: SaveData = { ...emptySave(), level: 4, farmerSeen: 99, flags: known };
+      const look = (page: Page) => page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return { on: s.touring, scale: s.world.scale, x: s.world.root.x, y: s.world.root.y, coach: s.coach?.name ?? '', flag: !!s.save.flags.farm_tour }; });
+      const page = await open(size, newbie, 'ru', '');
+      const home = await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return { x: s.world.root.x, y: s.world.root.y }; });
+      const path: { ms: number; scale: number; x: number; y: number }[] = [];
+      let lesson = '';
+      for (let ms = 0, on = false; ms < 12_000; ms += 33) {
+        const q = await look(page);
+        if (q.on) path.push({ ms, scale: q.scale, x: q.x, y: q.y });
+        if (q.on && q.coach) lesson = q.coach;
+        if (on && !q.on) break;
+        on = q.on;
+        if (path.length === 15) await shot(page, `map-tour-start-${w}`);
+        if (path.length === 62) await shot(page, `map-tour-all-${w}`);
+        await go(page, 33);
+      }
+      const far = Math.min(...path.map((q) => q.scale));
+      const whole = await page.evaluate(() => { const v = (window as any).game.scene.getScene('Farm').view; return v.w / (48 * 132); });
+      expect(far <= whole && far > whole * 0.8, `${w}: облёт показывает карту целиком: масштаб ${far.toFixed(3)}`);
+      const hold = path.filter((q) => q.scale < far * 1.02).length * 33;
+      const all = path.length * 33;
+      expect(hold > 950 && hold < 1500 && all > 3400 && all < 4100, `${w}: облёт ${all} мс, из них пауза ${hold} мс`);
+      const jump = Math.max(...path.slice(1).map((q, i) => Math.max(q.scale / path[i].scale, path[i].scale / q.scale)));
+      expect(jump < 1.12, `${w}: карта отъезжает плавно: за кадр не больше ${Math.round((jump - 1) * 100)} %`);
+      const end = await look(page);
+      expect(Math.hypot(end.x - home.x, end.y - home.y) < 2 && Math.abs(end.scale - 0.86) < 0.001 && end.flag, `${w}: после облёта карта снова у дома`);
+      expect(!lesson, `${w}: урок ждёт конца облёта`);
+      for (let k = 0; k < 40 && !(await look(page)).coach; k++) await go(page, 200);
+      expect((await look(page)).coach === 'move', `${w}: дальше — урок перестановки`);
+      const seen = await state(page);
+      await page.context().close();
+      // Второй раз облёта нет.
+      const again = await open(size, { ...seen, flags: { ...seen.flags, tut_move: true } }, 'ru', '');
+      let twice = false;
+      for (let k = 0; k < 40; k++) { await go(again, 100); twice ||= (await look(again)).on; }
+      expect(!twice, `${w}: второй раз облёта нет`);
+      await again.context().close();
+      // Тап посреди облёта — сразу домой.
+      const skip = await open(size, { ...newbie, flags: { ...known, tut_move: true } }, 'ru', '');
+      for (let k = 0; k < 60 && !((q) => q.on && q.scale < 0.4)(await look(skip)); k++) await go(skip, 100);
+      const mid = await look(skip);
+      await click(skip, { x: w / 2, y: size.height * 0.4 }, 100);
+      const back = await look(skip);
+      expect(mid.on && mid.scale < 0.4 && !back.on && Math.abs(back.scale - 0.86) < 0.001 && back.flag, `${w}: тап пропускает облёт`);
+      expect(!(await skip.evaluate(() => (window as any).game.scene.getScene('Farm').children.getByName('tour'))), `${w}: после облёта экран снова нажимается`);
+      await skip.context().close();
+      // Развитая ферма: дальние края, мосты.
+      const rich = await open(size, richSave());
+      for (const [name, x, y] of [['west', 3, 9], ['bridge-west', 7.5, 13], ['bridge-east', 40.5, 13], ['east', 45, 20], ['south', 24, 24], ['north', 10, 2]] as const) {
+        await rich.evaluate(([x, y]) => { const W = (window as any).game.scene.getScene('Farm').world; W.scale = 0.7; W.centerOn(x, y, 540, 960); }, [x, y]);
+        await go(rich, 200);
+        await shot(rich, `map-${name}-${w}`);
+        copyFileSync(`${OUT}/farm-map-${name}-${w}.png`, `artifacts/e2e/map-${name}-${w}.png`);
+      }
+      const shown = await rich.evaluate(() => { const W = (window as any).game.scene.getScene('Farm').world; return { all: W.chunks.length, on: W.chunks.filter((c: any) => c.root.visible).length }; });
+      expect(shown.on > 0 && shown.on < shown.all / 3, `${w}: рисуется только видимое: ${shown.on} кусков из ${shown.all}`);
+      for (const n of ['tour-start', 'tour-all']) copyFileSync(`${OUT}/farm-map-${n}-${w}.png`, `artifacts/e2e/map-${n}-${w}.png`);
+      await rich.context().close();
+    });
+    if (only('map').length) map.push(wholeMap());
     // Постройки стоят внутри своих клеток: ферма как у игрока, обычный вид и стройка.
     const foot = only('footprints').map(async (size) => {
       const page = await open(size, richSave());
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(11, 7, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(26, 7, 540, 960));
       await go(page, 300);
       await shot(page, `foot-play-${size.width}`);
       await page.evaluate(() => (window as any).game.scene.getScene('Farm').enterBuild());
@@ -681,8 +764,8 @@ try {
         const save: SaveData = { ...emptySave(), level: L, harvest: 5000, coins: 5000, gems: 60, farmerSeen: 99, flags: { first_coop: true }, barn: Object.fromEntries(GOODS.map((g, i) => [g, i < 30 ? 3 : 1])) };
         save.plots = save.plots.map(() => true);
         save.buildings = save.buildings.filter((b) => b.type !== 'bed');
-        for (const [i, [x, y]] of [[9, 9], [0, 0], [17, 5], [9, 17]].entries()) save.buildings.push({ id: `b${i + 1}`, type: 'bed', x, y, lv: 1, t0: 0 });
-        if (L === 300) (['cucumber', 'tea', 'cotton', 'cocoa', 'watermelon', 'coffee', 'pineapple', 'grass', 'oats'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 10 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
+        for (const [i, [x, y]] of [[24, 9], [15, 0], [32, 5], [24, 17]].entries()) save.buildings.push({ id: `b${i + 1}`, type: 'bed', x, y, lv: 1, t0: 0 });
+        if (L === 300) (['cucumber', 'tea', 'cotton', 'cocoa', 'watermelon', 'coffee', 'pineapple', 'grass', 'oats'] as const).forEach((crop, i) => save.buildings.push({ id: `b${20 + i}`, type: 'bed', x: 25 + (i % 5), y: 9 + Math.floor(i / 5), lv: 1, t0: 0, crop }));
         const page = await open(size, save);
         for (const id of ['b1', 'b2', 'b3', 'b4']) {
           const r = await page.evaluate((id) => {
@@ -721,14 +804,14 @@ try {
               }
             });
             SaveService.update((d: any) => d.buildings.forEach((b: any) => ['teahouse', 'alpacas'].includes(b.type) && (b.lv = 5)));
-            s.world.centerOn(9, 5, 540, 900);
+            s.world.centerOn(24, 5, 540, 900);
           }, ['pigsty', 'apiary', 'duckpond', 'goatshed', 'rabbitry', 'fishpond', 'snackbar', 'oilmill', 'jamhouse', 'juicebar', 'icecream', 'tailor', 'restaurant', 'florist', 'school', 'observatory', 'ferris',
             'orchard', 'teahouse', 'alpacas', 'candleshop', 'chocolatery', 'museum', 'ostriches', 'toyshop', 'theatre', 'balloons', 'birdbath', 'flowerbike', 'sundial', 'hammock', 'telescope', 'gramophone', 'dovecote', 'treehouse', 'goldhen']);
           await go(page, 2500);
           const d = await state(page);
           expect(['duckpond', 'restaurant', 'ferris', 'florist', 'orchard', 'balloons', 'goldhen'].every((t) => d.buildings.some((b) => b.type === t && !b.build)), `${w}: новые постройки стоят`);
           await shot(page, `new-farm-${w}`);
-          for (const [i, x, y] of [[1, 9, 2], [2, 3, 9], [3, 14, 23], [4, 3, 23], [5, 15, 9]] as const) {
+          for (const [i, x, y] of [[1, 24, 2], [2, 18, 9], [3, 29, 23], [4, 18, 23], [5, 30, 9]] as const) {
             await page.evaluate(([x, y]) => (window as any).game.scene.getScene('Farm').world.centerOn(x, y, 540, 960), [x, y] as const);
             await go(page, 300);
             await shot(page, `new-farm${i}-${w}`);
@@ -760,7 +843,7 @@ try {
       const save: SaveData = { ...emptySave(), level: 14, harvest: 2000, coins: 5000, gems: 60, barn: { wheat: 12, grass: 6 }, flags: { first_coop: true }, farmerSeen: 99 };
       save.plots = save.plots.map(() => true);
       const now = Date.now();
-      save.buildings.push({ id: 'b1', type: 'cowshed', x: 9, y: 9, lv: 1, t0: 0 });
+      save.buildings.push({ id: 'b1', type: 'cowshed', x: 24, y: 9, lv: 1, t0: 0 });
       const page = await open(size, save, 'ru', '&coach=off&ads=fake&rc=build_time_mult:1');
       const find = async (type: string) => (await state(page)).buildings.find((b) => b.type === type)!;
       const at = (b: { x: number; y: number }) => cell(page, b.x + 1, b.y + 1);
@@ -850,11 +933,11 @@ try {
       const w = size.width;
       const save = { ...emptySave(), level: 5, barn: {} };
       save.buildings = save.buildings.filter((b) => b.type !== 'bed' && b.type !== 'rock' && b.type !== 'path');
-      for (let i = 0; i < 10; i++) save.buildings.push({ id: `g${i}`, type: 'bed', x: 10 + (i % 5), y: 8 + Math.floor(i / 5), lv: 1, t0: 0 });
+      for (let i = 0; i < 10; i++) save.buildings.push({ id: `g${i}`, type: 'bed', x: 25 + (i % 5), y: 8 + Math.floor(i / 5), lv: 1, t0: 0 });
       save.buildings = save.buildings.filter((b) => b.id.startsWith('g') || !(b.x >= 9 && b.y >= 7 && b.y <= 9));
-      for (const p of save.plots.keys()) if (p < 24) save.plots[p] = true;
+      for (const p of save.plots.keys()) if (p < 64) save.plots[p] = true;
       const page = await open(size, save);
-      const row = (y: number) => [10, 11, 12, 13, 14].map((x) => cell(page, x + 0.5, y + 0.5));
+      const row = (y: number) => [25, 26, 27, 28, 29].map((x) => cell(page, x + 0.5, y + 0.5));
       const swipe = async (grip: string, points: { x: number; y: number }[], name = '') => {
         await draw(page);
         const a = await ui(page, grip);
@@ -870,7 +953,7 @@ try {
         await go(page, 300);
       };
       const cam = () => page.evaluate(() => { const r = (window as any).game.scene.getScene('Farm').world.root; return [Math.round(r.x), Math.round(r.y)].join(); });
-      await click(page, await cell(page, 12.5, 8.5));
+      await click(page, await cell(page, 27.5, 8.5));
       await shot(page, `bubble-${w}`);
       // У края экрана карта едет сама; потом грядки — в середину.
       let before = await cam();
@@ -881,15 +964,15 @@ try {
       await go(page, 500);
       await page.mouse.up();
       expect((await cam()) !== before, `${w}: у края карта едет за жестом`);
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(12.5, 9, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(27.5, 9, 540, 960));
       await go(page, 300);
-      await click(page, await cell(page, 12.5, 8.5));
+      await click(page, await cell(page, 27.5, 8.5));
       before = await cam();
       await swipe(named('seed_carrot'), await Promise.all(row(8)), `sow-${w}`);
       let crops = (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => b.crop ?? '-');
       expect(crops.slice(0, 5).every((c) => c === 'carrot') && crops.slice(5).every((c) => c === '-'), `${w}: пять грядок засеяны морковью: ${crops}`);
       expect((await cam()) === before, `${w}: карта под жестом не сдвинулась`);
-      await click(page, await cell(page, 10.5, 9.5));
+      await click(page, await cell(page, 25.5, 9.5));
       await swipe(named('seed_cabbage'), await Promise.all(row(9)));
       crops = (await state(page)).buildings.filter((b) => b.type === 'bed').map((b) => b.crop ?? '-');
       expect(crops.slice(5).every((c) => c === 'cabbage') && crops[0] === 'carrot', `${w}: ещё пять — капустой: ${crops}`);
@@ -910,7 +993,7 @@ try {
       await go(page, 1100);
       expect((await breathing()) === 10, `${w}: спелые культуры пульсируют`);
       await shot(page, `ripe-${w}`);
-      await click(page, await cell(page, 10.5, 8.5));
+      await click(page, await cell(page, 25.5, 8.5));
       await swipe(named('sickle'), [...(await Promise.all(row(8))), ...(await Promise.all(row(9))).reverse()], `reap-${w}`);
       let d = await state(page);
       expect(d.barn.carrot === 10 && d.barn.cabbage === 10 && d.buildings.every((b) => !b.crop), `${w}: десять грядок собраны одним жестом`);
@@ -918,7 +1001,7 @@ try {
       await go(page, 1500);
       await ripen({ wheat: BARN.base - 4 });
       await go(page, 1100);
-      await click(page, await cell(page, 10.5, 8.5));
+      await click(page, await cell(page, 25.5, 8.5));
       await swipe(named('sickle'), await Promise.all(row(8)));
       await shot(page, `reap-full-${w}`);
       d = await state(page);
@@ -1004,20 +1087,20 @@ try {
       const page = await open(size, richSave());
       const see = (x: number, y: number) => page.evaluate(([x, y]) => (window as any).game.scene.getScene('Farm').world.centerOn(x, y, 540, 960), [x, y]);
       const of = (d: SaveData, type: string) => d.buildings.find((b) => b.type === type)!;
-      await see(10.5, 6);
+      await see(25.5, 6);
       await go(page, 1500);
       await shot(page, `chain-${w}`);
       // Овцы голодны: один тап — корм из амбара.
-      await click(page, await cell(page, 10, 5), 300);
+      await click(page, await cell(page, 25, 5), 300);
       await shot(page, `feed-${w}`);
       let d = await state(page);
       expect(of(d, 'sheepfold').jobs?.[0].n === 2 && d.barn.grass === 4, `${w}: овцы накормлены одним тапом`);
-      await click(page, await cell(page, 13, 4), 200);
+      await click(page, await cell(page, 28, 4), 200);
       await shot(page, `milk-${w}`);
       d = await state(page);
       expect(d.barn.milk === 11 && !of(d, 'cowshed').jobs, `${w}: молоко в амбаре`);
       await go(page, 1200);
-      await click(page, await cell(page, 13, 7));
+      await click(page, await cell(page, 28, 7));
       await shot(page, `pen-${w}`);
       await page.keyboard.press('Escape');
       await go(page, 400);
@@ -1034,7 +1117,7 @@ try {
       const lack = await page.evaluate(() => [...(window as any).game.scene.getScene('Farm').world.bubbles.values()].filter((c: any) => String(c.getData('sig')).endsWith(':2')).length);
       expect(lack > 0, `${w}: голодные животные без корма отмечены (${lack})`);
       await shot(page, `hungry-${w}`);
-      await click(page, await cell(page, 13, 4));
+      await click(page, await cell(page, 28, 4));
       await shot(page, `short-${w}`);
       await page.keyboard.press('Escape');
       await page.evaluate(async (b) => {
@@ -1044,8 +1127,8 @@ try {
       }, barn);
       await go(page, 400);
       // Мельница: готовая мука — в амбар, потом рецепт в свободное место очереди.
-      await click(page, await cell(page, 13, 10), 1300);
-      await click(page, await cell(page, 13, 10));
+      await click(page, await cell(page, 28, 10), 1300);
+      await click(page, await cell(page, 28, 10));
       const flour = (await state(page)).barn.flour!;
       await click(page, await ui(page, "s.named('craft_flour')"));
       await shot(page, `craft-${w}`);
@@ -1055,7 +1138,7 @@ try {
       await go(page, 400);
       // Лавка: продать яйца.
       const cash = d.coins;
-      await click(page, await cell(page, 7, 11));
+      await click(page, await cell(page, 22, 11));
       await shot(page, `stall-${w}`);
       const seen = (names: string[]) => page.evaluate((names) => names.filter((n) => (window as any).game.scene.getScene('Farm').named(n)), names);
       const day = dayKey(Date.now());
@@ -1075,7 +1158,7 @@ try {
         const { SaveService } = await (0, eval)(`import('/src/state/save.ts')`);
         SaveService.update((q: any) => (q.buildings.find((b: any) => b.type === 'barn').build = { from: Date.now(), end: Date.now() + 28 * 60_000, up: true }));
       });
-      await click(page, await cell(page, 7, 11));
+      await click(page, await cell(page, 22, 11));
       await shot(page, `stall-building-${w}`);
       expect(!(await seen(['upgrade', 'build_row'])).length && !!(await seen(['stall_barn'])).length, `${w}: амбар строится — в лавке стройки нет`);
       await page.keyboard.press('Escape');
@@ -1096,9 +1179,9 @@ try {
       await page.keyboard.press('Escape');
       await go(page, 400);
       // Доска: выполнить, выбросить.
-      await see(10.5, 9);
+      await see(25.5, 9);
       await go(page, 100);
-      await click(page, await cell(page, 11.5, 11.5));
+      await click(page, await cell(page, 26.5, 11.5));
       await shot(page, `orders-${w}`);
       // Таймер идёт каждую секунду, стоит на месте и не перерисовывает окно.
       const timer = () =>
@@ -1125,7 +1208,7 @@ try {
       expect(d.coins >= coins + 27 && d.orders.done === 13 && d.barn.wheat === 2, `${w}: заказ выполнен`);
       await go(page, 6000);
       expect(await page.evaluate(() => { const s = (window as any).game.scene.getScene('Farm'); return !s.flying && !s.truckBusy; }), `${w}: грузовик уехал, монеты долетели`);
-      await click(page, await cell(page, 11.5, 11.5));
+      await click(page, await cell(page, 26.5, 11.5));
       await click(page, await ui(page, '(() => { let b; const walk = (o) => { if (o.name === "order_wait") b = o; (o.list || []).forEach(walk); }; s.children.list.forEach(walk); const l = b.parentContainer.list; return l[l.indexOf(b) + 1]; })()'));
       await shot(page, `orders2-${w}`);
       expect((await state(page)).orders.list.filter((o) => !o.want.length).length === 3, `${w}: заказ выброшен`);
@@ -1144,10 +1227,10 @@ try {
           d.buildings.find((b: any) => b.type === 'cowshed').jobs = [{ g: 'milk', n: 3, end: 1 }];
         });
       });
-      await see(10.5, 6);
+      await see(25.5, 6);
       await go(page, 1100);
       await shot(page, `full-${w}`);
-      await click(page, await cell(page, 13, 4), 1200);
+      await click(page, await cell(page, 28, 4), 1200);
       await shot(page, `full-barn-${w}`);
       expect(of(await state(page), 'cowshed').jobs!.length === 1 && (await page.evaluate(outside)).length === 0, `${w}: амбар полон — ничего не пропало`);
       await page.keyboard.press('Escape');
@@ -1175,7 +1258,7 @@ try {
       await shot(page, `barn-coins-map-${w}`);
       await page.context().close();
     });
-    await Promise.all([...basic, ...land, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
+    await Promise.all([...basic, ...land, ...map, ...foot, ...frames, ...beds, ...rewards, ...developed, ...chain, ...progress, ...levels, ...building, ...fresh]);
     // Покупки и ролики — на заглушках: деньги не списываются.
     // ── Списки с прокруткой: магазин, амбар, гараж, звёзды, языки ──
     const scroll = only('scroll').map(async (size) => {
@@ -1283,8 +1366,8 @@ try {
     // ── Грузовик: по дороге и дорожкам, со спрайтом по направлению ──
     const truck = only('truck').map(async (size) => {
       const w = size.width;
-      const lane = [[8, 11], [8, 10], [8, 9], [9, 9], [10, 9]].map(([x, y], i) => ({ id: `b${i + 1}`, type: 'path', x, y, lv: 1, t0: 0 }));
-      const page = await open(size, { ...emptySave(), level: 12, buildings: [...lane, { id: 's9', type: 'orders', x: 9, y: 8, lv: 1, t0: 0 }] } as any);
+      const lane = [[23, 11], [23, 10], [23, 9], [24, 9], [25, 9]].map(([x, y], i) => ({ id: `b${i + 1}`, type: 'path', x, y, lv: 1, t0: 0 }));
+      const page = await open(size, { ...emptySave(), level: 12, buildings: [...lane, { id: 's9', type: 'orders', x: 24, y: 8, lv: 1, t0: 0 }] } as any);
       for (const full of [false, true]) {
         const name = full ? 'с листом' : 'без листа';
         const out = await page.evaluate(
@@ -1292,7 +1375,7 @@ try {
             const g = (window as any).game;
             const s = g.scene.getScene('Farm');
             const W = s.world;
-            W.centerOn(9.5, 10, 540, 960);
+            W.centerOn(24.5, 10, 540, 960);
             if (full) {
               // Листа truck.png ещё нет: вместо него простые рисунки, проверяется только езда.
               const draw = (key: string, back: boolean) => {
@@ -1311,7 +1394,7 @@ try {
             Math.random = () => 0.1; // слева направо
             const load: { go?: () => void } = {};
             const before = new Set(W.root.list);
-            W.drive({ type: 'orders', x: 9, y: 8 }, (_at: unknown, done: () => void) => (load.go = done));
+            W.drive({ type: 'orders', x: 24, y: 8 }, (_at: unknown, done: () => void) => (load.go = done));
             Math.random = rnd;
             const c = W.root.list.find((o: any) => !before.has(o) && o.type === 'Container');
             const img = c.list[1].list[0];
@@ -1353,14 +1436,14 @@ try {
         expect(out.gone && !out.grass, `${w}: ${name} — на траву не съехал и уехал`);
         expect(out.jump < 7 && out.jerk < 1, `${w}: ${name} — без прыжков (шаг до ${out.jump.toFixed(1)}, рывок до ${out.jerk.toFixed(2)})`);
         expect(!out.wrong && out.looks.join() === (full ? 'right,up,right,left,down,right' : 'right'), `${w}: ${name} — рисунок по ходу: ${out.looks}`);
-        expect(out.stop.join() === (full ? '9,9' : '9,12'), `${w}: ${name} — встал у доски: ${out.stop}`);
+        expect(out.stop.join() === (full ? '24,9' : '24,12'), `${w}: ${name} — встал у доски: ${out.stop}`);
         expect(out.puffs > 2, `${w}: ${name} — пыль при старте`);
         if (full) expect(out.min > 0.8 && out.min < 0.88, `${w}: доворот сжимает кузов до ${out.min.toFixed(2)}`);
         // Снимки: на ходу и у доски.
         await page.evaluate(() => {
           const rnd = Math.random;
           Math.random = () => 0.1;
-          (window as any).game.scene.getScene('Farm').world.drive({ type: 'orders', x: 9, y: 8 }, (_a: unknown, done: () => void) => ((window as any).hlGo = done));
+          (window as any).game.scene.getScene('Farm').world.drive({ type: 'orders', x: 24, y: 8 }, (_a: unknown, done: () => void) => ((window as any).hlGo = done));
           Math.random = rnd;
         });
         const skip = (ms: number) => page.evaluate((ms) => { const w = window as any; for (let k = 0; k < ms; k += 16) w.game.scene.getScene('Farm').sys.step((w.hlNow += 16), 16); }, ms);
@@ -1412,7 +1495,7 @@ try {
       expect(!(await has(none, `${f}.shopBtn`)) && !(await has(none, `${f}.garageBtn`)) && (await none.evaluate(`${f}.world.upDot === null && ${f}.world.signs.every((s) => !s.getByName('dot'))`)), `${w}: без денег точек нет`);
       await none.context().close();
 
-      const page = await open(size, { ...emptySave(), level: 12, coins: 700, harvest: 400, buildings: [...emptySave().buildings, { id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0 }], inventory: [{ type: 'fountain', lv: 1 }], flags: { ...emptySave().flags, stock_new: true } } as SaveData);
+      const page = await open(size, { ...emptySave(), level: 12, coins: 700, harvest: 400, buildings: [...emptySave().buildings, { id: 'b1', type: 'coop', x: 24, y: 9, lv: 1, t0: 0 }], inventory: [{ type: 'fountain', lv: 1 }], flags: { ...emptySave().flags, stock_new: true } } as SaveData);
       await go(page, 900);
       await shot(page, `dots-${w}`);
       expect((await has(page, `${f}.shopBtn`)) && (await has(page, `${f}.garageBtn`)), `${w}: точки на магазине и гараже`);
@@ -1715,7 +1798,7 @@ try {
     const store = only('store').map(async (size) => {
       const w = size.width;
       const save: SaveData = { ...emptySave(), level: 16, coins: 300, farmerSeen: 9 };
-      save.buildings.push({ id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: Date.now() + 1_200_000 }] });
+      save.buildings.push({ id: 'b1', type: 'coop', x: 24, y: 9, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: Date.now() + 1_200_000 }] });
       const page = await open(size, save, 'ru', '&coach=off&store=fake&ads=fake');
       await go(page, 1200);
       await shot(page, `starter-${w}`);
@@ -1736,7 +1819,7 @@ try {
       expect(await page.evaluate(() => ((s) => !!s.named('pass') && !s.named('store'))((window as any).game.scene.getScene('Farm'))), `${w}: из магазина — на Ярмарку`);
       await page.keyboard.press('Escape');
       await go(page, 500);
-      await click(page, await cell(page, 10, 10), 500);
+      await click(page, await cell(page, 25, 10), 500);
       await shot(page, `hurry-${w}`);
       await click(page, await ui(page, "s.named('ad_hurry')"), 600);
       expect((await state(page)).buildings.find((b) => b.id === 'b1')!.jobs![0].end <= Date.now(), `${w}: курятник готов за ролик`);
@@ -1855,10 +1938,10 @@ try {
       save.stars = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [i + 1, 2]));
       save.tractorsOwned = [...TRACTOR_IDS];
       save.pass = { ...save.pass, season: 1, start: dayKey(Date.now()), points: 11 * PASS.perTier + 70, seen: Date.now() - 1000 };
-      save.buildings.push({ id: 'b1', type: 'coop', x: 9, y: 9, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: Date.now() + 1_150_000 }] });
+      save.buildings.push({ id: 'b1', type: 'coop', x: 24, y: 9, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: Date.now() + 1_150_000 }] });
       const page = await open(size, save);
       await go(page, 1500);
-      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(10, 10, 540, 960));
+      await page.evaluate(() => (window as any).game.scene.getScene('Farm').world.centerOn(25, 10, 540, 960));
       await shot(page, `pass-farm-${w}`);
       const tap = async (name: string, wait = 600) => click(page, await ui(page, named(name)), wait);
       await tap('pass_btn');
@@ -1906,7 +1989,7 @@ try {
       await go(page, 500);
       // Ускорение за клевер — с подтверждением.
       const was = (await state(page)).gems;
-      await click(page, await cell(page, 10, 10), 600);
+      await click(page, await cell(page, 25, 10), 600);
       await shot(page, `rush-item-${w}`);
       await tap('gem_rush');
       expect((await state(page)).gems === was, `${w}: до подтверждения клевер не тратится`);
@@ -2223,7 +2306,7 @@ try {
       save.chests = 5;
       save.plots.fill(true);
       save.tractorsOwned.push('retro', 'crawler', 'electro');
-      save.buildings.push({ id: 'b1', type: 'market', x: 9, y: 17, lv: 1, t0: 0 });
+      save.buildings.push({ id: 'b1', type: 'market', x: 24, y: 17, lv: 1, t0: 0 });
       Object.assign(save.daily, { day: '2027-01-01', streak: 3 });
       const page = await open(size, save, 'ru', '&coach=off', now);
       await go(page, 1200);
@@ -2326,10 +2409,10 @@ try {
       // Кнопки с ценой: улучшение за тысячи, «готово сейчас» у загона и у стройки.
       const at = Date.now();
       const priced = [
-        { id: 'p1', type: 'cottage', x: 9, y: 9, lv: 2, t0: 0 },
-        { id: 'p2', type: 'apiary', x: 11, y: 9, lv: 2, t0: 0, jobs: [{ g: 'honey' as const, n: 2, end: at + 40 * 3_600_000 }] },
-        { id: 'p3', type: 'townhall', x: 9, y: 6, lv: 1, t0: 0, build: { from: at, end: at + 40 * 3_600_000 } },
-        { id: 'p4', type: 'cheese', x: 11, y: 6, lv: 2, t0: 0 },
+        { id: 'p1', type: 'cottage', x: 24, y: 9, lv: 2, t0: 0 },
+        { id: 'p2', type: 'apiary', x: 26, y: 9, lv: 2, t0: 0, jobs: [{ g: 'honey' as const, n: 2, end: at + 40 * 3_600_000 }] },
+        { id: 'p3', type: 'townhall', x: 24, y: 6, lv: 1, t0: 0, build: { from: at, end: at + 40 * 3_600_000 } },
+        { id: 'p4', type: 'cheese', x: 26, y: 6, lv: 2, t0: 0 },
       ];
       const page = await open(size, { ...emptySave(), buildings: [...emptySave().buildings, ...priced], level: 72, coins: 500, flags: Object.fromEntries(['weed', 'tarp', 'pumpkin', 'multi', 'gate', 'hay', 'turns', 'combine'].map((m) => [`mech_${m}`, true])) });
       const f = `window.game.scene.getScene('Farm')`;

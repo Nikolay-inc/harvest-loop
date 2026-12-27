@@ -1,8 +1,9 @@
 // Старые карты фермы — только для переноса сохранений (src/state/save.ts, MIGRATIONS). До 8-й версии ферма была из трёх
-// районов 3×4 участка один под другим: ряды клеток 0–11, 14–25, 28–39, между ними дорога и река. Тест — tests/save.test.ts.
+// районов 3×4 участка один под другим: ряды клеток 0–11, 14–25, 28–39, между ними дорога и река. С 8-й по 17-ю — одна
+// поляна 6×8 участков (MID ниже); её числа здесь свои, чтобы новая карта их не меняла. Тест — tests/save.test.ts.
 
 import { def, isItem } from '../data/buildings';
-import { MAP_COLS, MAP_ROWS, isOpen, onEdge, PLOT_COUNT, PLOT_LEVELS, plotCell } from './map';
+import { PLOT_COLS, PLOT_COUNT } from './map';
 import { startBuildings } from './start';
 
 interface Item {
@@ -14,6 +15,41 @@ interface Item {
   t0: number;
 }
 type Raw = Record<string, unknown>;
+
+// ── Поляна 6×8 участков (версии 8–17): дорога — ряд 12, река — 13, мост — столбец 10 ──
+const MID_COLS = 6;
+const MID_PLOTS = 48;
+const MID_LEVELS = [
+  140, 110, 62, 62, 78, 126,
+  86, 20, 7, 7, 17, 43,
+  54, 12, 1, 1, 2, 32,
+  54, 12, 1, 1, 4, 32,
+  94, 38, 27, 23, 27, 70,
+  133, 118, 48, 48, 70, 102,
+  212, 182, 155, 147, 168, 200,
+  292, 264, 236, 228, 250, 278,
+];
+const midPlot = (x: number, y: number) => (x < 0 || y < 0 || x > 17 || y > 25 || y === 12 || y === 13 ? -1 : Math.floor((y > 13 ? y - 2 : y) / 3) * MID_COLS + Math.floor(x / 3));
+const midCell = (p: number) => ({ x: (p % MID_COLS) * 3, y: Math.floor(p / MID_COLS) * 3 + (p >= 24 ? 2 : 0) });
+const midEdge = (plots: readonly boolean[], p: number) => {
+  const [x, y] = [p % MID_COLS, Math.floor(p / MID_COLS)];
+  const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => a >= 0 && a < MID_COLS && b >= 0 && b < 8 && (x === 3 || y < 4 === b < 4));
+  return !plots[p] && near.some(([a, b]) => plots[b * MID_COLS + a]);
+};
+
+/** Столько столбцов участков добавлено слева в 18-й версии. */
+const WEST = 5;
+/**
+ * v17 → v18: карта шире — по пять столбцов участков с каждой стороны. Всё, что стоит на ферме, остаётся на своих
+ * местах относительно дома: участки получают новые номера, постройки сдвигаются на 15 клеток. Склад не меняется, диких
+ * предметов и камеры в сохранении нет. Облёт карты — только новичкам: кто ферму уже видел, играет дальше.
+ */
+export function toWideMap(d: Raw): Raw {
+  const flags = d.flags && typeof d.flags === 'object' ? (d.flags as Raw) : {};
+  const plots = Array.isArray(d.plots) ? Array.from({ length: PLOT_COUNT }, (_, p) => ((c) => c >= 0 && c < MID_COLS && (d.plots as unknown[])[Math.floor(p / PLOT_COLS) * MID_COLS + c] === true)((p % PLOT_COLS) - WEST)) : d.plots;
+  const buildings = Array.isArray(d.buildings) ? d.buildings.map((b: unknown) => (b && typeof b === 'object' && Number.isInteger((b as Item).x) ? { ...b, x: (b as Item).x + WEST * 3 } : b)) : d.buildings;
+  return { ...d, plots, buildings, flags: { ...flags, ...(flags.tut_farm_intro === true ? { farm_tour: true } : {}) } };
+}
 
 /** Дом старой карты стоял на столько клеток левее. */
 const SHIFT = 6;
@@ -27,7 +63,7 @@ const covers = (b: Item, x: number, y: number) => x >= b.x && x < b.x + side(b.t
 const isList = (v: unknown): v is Item[] => Array.isArray(v) && v.every((b) => typeof b === 'object' && b !== null && Number.isInteger((b as Item).x) && Number.isInteger((b as Item).y));
 
 /** Стартовая ферма на старой карте: сохранение первой версии. */
-export const oldStart = () => ({ buildings: startBuildings().map((b) => ({ ...b, x: b.x - SHIFT })), plots: Array.from({ length: 36 }, (_, i) => [6, 7, 9, 10].includes(i)) });
+export const oldStart = () => ({ buildings: startBuildings().map((b) => ({ ...b, x: b.x - WEST * 3 - SHIFT })), plots: Array.from({ length: 36 }, (_, i) => [6, 7, 9, 10].includes(i)) });
 
 /**
  * v5 → v6: участки 9 и 10 открываются в подарок, если были закрыты, и дорожка от крыльца продолжается до главной дороги
@@ -77,7 +113,7 @@ function samePlace(p: number): number | null {
 export function toOneFarm(d: Raw): Raw {
   if (!isList(d.buildings) || !Array.isArray(d.plots)) return d;
   const old = d.plots as unknown[];
-  const plots: boolean[] = Array(PLOT_COUNT).fill(false);
+  const plots: boolean[] = Array(MID_PLOTS).fill(false);
   const to = new Map<number, number>();
   const opened = old.flatMap((o, p) => (o === true ? [p] : []));
   for (const p of opened) {
@@ -86,8 +122,8 @@ export function toOneFarm(d: Raw): Raw {
   }
   for (const p of opened.filter((o) => !to.has(o))) {
     const free = plots.flatMap((o, q) => (o ? [] : [q]));
-    const near = free.filter((q) => onEdge(plots, q));
-    const q = (near.length ? near : free).sort((a, b) => PLOT_LEVELS[a] - PLOT_LEVELS[b])[0];
+    const near = free.filter((q) => midEdge(plots, q));
+    const q = (near.length ? near : free).sort((a, b) => MID_LEVELS[a] - MID_LEVELS[b])[0];
     plots[q] = true;
     to.set(p, q);
   }
@@ -99,15 +135,15 @@ export function toOneFarm(d: Raw): Raw {
     const p = cells[0];
     if (cells.every((c) => c < 0 || samePlace(c) !== null)) buildings.push({ ...b, x: b.x + SHIFT });
     else if (cells.every((c) => c === p) && to.has(p)) {
-      const c = plotCell(to.get(p)!);
+      const c = midCell(to.get(p)!);
       buildings.push({ ...b, x: c.x + (b.x % 3), y: c.y + (((b.y % 14) % 3) as number) });
     } else lost.push(b);
   }
   const inventory = Array.isArray(d.inventory) ? [...d.inventory] : [];
   // Дом и амбар — первыми: им место нужнее.
   for (const b of lost.sort((a, c) => Number(isItem(c.type) && !!def(c.type).fixed) - Number(isItem(a.type) && !!def(a.type).fixed) || side(c.type) - side(a.type))) {
-    const free = (x: number, y: number) => isOpen(plots, x, y) && !buildings.some((o) => covers(o, x, y));
-    const at = spots(MAP_COLS, MAP_ROWS, side(b.type), free).sort((a, c) => Math.hypot(a.x - b.x - SHIFT, a.y - b.y) - Math.hypot(c.x - b.x - SHIFT, c.y - b.y))[0];
+    const free = (x: number, y: number) => plots[midPlot(x, y)] === true && !buildings.some((o) => covers(o, x, y));
+    const at = spots(18, 26, side(b.type), free).sort((a, c) => Math.hypot(a.x - b.x - SHIFT, a.y - b.y) - Math.hypot(c.x - b.x - SHIFT, c.y - b.y))[0];
     if (at) buildings.push({ ...b, ...at });
     else inventory.push({ type: b.type, lv: b.lv });
   }

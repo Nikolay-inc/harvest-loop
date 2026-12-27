@@ -12,6 +12,8 @@ export const NEWBIE_LEVELS = 2;
 export const MONEY_LEVEL = 5;
 
 export const introDone = (d: Known) => !!d.flags.tut_farm_intro;
+/** Облёт карты — один раз, в первый приход на ферму после знакомства с ней. */
+export const tourDue = (d: Known) => introDone(d) && !d.flags.farm_tour;
 export const moveDone = (d: Known) => !!d.flags.tut_move;
 /** Игра открывается сразу уровнем, а не фермой. */
 export const startsOnLevel = (d: Known) => !introDone(d) && d.level <= NEWBIE_LEVELS;

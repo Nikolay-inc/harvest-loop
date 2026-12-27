@@ -6,14 +6,62 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { shopItemsAt } from '../src/data/buildings';
-import { emptySave } from '../src/state/save';
+import { emptySave, type SaveData } from '../src/state/save';
+import { richSave } from './richSave';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const server = await createServer({ server: { port: 5195 }, logLevel: 'error' });
 await server.listen();
 const PORT = (server.httpServer!.address() as { port: number }).port;
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-setTimeout(() => process.exit(1), 80_000).unref();
+setTimeout(() => process.exit(1), 150_000).unref();
+/** Слабый телефон: процессор медленнее в столько раз. */
+const SLOWDOWN = 6;
+/**
+ * Развитая ферма на слабом профиле: карта едет под пальцем, кадры настоящие. Время кадра — работа процессора (логика и
+ * отрисовка), кадров в секунду — сколько успевает показать.
+ */
+async function weak() {
+  const all = (d: SaveData): SaveData => ({ ...d, level: 300, unlocksSeenLevel: 300, shopSeen: shopItemsAt(300), plots: d.plots.map(() => true) });
+  const fast = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
+  try {
+    for (const [name, save, zoom] of [['развитая ферма', richSave(), 0.86], ['развитая, мельче всего', richSave(), 0.7], ['открыты все участки', all(richSave()), 0.7]] as const) {
+      const ctx = await fast.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+      await ctx.addInitScript((s) => localStorage.setItem('harvest-loop.save', s), JSON.stringify({ ...save, flags: { ...save.flags, farm_tour: true } }));
+      const page = await ctx.newPage();
+      await page.goto(`http://localhost:${PORT}/?lang=ru&coach=off`);
+      await page.waitForFunction(() => (window as any).game?.scene.isActive('Farm') && (window as any).game.scene.getScene('Farm').world, null, { timeout: 40_000 });
+      await page.waitForTimeout(1500);
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWDOWN });
+      const r = await page.evaluate(async (zoom) => {
+        const g = (window as any).game;
+        const w = g.scene.getScene('Farm').world;
+        w.zoomAt(540, 960, zoom);
+        const old = g.step.bind(g);
+        const ms: number[] = [];
+        let k = 0;
+        g.loop.callback = (t: number, d: number) => {
+          const at = performance.now();
+          w.pan(Math.sin(k / 40) * 22, Math.cos(k / 31) * 12);
+          k++;
+          old(t, d);
+          ms.push(performance.now() - at);
+        };
+        const from = performance.now();
+        await new Promise((ok) => setTimeout(ok, 6000));
+        const span = performance.now() - from;
+        ms.sort((a, b) => a - b);
+        const count = (o: any): number => (o.list ?? []).reduce((n: number, c: any) => n + 1 + count(c), 0);
+        return { fps: (ms.length * 1000) / span, mid: ms[ms.length >> 1], p95: ms[Math.floor(ms.length * 0.95)], shown: w.root.list.filter((o: any) => o.visible).length, objects: count(w.root) };
+      }, zoom);
+      console.log(`${name} (процессор ×${SLOWDOWN} медленнее): ${r.fps.toFixed(0)} кадров/с, кадр ${r.mid.toFixed(1)} мс, 95 % — до ${r.p95.toFixed(1)} мс, на экране ${r.shown} из ${r.objects} объектов`);
+      await ctx.close();
+    }
+  } finally {
+    await fast.close();
+  }
+}
 const LIMIT = 60;
 let bad = 0;
 try {
@@ -45,6 +93,7 @@ try {
     console.log(`${name}: обращений ${r.calls} (до ${LIMIT}), логика ${r.ms.toFixed(2)} мс, объектов ${r.objects}`);
     await ctx.close();
   }
+  await weak();
 } finally {
   await b.close();
   await server.close();

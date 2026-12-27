@@ -1,7 +1,7 @@
 // Облако: проверка полей формы, синхронизация с заглушкой хранилища (перенесено из Tinker Stack) и «Назад».
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../src/i18n';
-import { emptySave, memoryBackend, SaveService } from '../src/state/save';
+import { emptySave, memoryBackend, SAVE_VERSION, SaveService } from '../src/state/save';
 import { toCloudPayload, type CloudPayload } from '../src/state/merge';
 import { CloudSync } from '../src/cloud/sync';
 import type { CloudStore } from '../src/cloud/store';
@@ -73,6 +73,17 @@ describe('синхронизация с облаком', () => {
     expect(d.coins).toBe(100); // устройство новее — монеты с устройства
     expect(saved.at(-1)!.stars).toEqual({ 1: 3, 2: 2 });
     expect(sync.status).toBe('synced');
+  });
+
+  it('в облаке ферма из более новой игры — её не читаем и не затираем', async () => {
+    SaveService.update((d) => void (d.coins = 77));
+    const { store, saved } = fakeStore({ ...toCloudPayload(emptySave()), version: SAVE_VERSION + 1, coins: 999 });
+    const sync = new CloudSync(store, 1000);
+    await sync.start('user-1');
+    SaveService.update((d) => void (d.coins = 78));
+    await vi.advanceTimersByTimeAsync(5000);
+    await sync.flush();
+    expect([SaveService.load().coins, saved.length, sync.status]).toEqual([78, 0, 'offline']);
   });
 
   it('изменения уходят одной записью после паузы; смена настроек — не повод писать в облако', async () => {

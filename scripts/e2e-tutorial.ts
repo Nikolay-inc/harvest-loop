@@ -116,7 +116,8 @@ const state = (page: Page): Promise<SaveData> => page.evaluate(() => JSON.parse(
 const now = new Date();
 const today = dayKey(now.getTime());
 const done = (n: number, over: Partial<SaveData> = {}): SaveData => ({ ...emptySave(), level: n, unlocksSeenLevel: n, shopSeen: shopItemsAt(n), stars: Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i + 1, 3])), farmerSeen: 9, tractorsOwned: ['classic', 'retro'], daily: { ...emptySave().daily, day: today, streak: 1, level: today }, ...over });
-const flags = (...names: string[]) => Object.fromEntries(names.map((n) => [`tut_${n}`, true]));
+/** Облёт карты уже был: у него своя проверка (e2e-farm map, e2e-ftue). */
+const flags = (...names: string[]) => ({ farm_tour: true, ...Object.fromEntries(names.map((n) => [`tut_${n}`, true])) });
 /** Выпускать со двора поезда, которым собирать нечего, пока пёс не заговорит или уровень не кончится: кто-то да встанет под навес. */
 const rush = (page: Page, seconds: number) =>
   page.evaluate((seconds) => {
@@ -200,7 +201,7 @@ try {
       expect(after.coins > 0 && after.orders.done === 1, `${w}: продано и выполнен первый заказ`);
       await trade.context().close();
       const mill = done(8, { flags: flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'sell', 'orders', 'garage', 'plot', 'levels', 'pass', 'pass_tasks'), coins: 0, barn: { wheat: 4 } });
-      mill.buildings.push({ id: 'b1', type: 'mill', x: 10, y: 9, lv: 1, t0: 0 });
+      mill.buildings.push({ id: 'b1', type: 'mill', x: 25, y: 9, lv: 1, t0: 0 });
       const make = await open(size, mill, '', 'Farm', size.width === 375 ? 'qps' : 'ru');
       const t4 = await follow(make, w, 3000, 'recipe');
       expect(t4.join() === 'craft,recipe' && (await state(make)).buildings.at(-1)!.jobs?.[0].g === 'flour', `${w}: первый рецепт — ${t4}`);
@@ -231,7 +232,7 @@ try {
       const date = new Date(2027, 0, 2, 12);
       const save = done(20, { flags: { ...flags('farm_intro', 'move', 'chest', 'sickle', 'plant', 'quests', 'garage', 'plot', 'build', 'sell', 'orders', 'title', 'levels', 'pass', 'pass_tasks'), met_pass: true }, chests: 9, farmerSeen: 99, tractorsOwned: [...TRACTOR_IDS] });
       save.daily = { ...emptySave().daily, day: '2027-01-01', streak: 1 };
-      save.buildings.push({ id: 'b1', type: 'market', x: 9, y: 17, lv: 1, t0: 0 });
+      save.buildings.push({ id: 'b1', type: 'market', x: 24, y: 17, lv: 1, t0: 0 });
       const page = await open(size, save, '', 'Farm', size.width === 375 ? 'qps' : 'ru', date);
       const ids = await follow(page, w, 3000);
       expect(ids.join() === 'login', `${w}: вход — ${ids}`);

@@ -3,7 +3,7 @@
 
 import type { SaveData } from '../state/save';
 import { roadNet, sizeOf } from './farm';
-import { BRIDGE_X, MAP_COLS, RIVER_Y, ROAD_Y } from './map';
+import { isBridge, MAP_COLS, RIVER_Y, ROAD_Y } from './map';
 
 export interface Cell {
   x: number;
@@ -20,7 +20,7 @@ const id = (c: Cell) => `${c.x}:${c.y}`;
 /** Можно ли ехать по клетке; paths — разрешены ли мост и дорожки (без спрайтов «вверх» и «вниз» — только дорога). */
 export function driveable(d: SaveData, paths: boolean): (c: Cell) => boolean {
   const net = paths ? roadNet(d) : new Set<string>();
-  return (c) => (c.y === ROAD_Y && c.x >= ROAD_ENDS[0] && c.x <= ROAD_ENDS[1]) || (paths && ((c.x === BRIDGE_X && c.y === RIVER_Y) || net.has(id(c))));
+  return (c) => (c.y === ROAD_Y && c.x >= ROAD_ENDS[0] && c.x <= ROAD_ENDS[1]) || (paths && ((isBridge(c.x) && c.y === RIVER_Y) || net.has(id(c))));
 }
 
 /** Кратчайший путь по клеткам; прямо — охотнее, чем с поворотом. null — не доехать. */

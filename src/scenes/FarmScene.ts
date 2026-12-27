@@ -70,7 +70,7 @@ import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 import { farmerUnlocks, unlocksBetween, type Unlock } from '../farm/unlocks';
 import { addFarmerNews, openUnlocks } from '../ui/unlockWindow';
-import { introDone, moneyTime, moveDone, type News } from '../farm/newbie';
+import { introDone, tourDue, moneyTime, moveDone, type News } from '../farm/newbie';
 
 type Faded = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.AlphaSingle;
 
@@ -178,6 +178,9 @@ export class FarmScene extends Phaser.Scene {
   private lessons = 2;
   /** Первый заход новичка: до конца урока «Знакомство с фермой» и до ухода с неё — ни окон, ни временных кнопок. */
   private quiet = false;
+  /** Идёт облёт карты; где на экране стоит дом в обычном виде. */
+  private touring = false;
+  private homeY = 0;
   /** Новое, что впервые показано в этот заход: больше одного за раз не бывает. */
   private fresh = '';
   /** Награды за вход показаны — можно учить. */
@@ -243,6 +246,8 @@ export class FarmScene extends Phaser.Scene {
     this.view = currentView(this);
     this.rowY = rowY;
     this.toastY = rowY - 220;
+    this.homeY = (topY + 150 + rowY - 20) / 2;
+    this.touring = false;
     if (this.save.buildings.some((b) => b.t0 > farmNow() + 24 * 3600_000 || B.buildLeft(b, farmNow()) > 24 * 3600_000)) SaveService.update((d) => void F.healClock(d, farmNow()));
 
     this.world = new FarmWorld(this, this.view);
@@ -251,11 +256,7 @@ export class FarmScene extends Phaser.Scene {
     this.signs();
     this.world.setUpgrade(A.nextUpgrade(this.save));
     if (lastCam) this.world.moveTo(lastCam.x, lastCam.y, lastCam.scale);
-    // Стартовые участки (клетки 6–12) ровно между колонками кнопок, под ними видны дорога и мост.
-    else {
-      this.world.scale = 0.86;
-      this.world.centerOn(9, 9.6, W / 2, (topY + 150 + rowY - 20) / 2);
-    }
+    else this.world.home(W / 2, this.homeY);
     this.listen();
 
     // Шапка: урожай, монеты, клевер, уют.
@@ -1946,15 +1947,32 @@ export class FarmScene extends Phaser.Scene {
   private teach() {
     if (this.coach) return this.coach.update();
     if (!this.settled || this.lessons <= 0 || !coachOn() || !this.calm()) return;
+    if (tourDue(this.save)) return this.tour();
     const next = this.lesson();
     if (!next) return;
     this.lessons--;
     this.coach = new Coach(this, next.name, next.steps, next.finished, () => (this.coach = null), next.name === 'farm_intro');
   }
 
-  /** Экран свободен: нет окон, стройки, наград и жеста. */
+  /** Первый приход на ферму после знакомства: карта отъезжает — видно, сколько впереди земли — и возвращается к дому. */
+  private tour() {
+    SaveService.update((d) => void (d.flags.farm_tour = true));
+    if (!motionOn()) return;
+    this.touring = true;
+    this.vx = this.vy = 0;
+    const v = this.view;
+    // Плёнка поверх всего: тап в любом месте — сразу к дому.
+    const cover = this.add.zone(v.x, v.y, v.w, v.h).setOrigin(0).setDepth(19_000).setName('tour').setInteractive();
+    const skip = this.world.tour(W / 2, this.homeY, () => {
+      this.touring = false;
+      cover.destroy();
+    });
+    cover.on('pointerup', skip);
+  }
+
+  /** Экран свободен: нет окон, стройки, наград, жеста и облёта. */
   private calm() {
-    return this.mode === 'play' && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture && !this.bubble;
+    return this.mode === 'play' && !this.touring && !openWindows() && !this.rewarding && !this.rewards.length && !this.gesture && !this.bubble;
   }
 
   /** Куда рука перетаскивает предмет: ближайшее свободное место в стороне от нынешнего, тесно — самое дальнее из соседних. */
