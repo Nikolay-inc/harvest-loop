@@ -1,0 +1,498 @@
+{
+  "parameters": {
+    "reward_harvest_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.2–5",
+      "valueType": "NUMBER"
+    },
+    "reward_coins_base": {
+      "defaultValue": {
+        "value": "20"
+      },
+      "description": "0–500",
+      "valueType": "NUMBER"
+    },
+    "reward_coins_per_level": {
+      "defaultValue": {
+        "value": "4"
+      },
+      "description": "0–100",
+      "valueType": "NUMBER"
+    },
+    "reward_move_bonus": {
+      "defaultValue": {
+        "value": "5"
+      },
+      "description": "0–100",
+      "valueType": "NUMBER"
+    },
+    "level_moves_extra": {
+      "defaultValue": {
+        "value": ""
+      },
+      "valueType": "STRING"
+    },
+    "price_buildings_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.2–5",
+      "valueType": "NUMBER"
+    },
+    "price_decor_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.2–5",
+      "valueType": "NUMBER"
+    },
+    "price_plots_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.2–5",
+      "valueType": "NUMBER"
+    },
+    "price_booster_tow": {
+      "defaultValue": {
+        "value": "60"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "price_booster_shed": {
+      "defaultValue": {
+        "value": "50"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "price_booster_turn": {
+      "defaultValue": {
+        "value": "70"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "price_continue": {
+      "defaultValue": {
+        "value": "60"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "price_continue_mid": {
+      "defaultValue": {
+        "value": "90"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "price_continue_late": {
+      "defaultValue": {
+        "value": "120"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "continue_second_mult": {
+      "defaultValue": {
+        "value": "2"
+      },
+      "description": "1–20",
+      "valueType": "NUMBER"
+    },
+    "continue_third_mult": {
+      "defaultValue": {
+        "value": "4"
+      },
+      "description": "1–50",
+      "valueType": "NUMBER"
+    },
+    "continue_moves": {
+      "defaultValue": {
+        "value": "5"
+      },
+      "description": "1–50",
+      "valueType": "NUMBER"
+    },
+    "continue_moves_late": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "1–50",
+      "valueType": "NUMBER"
+    },
+    "continue_late_from": {
+      "defaultValue": {
+        "value": "13"
+      },
+      "description": "1–999",
+      "valueType": "NUMBER"
+    },
+    "farm_time_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.1–10",
+      "valueType": "NUMBER"
+    },
+    "crop_time_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.1–10",
+      "valueType": "NUMBER"
+    },
+    "farm_coins_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0.1–10",
+      "valueType": "NUMBER"
+    },
+    "build_time_mult": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0–10",
+      "valueType": "NUMBER"
+    },
+    "stall_daily_mult": {
+      "defaultValue": {
+        "value": "1.5"
+      },
+      "description": "1–3",
+      "valueType": "NUMBER"
+    },
+    "build_ad_minutes": {
+      "defaultValue": {
+        "value": "60"
+      },
+      "description": "1–1440",
+      "valueType": "NUMBER"
+    },
+    "chest_second_booster": {
+      "defaultValue": {
+        "value": "0.4"
+      },
+      "description": "0–1",
+      "valueType": "NUMBER"
+    },
+    "chest_decor": {
+      "defaultValue": {
+        "value": "0.2"
+      },
+      "description": "0–1",
+      "valueType": "NUMBER"
+    },
+    "chest_tractor": {
+      "defaultValue": {
+        "value": "0.12"
+      },
+      "description": "0–1",
+      "valueType": "NUMBER"
+    },
+    "ads_interstitial_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
+    "ads_interstitial_from_level": {
+      "defaultValue": {
+        "value": "15"
+      },
+      "description": "1–999",
+      "valueType": "NUMBER"
+    },
+    "ads_interstitial_every_wins": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "1–50",
+      "valueType": "NUMBER"
+    },
+    "ads_interstitial_gap_sec": {
+      "defaultValue": {
+        "value": "180"
+      },
+      "description": "30–86400",
+      "valueType": "NUMBER"
+    },
+    "ads_rewarded_daily": {
+      "defaultValue": {
+        "value": "12"
+      },
+      "description": "0–100",
+      "valueType": "NUMBER"
+    },
+    "starter_hours": {
+      "defaultValue": {
+        "value": "48"
+      },
+      "description": "1–720",
+      "valueType": "NUMBER"
+    },
+    "market_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
+    "market_anchor": {
+      "defaultValue": {
+        "value": "2026-01-02"
+      },
+      "valueType": "STRING"
+    },
+    "market_every": {
+      "defaultValue": {
+        "value": "14"
+      },
+      "description": "1–365",
+      "valueType": "NUMBER"
+    },
+    "market_days": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "1–365",
+      "valueType": "NUMBER"
+    },
+    "gems_rush_minutes": {
+      "defaultValue": {
+        "value": "10"
+      },
+      "description": "1–1440",
+      "valueType": "NUMBER"
+    },
+    "gems_rush_curve": {
+      "defaultValue": {
+        "value": "0.72"
+      },
+      "description": "0.1–1",
+      "valueType": "NUMBER"
+    },
+    "gems_booster_tow": {
+      "defaultValue": {
+        "value": "8"
+      },
+      "description": "1–1000",
+      "valueType": "NUMBER"
+    },
+    "gems_booster_shed": {
+      "defaultValue": {
+        "value": "6"
+      },
+      "description": "1–1000",
+      "valueType": "NUMBER"
+    },
+    "gems_booster_turn": {
+      "defaultValue": {
+        "value": "10"
+      },
+      "description": "1–1000",
+      "valueType": "NUMBER"
+    },
+    "gems_deco_scarecrow": {
+      "defaultValue": {
+        "value": "120"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "gems_deco_arch": {
+      "defaultValue": {
+        "value": "160"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "gems_deco_carousel": {
+      "defaultValue": {
+        "value": "200"
+      },
+      "description": "1–5000",
+      "valueType": "NUMBER"
+    },
+    "gems_chest_chance": {
+      "defaultValue": {
+        "value": "0.03"
+      },
+      "description": "0–1",
+      "valueType": "NUMBER"
+    },
+    "gems_chest_min": {
+      "defaultValue": {
+        "value": "2"
+      },
+      "description": "1–100",
+      "valueType": "NUMBER"
+    },
+    "gems_chest_max": {
+      "defaultValue": {
+        "value": "5"
+      },
+      "description": "1–100",
+      "valueType": "NUMBER"
+    },
+    "gems_ad": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0–100",
+      "valueType": "NUMBER"
+    },
+    "gems_ad_daily": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "0–20",
+      "valueType": "NUMBER"
+    },
+    "gems_farmer": {
+      "defaultValue": {
+        "value": "2"
+      },
+      "description": "0–100",
+      "valueType": "NUMBER"
+    },
+    "gems_farmer_every": {
+      "defaultValue": {
+        "value": "5"
+      },
+      "description": "1–30",
+      "valueType": "NUMBER"
+    },
+    "gems_pack_starter": {
+      "defaultValue": {
+        "value": "150"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "gems_pack_s": {
+      "defaultValue": {
+        "value": "60"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "gems_pack_m": {
+      "defaultValue": {
+        "value": "200"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "gems_pack_l": {
+      "defaultValue": {
+        "value": "500"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "pass_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
+    "season_id": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "season_start": {
+      "defaultValue": {
+        "value": ""
+      },
+      "valueType": "STRING"
+    },
+    "pass_premium_price": {
+      "defaultValue": {
+        "value": "300"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "pass_tier_points": {
+      "defaultValue": {
+        "value": "200"
+      },
+      "description": "1–100000",
+      "valueType": "NUMBER"
+    },
+    "pass_points_quest": {
+      "defaultValue": {
+        "value": "30"
+      },
+      "description": "0–10000",
+      "valueType": "NUMBER"
+    },
+    "pass_points_chest": {
+      "defaultValue": {
+        "value": "50"
+      },
+      "description": "0–10000",
+      "valueType": "NUMBER"
+    },
+    "pass_points_win": {
+      "defaultValue": {
+        "value": "15"
+      },
+      "description": "0–10000",
+      "valueType": "NUMBER"
+    },
+    "pass_points_replay": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "0–10000",
+      "valueType": "NUMBER"
+    },
+    "offer_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
+    "offer_duration_min": {
+      "defaultValue": {
+        "value": "120"
+      },
+      "description": "10–1440",
+      "valueType": "NUMBER"
+    },
+    "offer_cooldown_h": {
+      "defaultValue": {
+        "value": "48"
+      },
+      "description": "1–720",
+      "valueType": "NUMBER"
+    },
+    "offer_s_content": {
+      "defaultValue": {
+        "value": "gems:100,boosters:3,coins:500"
+      },
+      "valueType": "STRING"
+    },
+    "offer_m_content": {
+      "defaultValue": {
+        "value": "gems:300,boosters:6,coins:1500"
+      },
+      "valueType": "STRING"
+    },
+    "offer_l_content": {
+      "defaultValue": {
+        "value": "gems:450,boosters:8,coins:2500,decor:120"
+      },
+      "valueType": "STRING"
+    }
+  }
+}

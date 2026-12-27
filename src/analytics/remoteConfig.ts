@@ -19,13 +19,14 @@ import { AD_RULES, PRODUCTS, SHOP_RULES } from '../monetization/rules';
 /** Ключ → [по умолчанию, от, до]; true/false — флаг; строка — как описано рядом. Вне границ — по умолчанию. */
 export const REMOTE = {
   // Награды за уровень.
+  // Урожай: 1 — по 2 за грядку; опыт фермера от него не меняется.
   reward_harvest_mult: [1, 0.2, 5],
   reward_coins_base: [20, 0, 500],
   reward_coins_per_level: [4, 0, 100],
   reward_move_bonus: [5, 0, 100],
   // Запас ходов: «уровни:добавка» через запятую, например 8:1,31-40:2,55:-1.
   level_moves_extra: '',
-  // Цены.
+  // Цены. Постройки — в урожае; улучшения в монетах от множителя не зависят.
   price_buildings_mult: [1, 0.2, 5],
   price_decor_mult: [1, 0.2, 5],
   price_plots_mult: [1, 0.2, 5],
@@ -43,6 +44,8 @@ export const REMOTE = {
   continue_late_from: [13, 1, 999],
   // Производство: время цикла построек и грядок, монеты за цикл.
   farm_time_mult: [1, 0.1, 10],
+  // Только грядки: множитель времени роста, вместе с farm_time_mult.
+  crop_time_mult: [1, 0.1, 10],
   farm_coins_mult: [1, 0.1, 10],
   // Стройка: множитель срока (0 — сразу) и на сколько минут её сокращает ролик.
   build_time_mult: [1, 0, 10],
@@ -66,6 +69,7 @@ export const REMOTE = {
   market_days: [3, 1, 365],
   // Клевер: ускорение, бустеры, украшения сезона, находки и что в покупках.
   gems_rush_minutes: [10, 1, 1440],
+  gems_rush_curve: [0.72, 0.1, 1],
   gems_booster_tow: [8, 1, 1000],
   gems_booster_shed: [6, 1, 1000],
   gems_booster_turn: [10, 1, 1000],
@@ -160,7 +164,7 @@ export function applyRemote(v: RemoteValues) {
   STALL.mult = v.stall_daily_mult;
   Object.assign(BUILD, { mult: v.build_time_mult, adMs: v.build_ad_minutes * 60_000 });
   for (const [k, seed] of Object.entries(SEEDS) as [string, { time: number }][]) {
-    seed.time = Math.round(baseSeeds[k].time * v.farm_time_mult);
+    seed.time = Math.round(baseSeeds[k].time * v.farm_time_mult * v.crop_time_mult);
   }
   for (const [g, p] of Object.entries(basePrice)) PRICE[g as Good] = coins(p, v.farm_coins_mult);
   for (const [k, p] of Object.entries(basePens)) PENS[k as ItemType]!.time = Math.round(p.time * v.farm_time_mult);
@@ -172,7 +176,7 @@ export function applyRemote(v: RemoteValues) {
   Object.assign(AD_RULES, { interstitials_enabled: v.ads_interstitial_enabled, fromLevel: v.ads_interstitial_from_level, everyWins: v.ads_interstitial_every_wins, gapMs: v.ads_interstitial_gap_sec * 1000, daily: v.ads_rewarded_daily });
   AD_RULES.places.gems = v.gems_ad ? v.gems_ad_daily : 0;
   SHOP_RULES.starterMs = v.starter_hours * 3600_000;
-  Object.assign(GEMS, { rushMs: v.gems_rush_minutes * 60_000, booster: { tow: v.gems_booster_tow, shed: v.gems_booster_shed, turn: v.gems_booster_turn }, chest: v.gems_chest_chance, ad: v.gems_ad, chestN: [v.gems_chest_min, Math.max(v.gems_chest_min, v.gems_chest_max)], farmer: v.gems_farmer, farmerEvery: v.gems_farmer_every, packs: { starter: v.gems_pack_starter, gems_s: v.gems_pack_s, gems_m: v.gems_pack_m, gems_l: v.gems_pack_l } });
+  Object.assign(GEMS, { rushMs: v.gems_rush_minutes * 60_000, rushCurve: v.gems_rush_curve, booster: { tow: v.gems_booster_tow, shed: v.gems_booster_shed, turn: v.gems_booster_turn }, chest: v.gems_chest_chance, ad: v.gems_ad, chestN: [v.gems_chest_min, Math.max(v.gems_chest_min, v.gems_chest_max)], farmer: v.gems_farmer, farmerEvery: v.gems_farmer_every, packs: { starter: v.gems_pack_starter, gems_s: v.gems_pack_s, gems_m: v.gems_pack_m, gems_l: v.gems_pack_l } });
   for (const k of ['starter', 'gems_s', 'gems_m', 'gems_l'] as const) PRODUCTS[k].reward.gems = GEMS.packs[k];
   Object.assign(ITEMS.scarecrow_gold, { gems: v.gems_deco_scarecrow });
   Object.assign(ITEMS.fair_arch, { gems: v.gems_deco_arch });

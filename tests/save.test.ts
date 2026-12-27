@@ -18,7 +18,7 @@ describe('формат сохранения', () => {
     expect(s).toMatchObject({
       version: SAVE_VERSION,
       updatedAt: '2026-12-20T10:00:00.000Z',
-      harvest: 120,
+      harvest: 160,
       coins: 100,
       level: 1,
       stars: {},
@@ -37,7 +37,7 @@ describe('формат сохранения', () => {
 
   it('v1 → v2: накопленное остаётся, появляются стартовая ферма и запас нового игрока', () => {
     const d = migrate({ version: 1, harvest: 50, coins: 30, level: 4, boosters: { tow: 2 }, buildings: [], plots: [] });
-    expect(d).toMatchObject({ version: SAVE_VERSION, harvest: 170, coins: 130, level: 4, boosters: { tow: 3, shed: 1, turn: 0 } });
+    expect(d).toMatchObject({ version: SAVE_VERSION, harvest: 210, coins: 130, level: 4, boosters: { tow: 3, shed: 1, turn: 0 } });
     expect(d.buildings.some((b) => b.type === 'house')).toBe(true);
     expect(d.plots.filter(Boolean)).toHaveLength(4);
   });
@@ -179,7 +179,8 @@ describe('формат сохранения', () => {
   it('v17 → v18: нетронутая стартовая ферма — как у нового игрока; облёт карты — только новичкам', () => {
     const d = migrate(structuredClone(v17.fresh));
     const now = emptySave();
-    expect(d.buildings).toEqual(now.buildings);
+    // Грядки прежнего сохранения помнят свой срок роста (v19).
+    expect(d.buildings.map(({ grow, ...b }) => b)).toEqual(now.buildings);
     expect(d.plots).toEqual(now.plots);
     expect(tourDue({ ...d, flags: { ...d.flags, tut_farm_intro: true } })).toBe(true);
     const known = migrate({ ...structuredClone(v17.fresh), flags: { tut_farm_intro: true } });
@@ -188,6 +189,16 @@ describe('формат сохранения', () => {
     const merged = mergeSaves(now, { ...structuredClone(v17.rich), updatedAt: '2099-01-01T00:00:00.000Z' });
     expect(merged.buildings.find((b) => b.type === 'house')).toMatchObject({ x: 22, y: 6 });
     expect(merged.plots).toHaveLength(PLOT_COUNT);
+  });
+
+  it('v18 → v19: посаженное дозревает по прежнему сроку, стройки не меняются', () => {
+    const build = { from: 1000, end: 9000 };
+    const old = { ...emptySave(), version: 18, buildings: [{ id: 'a', type: 'bed', x: 18, y: 6, lv: 1, t0: 5, crop: 'grape' }, { id: 'b', type: 'bed', x: 19, y: 6, lv: 1, t0: 5 }, { id: 'c', type: 'mill', x: 20, y: 6, lv: 1, t0: 5, build }] };
+    const d = migrate(structuredClone(old));
+    expect(d.version).toBe(SAVE_VERSION);
+    expect(d.buildings.map((b) => b.grow)).toEqual([9000, undefined, undefined]);
+    expect(d.buildings[2].build).toEqual(build);
+    expect(migrate(structuredClone(d)).buildings).toEqual(d.buildings);
   });
 
   it('нет шага миграции — ошибка, а не тихая потеря данных', () => {

@@ -1156,7 +1156,7 @@ export class LevelScene extends Phaser.Scene {
       }
       d.harvest += harvest;
       d.coins += coins;
-      d.farmerXp += harvest;
+      d.farmerXp += base.xp * (this.daily ? DAILY_HARVEST : 1);
       this.questProgress(d, harvest, left, stars);
       addPoints(d, again ? PASS.replay : PASS.win);
     });

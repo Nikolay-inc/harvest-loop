@@ -319,6 +319,15 @@
 - `android/app/google-services.json` и `ios/App/App/GoogleService-Info.plist` — не в git (репозиторий открытый); без второго iOS не соберётся, на GitHub первый — секрет `GOOGLE_SERVICES_JSON`. Смотреть события вживую: запуск с аргументом `-FIRDebugEnabled` (iOS) или `adb shell setprop debug.firebase.analytics.app com.severgames.harvestloop` → DebugView.
 - Баланс с сервера — `src/analytics/remoteConfig.ts` (`REMOTE`: значение и границы). Полученное сейчас действует со следующего запуска. Новое число: строка в `REMOTE` и применение в `applyRemote`; проверка — `?rc=ключ:значение` в разработке.
 
+## Медленная прокачка (задача 23)
+
+- Цена постройки — `price` (урожай), улучшения и опыт фермера — от `coinBase`: меняешь одно — второе не трогай. Новая постройка — с обоими полями.
+- Сроки стройки растут с уровнем открытия, потолок `BUILD.max` — 48 ч (для всего, и для починки часов `clockBroken`). Границы держит `tests/build.test.ts`.
+- Урожай за уровень — `REWARD.perBed`; опыт фермера за уровень — `levelReward().xp`, не урожай.
+- Срок роста записан в грядке при посадке (`Building.grow`, сохранение v19): брать `growTime(b)`, а не `SEEDS[...].time`. Новая культура: цена и опыт — по часам (`tests/content.test.ts`).
+- Множители с сервера — 1 поверх чисел кода: значение, уже лежащее на сервере, новый баланс не отменит. Менял `REMOTE` → `npm run remote-template`.
+- Сравнение «до и после» — `docs/STATUS.md`.
+
 ## Релиз (этап 12)
 
 - Что делает пользователь (ключи, консоли, ключ подписи) — [docs/release-checklist.md](docs/release-checklist.md). Тексты сторов — `docs/store/{en,ru}.md`, лимиты длины проверяет `tests/release.test.ts`.

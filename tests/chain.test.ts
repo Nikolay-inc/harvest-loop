@@ -268,7 +268,7 @@ describe('заказы', () => {
     expect(d.orders.list).toHaveLength(3);
     expect([31, 60, 61, 150, 151].map((level) => O.orderSlots(farm({ level })))).toEqual([4, 4, 5, 5, 7]);
   });
-  it('просят только то, что игрок умеет получать; награда — ×1,3–1,6 от лавки', () => {
+  it('просят только то, что игрок умеет получать; награда — ×1,4–1,7 от лавки', () => {
     const d = farm({ level: 12, plots: emptySave().plots });
     add(d, 'coop');
     add(d, 'mill');
@@ -284,8 +284,8 @@ describe('заказы', () => {
         expect(o.want.length).toBeLessThanOrEqual(3);
         for (const [g] of o.want) expect(can).toContain(g);
         const v = O.orderValue(o.want);
-        expect(o.coins).toBeGreaterThanOrEqual(Math.round(v * 1.3));
-        expect(o.coins).toBeLessThanOrEqual(Math.round(v * 1.6));
+        expect(o.coins).toBeGreaterThanOrEqual(Math.round(v * 1.4));
+        expect(o.coins).toBeLessThanOrEqual(Math.round(v * 1.7));
       }
     }
   });

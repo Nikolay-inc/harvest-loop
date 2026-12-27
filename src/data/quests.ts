@@ -33,7 +33,7 @@ export const QUESTS: Record<string, QuestDef> = {
   tomato: crop('tomato'),
   eggplant: crop('eggplant'),
   blueberry: crop('blueberry'),
-  harvest: { on: 'harvest', goal: (L) => (L < 31 ? 100 : 180), group: 'harvest' },
+  harvest: { on: 'harvest', goal: (L) => (L < 31 ? 200 : 360), group: 'harvest' },
   win: { on: 'win', goal: () => 3, group: 'harvest' },
   perfect: { on: 'perfect', goal: () => 1, from: 3, group: 'star' },
   perfect2: { on: 'perfect', goal: () => 2, from: 8, group: 'star' },

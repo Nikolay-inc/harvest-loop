@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { BUILD, SEEDS, COZY_STEPS, def, ITEM_TYPES, SHOP_BUILD, SHOP_DECO, maxLevel, UPGRADE_COINS, UPGRADE_FROM } from '../src/data/buildings';
 import { skewOffset } from '../src/farm/clock';
+import { levelData } from '../src/data/levels';
+import { levelReward } from '../src/data/rewards';
 import * as F from '../src/farm/farm';
 import { BRIDGES, groupPlots, MAP_COLS, MAP_ROWS, neighbours, onEdge, PLOT_COLS, PLOT_COUNT, PLOT_LEVELS, PLOT_PRICES, plotCell, plotOf, plotOffer, RIVER_Y, ROAD_Y, START_PLOTS, startPlots } from '../src/farm/map';
 import { layoutOf, wildOf } from '../src/farm/wild';
@@ -95,11 +97,39 @@ describe('стартовая ферма', () => {
     for (const b of d.buildings) expect(F.fits(d, F.typeOf(b), b.x, b.y, b.id), `${b.type} ${b.x},${b.y}`).toBe(true);
     expect(START_FARM.filter((b) => b.type === 'bed')).toHaveLength(4);
   });
-  it('грядки сразу созрели, на курятник хватает урожая', () => {
+  it('грядки сразу созрели, после двух уровней на курятник хватает урожая', () => {
     const d = emptySave();
+    // Уровни 1 и 2 идут до первого захода на ферму.
+    for (const L of [1, 2]) d.harvest += levelReward(L, levelData(L).g.flat().filter((c) => c !== null).length, 0, 1, false).harvest;
     expect(d.buildings.filter((b) => F.ready(b, Date.now()))).toHaveLength(4);
     expect(F.whyNot(d, 'coop')).toBeNull();
     expect(F.findSpot(d, 'coop', 24, 6)).toBeTruthy();
+  });
+});
+
+describe('первый курятник', () => {
+  it('не хватает урожая — до цены добавляют один раз; дальше — нет', () => {
+    const d: SaveData = { ...emptySave(), level: 3, harvest: 10 };
+    expect([F.coopMoney(d), d.harvest, F.whyNot(d, 'coop')]).toEqual([true, def('coop').price, null]);
+    expect(F.coopMoney(d)).toBe(false);
+    const at = F.findSpot(d, 'coop', 24, 6)!;
+    expect(F.buy(d, 'coop', at.x, at.y, 0)).toBeTruthy();
+    expect([F.coopMoney(d), d.harvest]).toEqual([false, 0]);
+    expect(F.coopMoney({ ...emptySave(), harvest: 0, flags: { tut_farm_intro: true } })).toBe(false);
+  });
+});
+
+describe('посаженное', () => {
+  it('дозревает по сроку, записанному при посадке, — новые числа его не трогают', () => {
+    const d = rich({ level: 80 });
+    const bed = d.buildings.find((b) => b.type === 'bed')!;
+    delete bed.crop;
+    expect(F.plant(d, bed.id, 'grape', 0)).toBe(true);
+    expect(bed.grow).toBe(SEEDS.grape.time);
+    bed.grow = 600;
+    expect([F.ready(bed, 599_000), F.ready(bed, 600_000), F.waitLeft(bed, 0)]).toEqual([false, true, 600_000]);
+    expect(F.collect(d, bed.id, 600_000)).toMatchObject({ crop: 'grape' });
+    expect(bed.grow).toBeUndefined();
   });
 });
 
@@ -159,7 +189,7 @@ describe('покупки и расстановка', () => {
     const b = F.buy(d, 'mill', at.x, at.y, 1000)!;
     expect(d.harvest).toBe(9999 - def('mill').price);
     expect(d.coins).toBe(9999);
-    expect(d.farmerXp).toBe(def('mill').price / 10);
+    expect(d.farmerXp).toBe(def('mill').coinBase! / 10);
     expect(F.fits(d, 'rock', at.x + 1, at.y + 1)).toBe(false);
     expect(F.fits(d, 'mill', at.x, at.y, b.id)).toBe(true);
     F.buy(d, 'lamp', ...(Object.values(F.findSpot(d, 'lamp', 24, 6)!) as [number, number]), 0);
@@ -266,7 +296,7 @@ describe('улучшения и уют', () => {
     const b = d.buildings.at(-1)!;
     let left = 50_000;
     for (const [i, k] of UPGRADE_COINS.entries()) {
-      expect(F.upgradePrice(b)).toBe(def('coop').price * k);
+      expect(F.upgradePrice(b)).toBe(def('coop').coinBase! * k);
       if (UPGRADE_FROM[i] > 1) {
         d.level = UPGRADE_FROM[i] - 1;
         expect([F.upgradeLock(d, b), F.upgrade(d, b.id, 0)]).toEqual([UPGRADE_FROM[i], false]);
@@ -274,7 +304,7 @@ describe('улучшения и уют', () => {
       }
       const xp = d.farmerXp;
       expect([F.upgradeLock(d, b), F.upgrade(d, b.id, 0)]).toEqual([null, true]);
-      expect([d.harvest, d.coins, d.farmerXp > xp]).toEqual([500, (left -= def('coop').price * k), true]);
+      expect([d.harvest, d.coins, d.farmerXp > xp]).toEqual([500, (left -= def('coop').coinBase! * k), true]);
       b.build = undefined;
       b.lv = i + 2;
     }

@@ -13,6 +13,8 @@ export const GEM = { icon: 'gem', name: 'gem_name' } as const;
 export const GEMS = {
   /** Ускорение: 1 штука за каждые начатые столько мс. */
   rushMs: 10 * 60_000,
+  /** Первый час — поровну, дальше цена растёт медленнее срока: сутки — как малый набор клевера (60), двое — 98. */
+  rushCurve: 0.72,
   /** Бустеры за клевер. */
   booster: { tow: 8, shed: 6, turn: 10 },
   /** Обычный сундук: вероятность и сколько. */
@@ -45,4 +47,9 @@ export function spendGems(d: SaveData, n: number, sink: GemSink): boolean {
 }
 
 /** Сколько стоит не ждать left мс. */
-export const rushPrice = (left: number) => Math.max(1, Math.ceil(left / GEMS.rushMs));
+export function rushPrice(left: number): number {
+  const n = left / GEMS.rushMs;
+  return Math.max(1, Math.ceil(n <= RUSH_EVEN ? n : RUSH_EVEN * (n / RUSH_EVEN) ** GEMS.rushCurve));
+}
+/** Столько первых долей ускорения стоят поровну: час. */
+const RUSH_EVEN = 6;

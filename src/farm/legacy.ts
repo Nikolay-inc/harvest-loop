@@ -39,6 +39,13 @@ const midEdge = (plots: readonly boolean[], p: number) => {
 
 /** Столько столбцов участков добавлено слева в 18-й версии. */
 const WEST = 5;
+/** Сколько росли культуры до версии 19, с. */
+export const OLD_GROW: Record<string, number> = {
+  carrot: 900, cabbage: 1200, wheat: 1200, tomato: 2400, eggplant: 3000, blueberry: 3600, corn: 2700, sunflower: 3600,
+  potato: 4500, strawberry: 3600, pumpkin: 7200, grape: 9000, pepper: 5400, rose: 10_800, lavender: 14_400, cucumber: 5400,
+  tea: 7200, cotton: 10_800, cocoa: 14_400, watermelon: 10_800, coffee: 14_400, pineapple: 18_000, grass: 600, oats: 1800,
+};
+
 /**
  * v17 → v18: карта шире — по пять столбцов участков с каждой стороны. Всё, что стоит на ферме, остаётся на своих
  * местах относительно дома: участки получают новые номера, постройки сдвигаются на 15 клеток. Склад не меняется, диких

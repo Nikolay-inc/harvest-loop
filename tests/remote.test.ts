@@ -14,6 +14,8 @@ import { PLOT_PRICES } from '../src/farm/map';
 import { AD_RULES, PRODUCTS } from '../src/monetization/rules';
 import { GEMS } from '../src/data/gems';
 import { PASS } from '../src/data/pass';
+import { upgradePrice } from '../src/farm/farm';
+import { TEMPLATE_FILE, templateText } from '../scripts/remoteTemplate';
 
 const set = (raw: Record<string, unknown>) => applyRemote(parseRemote(raw));
 const snapshot = () => JSON.stringify([def('coop'), def('bench'), SEEDS, PRICE, PENS, RECIPES, PLOT_PRICES, BOOSTER_PRICE, CONTINUE, CHEST, AD_RULES, MARKET, GEMS, PASS, PRODUCTS, def('carousel'), levelReward(10, 30, 2, 1, false), levelData(10).moves]);
@@ -32,10 +34,12 @@ describe('настройки с сервера', () => {
   });
   it('цены, награды, таймеры, шансы, реклама и событие меняются; второй раз — от исходных чисел', () => {
     const [coop, bench, moves] = [def('coop').price, def('bench').price, levelData(10).moves];
-    for (let i = 0; i < 2; i++) set({ price_buildings_mult: '2', price_decor_mult: 0.5, farm_time_mult: 2, price_booster_tow: '10', price_continue: 99, continue_second_mult: 3, continue_moves_late: 4, chest_tractor: 1, ads_interstitial_enabled: 'false', ads_interstitial_gap_sec: 60, market_every: 7, market_anchor: '2027-01-01', reward_coins_base: 100, level_moves_extra: '10:2' });
+    for (let i = 0; i < 2; i++) set({ price_buildings_mult: '2', price_decor_mult: 0.5, farm_time_mult: 2, crop_time_mult: 1.5, price_booster_tow: '10', price_continue: 99, continue_second_mult: 3, continue_moves_late: 4, chest_tractor: 1, ads_interstitial_enabled: 'false', ads_interstitial_gap_sec: 60, market_every: 7, market_anchor: '2027-01-01', reward_coins_base: 100, level_moves_extra: '10:2' });
     expect(def('coop').price).toBe(coop * 2);
     expect(PENS.coop!.time).toBe(40 * 60);
-    expect(SEEDS.carrot.time).toBe(30 * 60);
+    expect(SEEDS.carrot.time).toBe(45 * 60);
+    // Улучшения в монетах от цены в урожае не зависят.
+    expect(upgradePrice({ type: 'coop', lv: 1 })).toBe(480);
     expect(def('bench').price).toBe(Math.round(bench * 0.5));
     expect(BOOSTER_PRICE.tow).toBe(10);
     expect([continuePrice(1), continuePrice(31), continuePrice(1, 1), continueMoves(20)]).toEqual([99, 90, 297, 4]);
@@ -46,14 +50,17 @@ describe('настройки с сервера', () => {
     expect(levelData(10).moves).toBe(moves + 2);
   });
   it('клевер и «Ярмарка»: цены, наборы, номер и начало сезона', () => {
-    set({ pass_premium_price: 250, season_id: 4, season_start: '2027-02-01', gems_pack_m: 220, gems_rush_minutes: 5, gems_deco_arch: 90 });
+    set({ pass_premium_price: 250, season_id: 4, season_start: '2027-02-01', gems_pack_m: 220, gems_rush_minutes: 5, gems_rush_curve: 0.5, gems_deco_arch: 90 });
     expect(PASS).toMatchObject({ price: 250, id: 4, start: '2027-02-01' });
-    expect([GEMS.packs.gems_m, PRODUCTS.gems_m.reward.gems, GEMS.rushMs, def('fair_arch').gems]).toEqual([220, 220, 300_000, 90]);
+    expect([GEMS.packs.gems_m, PRODUCTS.gems_m.reward.gems, GEMS.rushMs, GEMS.rushCurve, def('fair_arch').gems]).toEqual([220, 220, 300_000, 0.5, 90]);
     expect(parseRemote({ season_start: 'скоро' }).season_start).toBe('');
   });
   it('мусор и числа вне границ отбрасываются', () => {
     expect(parseRemote({ price_booster_tow: -5, price_continue: 'дорого', chest_decor: 7, market_anchor: 'завтра', market_enabled: 'может', чужое: 1 })).toEqual(remoteDefaults());
     expect(parseMoves('8:1, 31-33:2,x:9,5:999')).toEqual({ 8: 1, 31: 2, 32: 2, 33: 2 });
+  });
+  it('шаблон для Firebase совпадает с числами в коде (npm run remote-template)', () => {
+    expect(readFileSync(TEMPLATE_FILE, 'utf8')).toBe(templateText());
   });
   it('лимит ходов не опускается ниже решения', () => {
     set({ level_moves_extra: '10:-20' });

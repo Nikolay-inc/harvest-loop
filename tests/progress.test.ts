@@ -102,6 +102,6 @@ describe('задания дня', () => {
 });
 
 it('награда уровня: повтор даёт пятую часть', () => {
-  expect(levelReward(10, 49, 2, 1.1, false)).toEqual({ harvest: 54, coins: 70, bonus: 10 });
-  expect(levelReward(10, 49, 2, 1.1, true)).toEqual({ harvest: 11, coins: 14, bonus: 2 });
+  expect(levelReward(10, 49, 2, 1.1, false)).toEqual({ harvest: 124, xp: 54, coins: 70, bonus: 10 });
+  expect(levelReward(10, 49, 2, 1.1, true)).toEqual({ harvest: 25, xp: 11, coins: 14, bonus: 2 });
 });

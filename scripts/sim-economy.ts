@@ -85,8 +85,9 @@ function fieldCrops(L: number): [string, number][] {
 type Use = Record<string, { feed: number; craft: number; orders: number; sold: number }>;
 /** Снимок хозяйства: доли построек и улучшений, что на руках. */
 type Mark = { items: number; levels: number; day: number; cozy: number; plots: number; coins: number; harvest: number; farmer: number; gems: number; barn: number; extras: number };
-/** Уровни, на которых смотрим монеты на руках. */
-const HANDS = [30, 60, 150] as const;
+/** Уровни, на которых смотрим, что у игрока на руках. */
+const HANDS = [30, 60, 150, 300, 600, 1000] as const;
+const PURSE = ['harvest', 'coins', 'gems'] as const;
 
 /**
  * Вся игра от первого до последнего уровня: perDay уровней в день, seed — случайность сундуков, заказов и проигрышей.
@@ -341,7 +342,7 @@ function play(perDay: number, seed = 7, season = false, upTo = END) {
         const r = levelReward(L, beds(L), lost ? 0 : 1, F.barnBonus(d), false);
         d.harvest += r.harvest;
         d.coins += r.coins;
-        d.farmerXp += r.harvest;
+        d.farmerXp += r.xp;
         earned.harvest += r.harvest;
         earned.levelCoins += r.coins;
         d.stars[L] = (lost ? 1 : L % 3 ? 3 : 2) as Stars; // средний игрок — 2,67★
@@ -360,7 +361,7 @@ function play(perDay: number, seed = 7, season = false, upTo = END) {
           const r = levelReward(d.level, 40, 1, F.barnBonus(d), false);
           winDaily(d, today);
           d.harvest += r.harvest * DAILY_HARVEST;
-          d.farmerXp += r.harvest * DAILY_HARVEST;
+          d.farmerXp += r.xp * DAILY_HARVEST;
           earned.harvest += r.harvest * DAILY_HARVEST;
           d.coins += r.coins;
           events(d.level, r.harvest * DAILY_HARVEST, 3, 1);
@@ -399,15 +400,16 @@ function play(perDay: number, seed = 7, season = false, upTo = END) {
   }
   const far = { waited, plots: d.plots.filter(Boolean).length, golden: fair.golden, marks: Object.fromEntries(Object.entries(marks).filter(([L]) => Number(L) >= END && Number(L) % 50 === 0)) };
   for (const [L, m] of Object.entries(marks)) rows.push(`| ${L} | ${m.day} | ${pct(m.items)} | ${pct(m.levels)} | ${m.plots}/${PLOT_COUNT} | ${m.cozy} | ${m.farmer} | ${m.harvest} | ${m.coins} |`);
-  return { ...done!, marks, rows, fair, far };
+  // Покупки — и те, что случились уже после готовых построек: иначе последняя из них выглядит некупленной.
+  return { ...done!, all: log, marks, rows, fair, far };
 }
 
 /** Случайностей для средних чисел: каждая — обычный и неторопливый игрок до конца сезона. Считаются в нескольких процессах. */
 const SEEDS_N = 12;
 /** Что стало с землёй после готовых уровней: ожидание каждого участка, сколько открыто, монеты на руках каждые 50 уровней. */
 type Land = { waited: number[]; plots: number; golden: number; marks: Record<string, Mark & { total: number }> };
-type Part = { share: number; waited: number[]; far: Land; use: Use; hands: number[]; lags: number[]; fair: ReturnType<typeof play>['fair']; slow: ReturnType<typeof play>['fair'] };
-const part = (i: number): Part => ((a, b) => ({ share: a.earned.orderCoins / (a.earned.orderCoins + a.earned.sellCoins), waited: a.waited, far: a.far, use: a.use, hands: HANDS.map((L) => a.marks[L].coins), lags: BUILD.map((t) => (a.log.find((e) => e.what === t)?.level ?? 199 + def(t).level) - def(t).level), fair: a.fair, slow: b.fair }))(play(PER_DAY, 7 + 31 * i, true, LAST), play(SLOW, 7 + 31 * i, true));
+type Part = { share: number; waited: number[]; far: Land; use: Use; hands: number[][]; lags: number[]; fair: ReturnType<typeof play>['fair']; slow: ReturnType<typeof play>['fair'] };
+const part = (i: number): Part => ((a, b) => ({ share: a.earned.orderCoins / (a.earned.orderCoins + a.earned.sellCoins), waited: a.waited, far: a.far, use: a.use, hands: HANDS.map((L) => PURSE.map((k) => a.marks[L][k])), lags: BUILD.map((t) => (a.all.find((e) => e.what === t)?.level ?? 199 + def(t).level) - def(t).level), fair: a.fair, slow: b.fair }))(play(PER_DAY, 7 + 31 * i, true, LAST), play(SLOW, 7 + 31 * i, true));
 const only = process.argv.indexOf('--part');
 if (only > 0) {
   const k = Number(process.argv[only + 1]);
@@ -455,7 +457,9 @@ const orderShare = all.reduce((s, g) => s + g.share, 0) / all.length;
 const mean = (list: number[]) => list.reduce((s, n) => s + n, 0) / list.length;
 /** Спрос на культуры и монеты на руках — тоже средние по 12 случайностям. */
 const uses = (Object.keys(SEEDS) as Seed[]).map((g) => ({ g, feed: 0, craft: 0, orders: 0, sold: 0, ...Object.fromEntries((['feed', 'craft', 'orders', 'sold'] as const).map((k) => [k, Math.round(mean(all.map((a) => a.use[g][k])))])) }));
-const hands = HANDS.map((_, k) => Math.round(mean(all.map((a) => a.hands[k]))));
+const hands = HANDS.map((_, k) => PURSE.map((_, j) => Math.round(mean(all.map((a) => a.hands[k][j])))));
+/** На каком уровне в среднем куплена постройка. */
+const bought = BUILD.map((t, k) => Math.round((def(t).level + mean(all.map((a) => a.lags[k]))) * 10) / 10);
 const fairs = all.map((g) => [g.fair, g.slow]);
 const passDay = Math.round(mean(fairs.map(([f]) => f.full || 99)));
 const passTier = Math.round(mean(fairs.map(([, s]) => s.tier)));
@@ -477,7 +481,7 @@ const late = runs.filter((r) => (r.full ?? 41) >= 20).length / runs.length;
 const middle = runs.map((r) => r.full ?? 41).sort((a, b) => a - b)[runs.length / 2];
 const goals: [string, boolean][] = [
   [`амбар новичка, который ничего не продаёт, не полон до 20-го уровня в ${pct(late)} прогонов, обычно — до ${middle}-го (цель — не меньше трёх четвертей)`, late >= 0.75],
-  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 15)`, gap <= 12 && lag <= 15],
+  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 10)`, gap <= 12 && lag <= 10],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`${END}-й уровень — день ${last.day}, у неторопливого — ${slow.marks[END].day} (цель — не раньше 28-го)`, last.day >= 28],
   [`к ${END}-му уровню куплены все постройки: ${pct(last.items)}`, last.items === 1],
@@ -532,7 +536,13 @@ ${farRows.map((q) => `| ${q.L} | ${q.day} | ${q.plots} из ${q.open} | ${q.next
 | --- | --- | --- | --- | --- | --- | --- |
 ${uses.map((u) => `| ${u.g} | ${SEEDS[u.g].level} | ${u.feed} | ${u.craft} | ${u.orders} | ${u.feed + u.craft + u.orders} | ${u.sold} |`).join('\n')}
 
-Монет на руках в среднем: ${HANDS.map((L, k) => `${L}-й уровень — ${hands[k]}`).join(', ')}.
+## На руках
+
+Среднее по ${SEEDS_N} случайностям.
+
+| Уровень | Урожай | Монеты | Клевер |
+| --- | --- | --- | --- |
+${HANDS.map((L, k) => `| ${L} | ${hands[k].join(' | ')} |`).join('\n')}
 
 ## «Ярмарка»
 
@@ -550,9 +560,11 @@ ${uses.map((u) => `| ${u.g} | ${SEEDS[u.g].level} | ${u.feed} | ${u.craft} | ${u
 
 ## Когда куплено впервые
 
+Уровень — среднее по ${SEEDS_N} случайностям, день — в одной игре.
+
 | Постройка | Продаётся с | Куплена на уровне | День |
 | --- | --- | --- | --- |
-${BUILD.map((t) => `| ${t} | ${def(t).level} | ${first(t)?.level ?? '—'} | ${first(t)?.day ?? '—'} |`).join('\n')}
+${BUILD.map((t, k) => `| ${t} | ${def(t).level} | ${bought[k]} | ${first(t)?.day ?? '—'} |`).join('\n')}
 `);
 for (const [g, ok] of goals) console.log(ok ? '✓' : '✗', g);
 console.log('Ждали участка, уровней:', waited.join(' '), '| медленный:', slow.waited.join(' '), '| бустеры:', boosters, slow.boosters, continues);

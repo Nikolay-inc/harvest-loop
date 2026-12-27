@@ -26,8 +26,11 @@ describe('клевер', () => {
     expect(d.gems).toBe(0);
     expect(recentEvents().slice(-2).map((e) => e.name)).toEqual(['gems_earn', 'gems_spend']);
   });
-  it('ускорение: 1 за каждые начатые 10 минут, не меньше 1', () => {
-    expect([1, 10 * MIN, 10 * MIN + 1, 95 * MIN].map(rushPrice)).toEqual([1, 1, 2, 10]);
+  it('ускорение: первый час — 1 за каждые начатые 10 минут, дальше дешевле: сутки — малый набор, двое — до 110', () => {
+    expect([1, 10 * MIN, 10 * MIN + 1, 55 * MIN].map(rushPrice)).toEqual([1, 1, 2, 6]);
+    expect([1, 6, 12, 24, 36, 48].map((h) => rushPrice(h * 60 * MIN))).toEqual([6, 22, 36, 60, 80, 98]);
+    expect(rushPrice(24 * 60 * MIN)).toBe(GEMS.packs.gems_s);
+    for (let m = 1; m < 48 * 60; m += 7) expect(rushPrice((m + 7) * MIN), `${m} мин`).toBeGreaterThanOrEqual(rushPrice(m * MIN));
     const d = emptySave();
     d.buildings.push({ id: 'c', type: 'coop', x: 6, y: 6, lv: 1, t0: 0, jobs: [{ g: 'egg', n: 3, end: NOW + 25 * MIN }] });
     d.gems = 2;

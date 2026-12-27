@@ -4,12 +4,12 @@
 
 import Phaser from 'phaser';
 import { BOOSTER_ICON } from '../data/boosters';
-import { canUpgrade, def, isSeed, MAX_LEVEL, SEEDS, type ItemType } from '../data/buildings';
+import { canUpgrade, def, isSeed, MAX_LEVEL, type ItemType } from '../data/buildings';
 import { recipesOf } from '../data/goods';
 import { buildDone, buildLeft, isSite } from '../farm/build';
 import { timeText } from '../farm/time';
 import { barnBlocks, canFeed, craftWhyNot, doneJobs, feedOrder, have, hungryFor, jobsOf, penOf } from '../farm/chain';
-import { joinMask, ready, sizeOf, typeOf } from '../farm/farm';
+import { growTime, joinMask, ready, sizeOf, typeOf } from '../farm/farm';
 import { ordersReady } from '../farm/orders';
 import { BRIDGES, groupPlots, HOME, isOpen, MAP_COLS, MAP_ROWS, onEdge, plotCell, plotOffer, PLOT_CELLS, PLOT_COUNT, RIVER_Y, ROAD_Y } from '../farm/map';
 import { wildOf } from '../farm/wild';
@@ -701,7 +701,7 @@ export class FarmWorld {
       if (b.id !== held) this.place(b.id, b, b.x, b.y);
       if (s.plants && isSeed(b.crop)) {
         // Росток растёт от трети до трёх четвертей и стоит неподвижно; созрел — полный размер и мягко «дышит».
-        const k = Phaser.Math.Clamp((now - b.t0) / (SEEDS[b.crop].time * 1000), 0, 1);
+        const k = Phaser.Math.Clamp((now - b.t0) / growTime(b), 0, 1);
         if (k < 1) {
           if (s.ripe) this.scene.tweens.killTweensOf(s.plants);
           s.ripe = false;

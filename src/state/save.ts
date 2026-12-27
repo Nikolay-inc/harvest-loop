@@ -7,12 +7,12 @@ import { isLang, type Lang } from '../i18n';
 import { isItem, isSeed, maxLevel, shopItemsAt, type ItemType, type Seed } from '../data/buildings';
 import { BARN, GOODS, isGood, START_GOODS, type Good } from '../data/goods';
 import { PLOT_COUNT, startPlots } from '../farm/map';
-import { oldStart, toOneFarm, toRoad, toTwoByTwo, toWideMap, withTrade } from '../farm/legacy';
+import { OLD_GROW, oldStart, toOneFarm, toRoad, toTwoByTwo, toWideMap, withTrade } from '../farm/legacy';
 import type { Reward } from '../data/chests';
 import { START_BOOSTERS, START_COINS, START_HARVEST, startBuildings } from '../farm/start';
 import { knownFlags } from '../farm/newbie';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const SAVE_KEY = 'harvest-loop.save';
 
 export type Stars = 1 | 2 | 3;
@@ -29,6 +29,8 @@ export interface Building {
   t0: number;
   /** Что растёт на грядке (t0 — когда посажено). */
   crop?: Seed;
+  /** Сколько это растёт, с: записано при посадке. */
+  grow?: number;
   /** Повёрнут (зеркально). */
   flip?: boolean;
   /** Что делается: товар, сколько, когда готово (src/farm/chain.ts). */
@@ -275,13 +277,16 @@ function normalizeStars(raw: unknown): Record<number, Stars> {
 /** Выше какого уровня сохранение не верит. */
 const topLevel = (type: string) => (type === 'barn' ? BARN.max : isItem(type) ? maxLevel(type) : 1);
 
+/** Дольше не растёт ничего, с: защита от мусора. */
+const MAX_GROW = 7 * 86_400;
+
 function normalizeBuilding(raw: unknown): Building | null {
   if (!isObj(raw)) return null;
   const id = str(raw.id);
   const type = str(raw.type);
   if (!id || !type || !Number.isInteger(raw.x) || !Number.isInteger(raw.y)) return null;
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.filter((j): j is Raw => isObj(j) && isGood(j.g) && count(j.n) > 0).map((j) => ({ g: j.g as Good, n: count(j.n), end: count(j.end) })) : [];
-  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(topLevel(type), Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}), ...(isObj(raw.build) && count(raw.build.end) ? { build: { from: count(raw.build.from), end: count(raw.build.end), ...(raw.build.up === true ? { up: true as const } : {}) } } : {}) };
+  return { id, type, x: raw.x as number, y: raw.y as number, lv: Math.min(topLevel(type), Math.max(1, count(raw.lv, 1))), t0: count(raw.t0), ...(isSeed(raw.crop) ? { crop: raw.crop, ...(count(raw.grow) ? { grow: Math.min(MAX_GROW, count(raw.grow)) } : {}) } : {}), ...(raw.flip === true ? { flip: true } : {}), ...(jobs.length ? { jobs } : {}), ...(isObj(raw.build) && count(raw.build.end) ? { build: { from: count(raw.build.from), end: count(raw.build.end), ...(raw.build.up === true ? { up: true as const } : {}) } } : {}) };
 }
 
 function normalizeOrder(raw: unknown): Order {
@@ -463,6 +468,7 @@ export type Migration = (data: Raw) => Raw;
  * v16 — товар дня в лавке: `stall`.
  * v17 — «что открылось» (задача 18): `unlocksSeenLevel` и `shopSeen` — всё открытое на этот день уже показано.
  * v18 — широкая карта (задача 20): 16 столбцов участков вместо 6, постройки сдвинуты на 15 клеток (legacy.ts, toWideMap).
+ * v19 — у грядки записан срок роста (задача 23): посаженное дозревает по числам, с которыми посажено.
  */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (d) => {
@@ -500,6 +506,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   15: (d) => ({ ...d, stall: { day: '', good: '' } }),
   16: (d) => ({ ...d, unlocksSeenLevel: count(d.level, 1), shopSeen: shopItemsAt(count(d.level, 1)) }),
   17: toWideMap,
+  // Культуры растут дольше: посаженное раньше дозревает по прежнему сроку.
+  18: (d) => ({ ...d, buildings: Array.isArray(d.buildings) ? d.buildings.map((b: unknown) => (isObj(b) && typeof b.crop === 'string' && OLD_GROW[b.crop] ? { ...b, grow: OLD_GROW[b.crop] } : b)) : d.buildings }),
 };
 
 /**

@@ -325,7 +325,7 @@ try {
     // Сценарии независимы — идут одновременно.
     const basic = only('basic').map(async (size) => {
       const w = size.width;
-      const page = await open(size, emptySave());
+      const page = await open(size, { ...emptySave(), harvest: def('coop').price });
       await shot(page, `start-${w}`);
       expect(await page.evaluate(() => { const W = (window as any).game.scene.getScene('Farm').world; const list = W.save.buildings.filter((b: any) => /path$/.test(b.type)); return list.some((b: any) => b.y === 11) && list.every((b: any) => !!W.sprites.get(b.id).mouth === (b.y === 11)); }), `${w}: дорожка плавно входит в главную дорогу`);
       // Сбор созревшей грядки и посадка.
@@ -343,7 +343,7 @@ try {
       // Курятник из магазина.
       await click(page, await label(page, 'Уровень 1').then(() => ui(page, `s.children.list.find((o) => o.type === 'Container' && o.x === 108 && o.depth === 10000)`)));
       await shot(page, `shop-${w}`);
-      await click(page, await label(page, '120'), 700);
+      await click(page, await ui(page, named('buy_coop')), 700);
       await shot(page, `ghost-${w}`);
       await click(page, await label(page, 'Поставить'), 700);
       d = await state(page);
@@ -977,7 +977,7 @@ try {
       if ((await state(page)).buildings.some((b) => b.type === 'mill')) await page.evaluate(() => (window as any).game.scene.getScene('Farm').exitBuild());
       await go(page, 1200);
       let mill = await find('mill');
-      expect(!!mill?.build && mill.build.end - now >= 30 * 60_000, `${w}: мельница строится полчаса`);
+      expect(!!mill?.build && mill.build.end - now >= 60 * 60_000, `${w}: мельница строится час`);
       await shot(page, `build-map-${w}`);
       await click(page, await at(mill), 700);
       await shot(page, `build-site-${w}`);
@@ -987,7 +987,7 @@ try {
       await shot(page, `build-rush-${w}`);
       await click(page, await ui(page, named('rush_yes')), 1200);
       mill = await find('mill');
-      expect(!mill.build && (await state(page)).gems === had - 3, `${w}: достроена за 3 клевера`);
+      expect(!mill.build && (await state(page)).gems === had - 6, `${w}: достроена за 6 клевера`);
       await shot(page, `build-done-${w}`);
       // Улучшение коровника: идёт стройка, а коров можно кормить; ролик сокращает на час — хватает до конца.
       await click(page, await at(await find('cowshed')), 700);

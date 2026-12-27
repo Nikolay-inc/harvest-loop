@@ -61,14 +61,14 @@ const D = (item: ItemType): TierGift => ({ item });
 /** Подарки по ступеням с 1-й. На 10, 20 и 30-й — главное: клевер и редкое украшение. */
 export const LANES: Record<Lane, TierGift[]> = {
   free: [
-    C(40), H(20), B('tow'), C(50), CHEST, H(25), C(60), H(30), C(70), G(10),
-    H(30), C(75), B('tow'), C(80), CHEST, H(35), C(90), H(40), C(95), G(10),
-    H(40), C(100), B('tow'), C(110), CHEST, H(45), C(120), B('shed'), C(130), G(10),
+    C(40), H(40), B('tow'), C(50), CHEST, H(50), C(60), H(60), C(70), G(10),
+    H(60), C(75), B('tow'), C(80), CHEST, H(70), C(90), H(80), C(95), G(10),
+    H(80), C(100), B('tow'), C(110), CHEST, H(90), C(120), B('shed'), C(130), G(10),
   ],
   paid: [
-    G(25), C(120), B('tow', 'shed'), G(25), GOLD, H(50), G(25), C(150), GOLD, D('scarecrow_gold'),
-    C(150), G(25), B('tow', 'shed'), G(25), GOLD, H(60), G(30), B('tow', 'shed'), GOLD, D('fair_arch'),
-    C(200), G(30), B('tow', 'shed'), G(30), GOLD, H(80), G(35), C(250), GOLD, D('carousel'),
+    G(25), C(120), B('tow', 'shed'), G(25), GOLD, H(100), G(25), C(150), GOLD, D('scarecrow_gold'),
+    C(150), G(25), B('tow', 'shed'), G(25), GOLD, H(120), G(30), B('tow', 'shed'), GOLD, D('fair_arch'),
+    C(200), G(30), B('tow', 'shed'), G(30), GOLD, H(160), G(35), C(250), GOLD, D('carousel'),
   ],
 };
 
@@ -228,7 +228,7 @@ export const WEEKLY: Record<string, WeekTask> = {
   perfect: { on: 'perfect', side: 'level', goal: by(24, 25, 26), points: 250 },
   spare: { on: 'spare', side: 'level', goal: by(34, 36, 38), points: 250 },
   booster: { on: 'booster', side: 'level', goal: by(10, 14, 14), points: 200 },
-  harvest: { on: 'harvest', side: 'level', goal: by(1700, 2200, 2600), points: 250 },
+  harvest: { on: 'harvest', side: 'level', goal: by(3400, 4400, 5200), points: 250 },
   carrot: crop('carrot'),
   cabbage: crop('cabbage'),
   wheat: crop('wheat'),

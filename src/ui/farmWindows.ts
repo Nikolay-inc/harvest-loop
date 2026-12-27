@@ -10,7 +10,7 @@ import { BUILD, canUpgrade, currency, def, MAX_LEVEL, maxLevel, TOP_LEVEL, SEEDS
 import { BARN, FLOWERS, GOODS, levelOf, ORDERS, PENS, RECIPES, recipesOf, STALL, type Good } from '../data/goods';
 import { dayKey } from '../data/quests';
 import { animals, barnLevel, barnSize, barnUsed, craftWhyNot, dailyGood, feedsFor, flowersNear, have, jobsOf, penOf, recipeLock, slots, stallPrice, workTime } from '../farm/chain';
-import { buildDone, buildLeft, buildTime } from '../farm/build';
+import { buildDone, buildLeft, nextBuildTime } from '../farm/build';
 import { GEM, rushPrice } from '../data/gems';
 import { farmNow } from '../farm/clock';
 import { canFill, orderSlots } from '../farm/orders';
@@ -233,7 +233,7 @@ export function openShop(scene: Phaser.Scene, d: SaveData, on: { buy(t: ItemType
       const max = limitOf(d, type);
       if (Number.isFinite(max)) card.add(fitText(text(scene, 105, mid + (timed ? 6 : e && memory.tab !== 'build' ? 58 : 14), t('owned_of', { n: owned(d, type), max }), TYPE.body), 184));
       // Сколько строить — с каской: само время рядом уже занято производством.
-      if (buildTime(type)) pair(scene, card, 105, mid + (timed ? 58 : 64), 'helmet', spanText(buildTime(type)), TYPE.caption + 4, 200);
+      if (nextBuildTime(d, type)) pair(scene, card, 105, mid + (timed ? 58 : 64), 'helmet', spanText(nextBuildTime(d, type)), TYPE.caption + 4, 200);
       const y = cardH / 2 - 62;
       if (why === 'level') return pair(scene, card, 0, y, 'lock', t('from_level', { n: it.level }), TYPE.body, cardW - 40);
       if (why === 'limit') return card.add(fitText(text(scene, 0, y, t(type === 'bed' ? 'limit_bed' : 'limit')), cardW - 40));

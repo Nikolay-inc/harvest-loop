@@ -246,6 +246,7 @@ export class FarmScene extends Phaser.Scene {
     this.fresh = coachOn() && !moveDone(this.save) ? 'move' : '';
     this.bubble = null;
     this.truckBusy = false;
+    if (this.quiet) SaveService.update((d) => void F.coopMoney(d));
     this.newDay();
     this.freshOrders();
     const bounds = stretchLayout(this);
@@ -255,7 +256,7 @@ export class FarmScene extends Phaser.Scene {
     this.toastY = rowY - 220;
     this.homeY = (topY + 150 + rowY - 20) / 2;
     this.touring = this.dogOut = false;
-    if (this.save.buildings.some((b) => b.t0 > farmNow() + 24 * 3600_000 || B.buildLeft(b, farmNow()) > 24 * 3600_000)) SaveService.update((d) => void F.healClock(d, farmNow()));
+    if (F.clockBroken(this.save, farmNow())) SaveService.update((d) => void F.healClock(d, farmNow()));
 
     this.world = new FarmWorld(this, this.view);
     this.world.setLand(this.save);
@@ -2062,7 +2063,7 @@ export class FarmScene extends Phaser.Scene {
     const say = (id: string) => t(`coach_${id}` as Parameters<typeof t>[0]);
     const tell = (id: string, hole: () => Rect | null, when: () => boolean = calm, done?: () => void, text = say(id)): CoachStep => ({ id, text, tap: true, when, hole, done });
     const act = (id: string, when: () => boolean, hole: () => Rect | null, text = say(id)): CoachStep => ({ id, text, when, hole });
-    const cost = def('coop').price;
+    const cost = F.priceOf(this.save, 'coop');
     const coopRect = () => ((b) => b && this.cellsRect(b.x, b.y, 2))(this.coop()) ?? null;
     const got = () => this.got.coop > 0 || c().did('collect');
     const ripe = () => ((b) => !!b && F.ready(b, farmNow()))(this.coop());

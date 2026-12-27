@@ -1,5 +1,5 @@
 // Доска заказов (задание 2, пункт 2.5): 3–5 заказов на товары, которые игрок уже умеет получать. Награда — монеты
-// ×1,3–1,6 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
+// ×1,4–1,7 к цене лавки, опыт фермера и немного уюта. Чистые функции — тест tests/chain.test.ts.
 
 import { SEEDS, stageOf } from '../data/buildings';
 import { isCrop, ORDERS, PENS, PRICE, type Good } from '../data/goods';
@@ -30,7 +30,7 @@ function makeOrder(d: SaveData, rand: () => number): Order {
       // И чаще то, что уже лежит в амбаре: заказ, который можно выполнить, ищут глазами по всей доске.
       const left = pool.filter((g) => !want.some(([k]) => k === g)).flatMap((g) => Array<Good>((isCrop(g) ? 1 : 3) * (have(d, g) ? 6 : 1)).fill(g));
       const g = left[Math.floor(rand() * left.length)];
-      want.push([g, Math.round((isCrop(g) ? int(3, 6) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)) * grow)]);
+      want.push([g, Math.round((isCrop(g) ? int(...(SEEDS[g].time >= ORDERS.long ? ORDERS.longCrops : ORDERS.crops)) : PEN_GOODS.has(g) ? int(2, 4) : int(1, 2)) * grow)]);
     }
   }
   const value = orderValue(want);

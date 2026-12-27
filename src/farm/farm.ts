@@ -2,9 +2,10 @@
 // производство по времени, грядки, улучшения, уют. Функции меняют переданное сохранение (внутри SaveService.update)
 // и возвращают, получилось ли. Время — мс, передаётся снаружи (src/farm/clock.ts). Тест — tests/farm.test.ts.
 
+import { introDone } from './newbie';
 import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, maxLevel, UPGRADE_FROM, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed, EXTRA, extraLevels } from '../data/buildings';
+import { BUILD, canUpgrade, maxLevel, UPGRADE_FROM, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed, EXTRA, extraLevels } from '../data/buildings';
 import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
@@ -126,6 +127,11 @@ export const bedLimit = (farmer: number) => Math.min(30, 5 + Math.floor(farmer /
 /** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
 export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? bedLimit(farmerLevel(d.farmerXp)) : (def(t).max ?? Infinity) + extraLevels(t).filter((l) => l <= d.level).length);
 
+/** Основа цены улучшений и опыта: от цены в урожае и её множителя не зависит. */
+const base = (t: ItemType) => def(t).coinBase ?? def(t).price;
+
+/** Следующая такая постройка — сверх обычного числа (EXTRA). */
+export const isExtra = (d: SaveData, t: ItemType) => extraPrice(d, t) !== null;
 /** Цена постройки сверх обычного числа; null — обычная. */
 function extraPrice(d: SaveData, t: ItemType): number | null {
   const over = owned(d, t) - (def(t).max ?? 1);
@@ -134,6 +140,16 @@ function extraPrice(d: SaveData, t: ItemType): number | null {
 /** Цена сейчас: каждая новая грядка дороже (10 → 40 монет), как и постройки сверх обычного числа (EXTRA). */
 export const priceOf = (d: SaveData, t: ItemType) =>
   t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? extraPrice(d, t) ?? def(t).price;
+
+/**
+ * Урок «Знакомство с фермой» начинается с курятника: урожая на него должно хватать, иначе урок встанет. Обычно хватает
+ * запаса и двух уровней; не хватило (сервер поднял цену, игра обновилась посреди урока) — добавляем до цены.
+ */
+export function coopMoney(d: SaveData): boolean {
+  if (introDone(d) || d.flags.first_coop || owned(d, 'coop') || d.harvest >= priceOf(d, 'coop')) return false;
+  d.harvest = priceOf(d, 'coop');
+  return true;
+}
 
 /** Почему нельзя купить: мал уровень, больше не положено, не хватает валюты. */
 export type Refusal = 'level' | 'limit' | 'money';
@@ -147,17 +163,18 @@ export function whyNot(d: SaveData, t: ItemType): Refusal | null {
   return null;
 }
 
-/** Купить и поставить. Опыт — 10 % цены постройки. */
+/** Купить и поставить. Опыт — 10 % основы цены (coinBase). */
 export function buy(d: SaveData, t: ItemType, x: number, y: number, now: number): Building | null {
   if (def(t).fixed || whyNot(d, t) || !fits(d, t, x, y)) return null;
   const price = priceOf(d, t);
+  const over = isExtra(d, t);
   const pay = currency(t);
   if (pay === 'gems') spendGems(d, price, 'deco');
   else d[pay] -= price;
-  if (canUpgrade(t)) d.farmerXp += Math.round(price / 10);
+  if (canUpgrade(t)) d.farmerXp += Math.round((over ? EXTRA.xp * 10 : base(t)) / 10);
   const b: Building = { id: nextId(d), type: t, x, y, lv: 1, t0: now };
   d.buildings.push(b);
-  startBuild(d, b, now);
+  startBuild(d, b, now, false, over);
   return b;
 }
 
@@ -209,8 +226,10 @@ export const period = (b: Pick<Building, 'type' | 'lv'>) => ((def(typeOf(b)).per
 
 const isWork = (b: { type: string }) => def(typeOf(b)).kind === 'work';
 
+/** Сколько растёт посаженное, мс: срок записан при посадке, поэтому новые числа начатое не трогают. */
+export const growTime = (b: Pick<Building, 'crop' | 'grow'>) => (isSeed(b.crop) ? (b.grow ?? SEEDS[b.crop].time) * 1000 : 0);
 /** Грядка созрела. */
-export const grown = (b: Building, now: number) => isSeed(b.crop) && now - b.t0 >= SEEDS[b.crop].time * 1000;
+export const grown = (b: Building, now: number) => isSeed(b.crop) && now - b.t0 >= growTime(b);
 
 /** Есть что собрать. */
 export const ready = (b: Building, now: number) => !isSite(b) && (b.type === 'bed' ? grown(b, now) : isWork(b) ? now - b.t0 >= period(b) : doneJobs(b, now).length > 0);
@@ -218,7 +237,7 @@ export const ready = (b: Building, now: number) => !isSite(b) && (b.type === 'be
 /** Сколько до готового, мс (0 — уже готово или ждать нечего). */
 export function waitLeft(b: Building, now: number): number {
   if (isSite(b) || ready(b, now)) return 0;
-  if (b.type === 'bed') return isSeed(b.crop) ? b.t0 + SEEDS[b.crop].time * 1000 - now : 0;
+  if (b.type === 'bed') return isSeed(b.crop) ? b.t0 + growTime(b) - now : 0;
   if (isWork(b)) return b.t0 + period(b) - now;
   return jobsOf(b).length ? Math.min(...jobsOf(b).map((j) => j.end)) - now : 0;
 }
@@ -268,6 +287,7 @@ export function collect(d: SaveData, id: string, now: number): Collected | 'full
     put(d, crop, BED_YIELD.n);
     d.farmerXp += SEEDS[crop].xp;
     delete b.crop;
+    delete b.grow;
     b.t0 = now;
     return { xp: SEEDS[crop].xp, crop, goods: { [crop]: BED_YIELD.n } };
   }
@@ -278,6 +298,7 @@ export function plant(d: SaveData, id: string, crop: Seed, now: number): boolean
   const b = d.buildings.find((q) => q.id === id);
   if (!b || b.type !== 'bed' || b.crop || d.level < SEEDS[crop].level) return false;
   b.crop = crop;
+  b.grow = SEEDS[crop].time;
   b.t0 = now;
   return true;
 }
@@ -316,7 +337,7 @@ export function upgradePrice(b: Pick<Building, 'type' | 'lv'>): number | null {
   const t = typeOf(b);
   if (!canUpgrade(t)) return null;
   if (t === 'barn') return b.lv >= BARN.max ? null : (BARN.early[b.lv - 1] ?? BARN.coins + BARN.step * (b.lv - MAX_LEVEL));
-  return b.lv < maxLevel(t) ? def(t).price * UPGRADE_COINS[b.lv - 1] : null;
+  return b.lv < maxLevel(t) ? base(t) * UPGRADE_COINS[b.lv - 1] : null;
 }
 
 /** С какого уровня игрока откроется следующее улучшение; null — уже открыто (или улучшать некуда). */
@@ -335,7 +356,7 @@ export function upgrade(d: SaveData, id: string, now: number): boolean {
   // Новые места в большом амбаре — сразу и без опыта: конца у них нет. Остальное строится.
   if (b.type === 'barn' && b.lv >= MAX_LEVEL) b.lv++;
   else {
-    d.farmerXp += Math.round((def(typeOf(b)).price * b.lv) / 10);
+    d.farmerXp += Math.round((base(typeOf(b)) * b.lv) / 10);
     startBuild(d, b, now, true);
   }
   return true;
@@ -357,6 +378,11 @@ export function claimCozy(d: SaveData): { coins: number; step: number } | null {
   return { coins, step: COZY_STEPS[d.cozyClaimed - 1][0] };
 }
 
+/** Дольше этого не строится ничего, мс. */
+const LONGEST_BUILD = () => BUILD.max * 1000;
+/** Часы переводили: что-то началось в будущем или строится дольше возможного. */
+export const clockBroken = (d: SaveData, now: number) => d.buildings.some((b) => b.t0 > now + 24 * 3600_000 || buildLeft(b, now) > LONGEST_BUILD());
+
 /**
  * Часы перевели назад (или починили после перевода вперёд): начало цикла оказалось в будущем больше чем на день —
  * начать его сейчас, иначе постройка встала бы надолго.
@@ -370,9 +396,8 @@ export function healClock(d: SaveData, now: number): boolean {
       j.end = now + (RECIPES[j.g]?.time ?? PENS[typeOf(b)]?.time ?? 0) * 1000;
       fixed = true;
     }
-    // Самая долгая стройка короче суток.
-    if (b.build && buildLeft(b, now) > 24 * 3600_000) {
-      b.build = { ...b.build, from: now, end: now + Math.min(b.build.end - b.build.from, 24 * 3600_000) };
+    if (b.build && buildLeft(b, now) > LONGEST_BUILD()) {
+      b.build = { ...b.build, from: now, end: now + Math.min(b.build.end - b.build.from, LONGEST_BUILD()) };
       fixed = true;
     }
     if (b.t0 <= late) continue;

@@ -64,7 +64,7 @@ function road(from: number, to: number) {
       expect(boostersFor(L)).toHaveLength(3);
       d.coins += r.coins;
       d.harvest += r.harvest;
-      d.farmerXp += r.harvest;
+      d.farmerXp += r.xp;
       d.stars[L] = isHard(L) ? 2 : 3;
       d.level++;
       questEvent(d, 'win');

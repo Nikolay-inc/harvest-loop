@@ -11,8 +11,10 @@ export interface ItemDef {
   kind: ItemKind;
   /** Сторона в клетках. */
   size: 1 | 2 | 3;
-  /** Цена: у построек в урожае, у остального — в монетах. У дома и амбара — основа цены улучшения. */
+  /** Цена: у построек в урожае, у остального — в монетах. */
   price: number;
+  /** У построек — основа цены улучшений в монетах и опыта фермера: от цены в урожае они не зависят. */
+  coinBase?: number;
   /** С какого уровня игрока продаётся. */
   level: number;
   /** Сколько строится, с; улучшения — от него же (src/farm/build.ts). */
@@ -37,54 +39,54 @@ const HOUR = 3600;
 const deco = (price: number, cozy: number, level: number, size: 1 | 2 = 1): ItemDef => ({ kind: 'deco', size, price, cozy, level });
 
 export const ITEMS = {
-  house: { kind: 'home', size: 2, price: 150, level: 1, build: HOUR, cozy: 5, max: 1, fixed: true },
-  barn: { kind: 'home', size: 2, price: 180, level: 1, build: 30 * MIN, max: 1, fixed: true },
+  house: { kind: 'home', size: 2, price: 150, coinBase: 150, level: 1, build: HOUR, cozy: 5, max: 1, fixed: true },
+  barn: { kind: 'home', size: 2, price: 180, coinBase: 180, level: 1, build: 30 * MIN, max: 1, fixed: true },
   stall: { kind: 'trade', size: 2, price: 0, level: 1, max: 1, fixed: true },
   orders: { kind: 'trade', size: 1, price: 0, level: 6, max: 1, fixed: true },
   // Постройки — по уровню, с которого продаются: новая каждые 5–7 уровней
-  coop: { kind: 'pen', size: 2, price: 120, level: 1, build: 5 * MIN, max: 2 },
-  cottage: { kind: 'civic', size: 2, price: 100, level: 4, build: 10 * MIN, cozy: 8, max: 3 },
-  cowshed: { kind: 'pen', size: 2, price: 140, level: 6, build: 20 * MIN, max: 2 },
-  mill: { kind: 'craft', size: 2, price: 160, level: 9, build: 30 * MIN, max: 2 },
-  garage: { kind: 'work', size: 2, price: 180, level: 13, build: 45 * MIN, booster: 'tow', period: 24 * HOUR, max: 1 },
-  sheepfold: { kind: 'pen', size: 2, price: 150, level: 18, build: HOUR, max: 2 },
-  smithy: { kind: 'work', size: 2, price: 190, level: 23, build: 1.5 * HOUR, booster: 'shed', period: 24 * HOUR, max: 1 },
-  pigsty: { kind: 'pen', size: 2, price: 180, level: 28, build: 2 * HOUR, max: 2 },
-  bakery: { kind: 'craft', size: 2, price: 210, level: 33, build: 2.5 * HOUR, max: 2 },
-  dairy: { kind: 'craft', size: 2, price: 240, level: 38, build: 3 * HOUR, max: 2 },
-  weaving: { kind: 'craft', size: 2, price: 230, level: 44, build: 4 * HOUR, max: 2 },
-  market: { kind: 'civic', size: 2, price: 320, level: 50, build: 5 * HOUR, cozy: 20, max: 1 },
-  apiary: { kind: 'pen', size: 2, price: 300, level: 57, build: 5 * HOUR, max: 2 },
-  cheese: { kind: 'craft', size: 2, price: 380, level: 64, build: 6 * HOUR, max: 2 },
-  workshop: { kind: 'work', size: 2, price: 380, level: 71, build: 6 * HOUR, booster: 'turn', period: 24 * HOUR, max: 1 },
-  townhall: { kind: 'civic', size: 2, price: 560, level: 78, build: 8 * HOUR, cozy: 40, max: 1 },
+  coop: { kind: 'pen', size: 2, price: 300, coinBase: 120, level: 1, build: 5 * MIN, max: 2 },
+  cottage: { kind: 'civic', size: 2, price: 250, coinBase: 100, level: 4, build: 15 * MIN, cozy: 8, max: 3 },
+  cowshed: { kind: 'pen', size: 2, price: 350, coinBase: 140, level: 6, build: 30 * MIN, max: 2 },
+  mill: { kind: 'craft', size: 2, price: 400, coinBase: 160, level: 9, build: HOUR, max: 2 },
+  garage: { kind: 'work', size: 2, price: 450, coinBase: 180, level: 13, build: 2 * HOUR, booster: 'tow', period: 24 * HOUR, max: 1 },
+  sheepfold: { kind: 'pen', size: 2, price: 380, coinBase: 150, level: 18, build: 3 * HOUR, max: 2 },
+  smithy: { kind: 'work', size: 2, price: 480, coinBase: 190, level: 23, build: 4 * HOUR, booster: 'shed', period: 24 * HOUR, max: 1 },
+  pigsty: { kind: 'pen', size: 2, price: 450, coinBase: 180, level: 28, build: 5 * HOUR, max: 2 },
+  bakery: { kind: 'craft', size: 2, price: 530, coinBase: 210, level: 33, build: 6.5 * HOUR, max: 2 },
+  dairy: { kind: 'craft', size: 2, price: 600, coinBase: 240, level: 38, build: 8 * HOUR, max: 2 },
+  weaving: { kind: 'craft', size: 2, price: 580, coinBase: 230, level: 44, build: 9 * HOUR, max: 2 },
+  market: { kind: 'civic', size: 2, price: 800, coinBase: 320, level: 50, build: 11 * HOUR, cozy: 20, max: 1 },
+  apiary: { kind: 'pen', size: 2, price: 750, coinBase: 300, level: 57, build: 13 * HOUR, max: 2 },
+  cheese: { kind: 'craft', size: 2, price: 950, coinBase: 380, level: 64, build: 15 * HOUR, max: 2 },
+  workshop: { kind: 'work', size: 2, price: 950, coinBase: 380, level: 71, build: 17 * HOUR, booster: 'turn', period: 24 * HOUR, max: 1 },
+  townhall: { kind: 'civic', size: 2, price: 1400, coinBase: 560, level: 78, build: 20 * HOUR, cozy: 40, max: 1 },
   // Обновление 23.12.2026: новинка — постройка или растение — каждые несколько уровней до самого конца
-  snackbar: { kind: 'craft', size: 2, price: 200, level: 25, build: 1.5 * HOUR, max: 2 },
-  duckpond: { kind: 'pen', size: 2, price: 190, level: 31, build: 2 * HOUR, max: 2 },
-  oilmill: { kind: 'craft', size: 2, price: 210, level: 36, build: 2.5 * HOUR, max: 2 },
-  goatshed: { kind: 'pen', size: 2, price: 220, level: 41, build: 3.5 * HOUR, max: 2 },
-  jamhouse: { kind: 'craft', size: 2, price: 230, level: 47, build: 4 * HOUR, max: 2 },
-  rabbitry: { kind: 'pen', size: 2, price: 250, level: 54, build: 5 * HOUR, max: 2 },
-  juicebar: { kind: 'craft', size: 2, price: 260, level: 61, build: 5 * HOUR, max: 2 },
-  icecream: { kind: 'craft', size: 2, price: 290, level: 68, build: 6 * HOUR, max: 2 },
-  fishpond: { kind: 'pen', size: 2, price: 310, level: 75, build: 6 * HOUR, max: 2 },
-  tailor: { kind: 'craft', size: 2, price: 340, level: 84, build: 8 * HOUR, max: 2 },
-  restaurant: { kind: 'craft', size: 2, price: 480, level: 92, build: 8 * HOUR, max: 2 },
-  school: { kind: 'civic', size: 2, price: 560, level: 102, build: 8 * HOUR, cozy: 40, max: 1 },
-  florist: { kind: 'craft', size: 2, price: 640, level: 112, build: 10 * HOUR, max: 2 },
-  observatory: { kind: 'civic', size: 2, price: 760, level: 124, build: 10 * HOUR, cozy: 50, max: 1 },
-  ferris: { kind: 'civic', size: 2, price: 960, level: 136, build: 12 * HOUR, cozy: 60, max: 1 },
+  snackbar: { kind: 'craft', size: 2, price: 500, coinBase: 200, level: 25, build: 4.5 * HOUR, max: 2 },
+  duckpond: { kind: 'pen', size: 2, price: 480, coinBase: 190, level: 31, build: 6 * HOUR, max: 2 },
+  oilmill: { kind: 'craft', size: 2, price: 530, coinBase: 210, level: 36, build: 7 * HOUR, max: 2 },
+  goatshed: { kind: 'pen', size: 2, price: 550, coinBase: 220, level: 41, build: 8 * HOUR, max: 2 },
+  jamhouse: { kind: 'craft', size: 2, price: 580, coinBase: 230, level: 47, build: 10 * HOUR, max: 2 },
+  rabbitry: { kind: 'pen', size: 2, price: 630, coinBase: 250, level: 54, build: 12 * HOUR, max: 2 },
+  juicebar: { kind: 'craft', size: 2, price: 650, coinBase: 260, level: 61, build: 14 * HOUR, max: 2 },
+  icecream: { kind: 'craft', size: 2, price: 730, coinBase: 290, level: 68, build: 16 * HOUR, max: 2 },
+  fishpond: { kind: 'pen', size: 2, price: 780, coinBase: 310, level: 75, build: 18 * HOUR, max: 2 },
+  tailor: { kind: 'craft', size: 2, price: 850, coinBase: 340, level: 84, build: 21 * HOUR, max: 2 },
+  restaurant: { kind: 'craft', size: 2, price: 1200, coinBase: 480, level: 92, build: 22 * HOUR, max: 2 },
+  school: { kind: 'civic', size: 2, price: 1400, coinBase: 560, level: 102, build: 24 * HOUR, cozy: 40, max: 1 },
+  florist: { kind: 'craft', size: 2, price: 1600, coinBase: 640, level: 112, build: 25 * HOUR, max: 2 },
+  observatory: { kind: 'civic', size: 2, price: 1900, coinBase: 760, level: 124, build: 27 * HOUR, cozy: 50, max: 1 },
+  ferris: { kind: 'civic', size: 2, price: 2400, coinBase: 960, level: 136, build: 29 * HOUR, cozy: 60, max: 1 },
   // Долгая дорога (уровни 151–300): по одной — места на карте уже немного
-  orchard: { kind: 'pen', size: 2, price: 700, level: 144, build: 10 * HOUR, max: 1 },
-  teahouse: { kind: 'craft', size: 2, price: 740, level: 166, build: 10 * HOUR, max: 1 },
-  alpacas: { kind: 'pen', size: 2, price: 780, level: 176, build: 12 * HOUR, max: 1 },
-  candleshop: { kind: 'craft', size: 2, price: 820, level: 196, build: 12 * HOUR, max: 1 },
-  chocolatery: { kind: 'craft', size: 2, price: 860, level: 208, build: 12 * HOUR, max: 1 },
-  museum: { kind: 'civic', size: 2, price: 1100, level: 218, build: 14 * HOUR, cozy: 70, max: 1 },
-  ostriches: { kind: 'pen', size: 2, price: 920, level: 228, build: 14 * HOUR, max: 1 },
-  toyshop: { kind: 'craft', size: 2, price: 980, level: 248, build: 14 * HOUR, max: 1 },
-  theatre: { kind: 'civic', size: 2, price: 1300, level: 268, build: 16 * HOUR, cozy: 80, max: 1 },
-  balloons: { kind: 'civic', size: 2, price: 1600, level: 290, build: 18 * HOUR, cozy: 100, max: 1 },
+  orchard: { kind: 'pen', size: 2, price: 1750, coinBase: 700, level: 144, build: 30 * HOUR, max: 1 },
+  teahouse: { kind: 'craft', size: 2, price: 1850, coinBase: 740, level: 166, build: 32 * HOUR, max: 1 },
+  alpacas: { kind: 'pen', size: 2, price: 1950, coinBase: 780, level: 176, build: 34 * HOUR, max: 1 },
+  candleshop: { kind: 'craft', size: 2, price: 2050, coinBase: 820, level: 196, build: 36 * HOUR, max: 1 },
+  chocolatery: { kind: 'craft', size: 2, price: 2150, coinBase: 860, level: 208, build: 37 * HOUR, max: 1 },
+  museum: { kind: 'civic', size: 2, price: 2750, coinBase: 1100, level: 218, build: 38 * HOUR, cozy: 70, max: 1 },
+  ostriches: { kind: 'pen', size: 2, price: 2300, coinBase: 920, level: 228, build: 40 * HOUR, max: 1 },
+  toyshop: { kind: 'craft', size: 2, price: 2450, coinBase: 980, level: 248, build: 42 * HOUR, max: 1 },
+  theatre: { kind: 'civic', size: 2, price: 3250, coinBase: 1300, level: 268, build: 45 * HOUR, cozy: 80, max: 1 },
+  balloons: { kind: 'civic', size: 2, price: 4000, coinBase: 1600, level: 290, build: 48 * HOUR, cozy: 100, max: 1 },
   // Грядки, дорожки, заборы
   bed: { kind: 'bed', size: 1, price: 10, level: 1 },
   path: { kind: 'path', size: 1, price: 5, level: 1 },
@@ -163,7 +165,7 @@ export const def = (t: ItemType): ItemDef => ITEMS[t];
  * После последней новинки (290-й) строить есть что: каждые `step` уровней — ещё одна такая же постройка из загонов и
  * переработок, по порядку открытия. Цены — по кругам: на них уходит урожай, который иначе копился бы без дела.
  */
-export const EXTRA = { from: 305, step: 12, price: [1100, 1150] };
+export const EXTRA = { from: 305, step: 12, price: [2500, 2600], xp: 110 };
 const EXTRA_TYPES = ITEM_TYPES.filter((t) => def(t).kind === 'pen' || def(t).kind === 'craft').sort((a, b) => def(a).level - def(b).level);
 /** С каких уровней можно поставить ещё одну; пусто — больше `max` не бывает. */
 export function extraLevels(t: ItemType): number[] {
@@ -177,15 +179,18 @@ export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t)
 /** Что продаётся с этого уровня и раньше. */
 export const shopItemsAt = (level: number): ItemType[] => [...SHOP_BUILD, ...SHOP_DECO].filter((t) => def(t).level <= level);
 
-/** Стройка: общий множитель срока (сервер), доля срока на улучшение, первый курятник (с) и на сколько сокращает ролик (мс). */
-export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000 };
+/**
+ * Стройка: общий множитель срока (сервер), доля срока на улучшение, первый курятник (с), на сколько сокращает ролик (мс)
+ * и самый долгий срок (с) — столько же строится каждая постройка сверх обычного числа (EXTRA).
+ */
+export const BUILD = { mult: 1, upgrade: 0.5, first: 15, adMs: HOUR * 1000, max: 48 * HOUR };
 
 /** До какого уровня растут мастерские бустеров, а у амбара — цены `BARN.early` и бонус к урожаю. */
 export const MAX_LEVEL = 3;
 /** Остальные постройки — до 5-го: два последних уровня открываются на долгой дороге (UPGRADE_FROM). */
 export const TOP_LEVEL = 5;
 export const maxLevel = (t: ItemType) => (def(t).kind === 'work' || t === 'barn' ? MAX_LEVEL : TOP_LEVEL);
-/** Строим за урожай, улучшаем за монеты: цена постройки × столько за 2-й, 3-й, 4-й и 5-й уровень. */
+/** Строим за урожай, улучшаем за монеты: `coinBase` постройки × столько за 2-й, 3-й, 4-й и 5-й уровень. */
 export const UPGRADE_COINS: readonly number[] = [4, 10, 18, 30];
 /** С какого уровня игрока доступно улучшение до 2-го, 3-го, 4-го и 5-го уровня. */
 export const UPGRADE_FROM: readonly number[] = [1, 1, 100, 160];
@@ -194,34 +199,37 @@ export const canUpgrade = (t: ItemType) => ['home', 'pen', 'craft', 'work', 'civ
 /** Постройки — за урожай, декор сезона — за клевер, остальное — за монеты. */
 export const currency = (t: ItemType): 'harvest' | 'coins' | 'gems' => (def(t).gems ? 'gems' : canUpgrade(t) ? 'harvest' : 'coins');
 
-/** Культуры грядок фермы: время роста (с), опыт, с какого уровня. Пшеница — корм кур, поэтому с самого начала. */
+/**
+ * Культуры грядок фермы: время роста (с), опыт, с какого уровня. Пшеница — корм кур, поэтому с самого начала. Опыт и
+ * цена (PRICE) растут по часам: долгая культура выгоднее за посадку, быстрая — за частоту (тест tests/content.test.ts).
+ */
 export const SEEDS = {
   carrot: { time: 15 * MIN, xp: 1, level: 1 },
   cabbage: { time: 20 * MIN, xp: 1, level: 1 },
-  wheat: { time: 20 * MIN, xp: 1, level: 1 },
-  tomato: { time: 40 * MIN, xp: 2, level: 6 },
-  eggplant: { time: 50 * MIN, xp: 2, level: 10 },
-  blueberry: { time: 60 * MIN, xp: 2, level: 15 },
+  wheat: { time: 10 * MIN, xp: 1, level: 1 },
+  tomato: { time: 45 * MIN, xp: 2, level: 6 },
+  eggplant: { time: HOUR, xp: 2, level: 10 },
+  blueberry: { time: 1.5 * HOUR, xp: 3, level: 15 },
   // Только на ферме: у поездов по-прежнему шесть культур (CROPS). Новые — в конец списка.
-  corn: { time: 45 * MIN, xp: 2, level: 20 },
-  sunflower: { time: HOUR, xp: 3, level: 30 },
-  potato: { time: 1.25 * HOUR, xp: 3, level: 39 },
-  strawberry: { time: HOUR, xp: 3, level: 46 },
-  pumpkin: { time: 2 * HOUR, xp: 4, level: 58 },
-  grape: { time: 2.5 * HOUR, xp: 4, level: 72 },
-  pepper: { time: 1.5 * HOUR, xp: 4, level: 88 },
-  rose: { time: 3 * HOUR, xp: 5, level: 98 },
-  lavender: { time: 4 * HOUR, xp: 6, level: 118 },
-  cucumber: { time: 1.5 * HOUR, xp: 5, level: 154 },
-  tea: { time: 2 * HOUR, xp: 6, level: 164 },
-  cotton: { time: 3 * HOUR, xp: 7, level: 186 },
-  cocoa: { time: 4 * HOUR, xp: 8, level: 206 },
-  watermelon: { time: 3 * HOUR, xp: 8, level: 238 },
-  coffee: { time: 4 * HOUR, xp: 9, level: 258 },
-  pineapple: { time: 5 * HOUR, xp: 10, level: 278 },
+  corn: { time: HOUR, xp: 2, level: 20 },
+  sunflower: { time: 2 * HOUR, xp: 4, level: 30 },
+  potato: { time: 2.5 * HOUR, xp: 5, level: 39 },
+  strawberry: { time: 2 * HOUR, xp: 4, level: 46 },
+  pumpkin: { time: 4 * HOUR, xp: 7, level: 58 },
+  grape: { time: 5 * HOUR, xp: 8, level: 72 },
+  pepper: { time: 3 * HOUR, xp: 5, level: 88 },
+  rose: { time: 4 * HOUR, xp: 7, level: 98 },
+  lavender: { time: 5 * HOUR, xp: 8, level: 118 },
+  cucumber: { time: 3 * HOUR, xp: 5, level: 154 },
+  tea: { time: 4 * HOUR, xp: 7, level: 164 },
+  cotton: { time: 5 * HOUR, xp: 8, level: 186 },
+  cocoa: { time: 6 * HOUR, xp: 10, level: 206 },
+  watermelon: { time: 5 * HOUR, xp: 8, level: 238 },
+  coffee: { time: 6 * HOUR, xp: 10, level: 258 },
+  pineapple: { time: 6 * HOUR, xp: 10, level: 278 },
   // Корм: grass — «Сено» (не путать со стогом-помехой hay на уровнях), oats — «Овёс».
   grass: { time: 10 * MIN, xp: 1, level: 5 },
-  oats: { time: 30 * MIN, xp: 2, level: 16 },
+  oats: { time: 40 * MIN, xp: 2, level: 16 },
 };
 export type Seed = keyof typeof SEEDS;
 export const isSeed = (s: unknown): s is Seed => typeof s === 'string' && Object.prototype.hasOwnProperty.call(SEEDS, s);

@@ -32,7 +32,7 @@ export const START_FARM: readonly StartItem[] = [
 ];
 
 /** Запас нового игрока (план 7.2: урожая хватает на курятник; буксир и навес — попробовать). */
-export const START_HARVEST = 120;
+export const START_HARVEST = 160;
 export const START_COINS = 100;
 export const START_BOOSTERS = { tow: 1, shed: 1, turn: 0 } as const;
 
