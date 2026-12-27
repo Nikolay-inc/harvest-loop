@@ -927,6 +927,21 @@ try {
       const at = await page.evaluate(() => { const g = (window as any).game; return g.scene.isActive('Level') ? g.scene.getScene('Level').level : 0; });
       expect(at === 23, `${w}: пройденный уровень открыт ещё раз — ${at}`);
       await page.context().close();
+      // Почти у конца готовых уровней: список открывается на текущем и доходит до 1000-го, «+1» к постройке — в магазине и в карточке.
+      const far: SaveData = { ...richSave(), level: 995, unlocksSeenLevel: 988, farmerSeen: 999, tractorsOwned: [...TRACTOR_IDS] };
+      for (let i = 1; i < 995; i++) far.stars[i] = ((i % 3) + 1) as 1 | 2 | 3;
+      const end = await open(size, far, 'ru', '&coach=off&unlocks');
+      await go(end, 1500);
+      await shot(end, `levels-far-news-${w}`);
+      expect(await end.evaluate(`(() => { const s = window.game.scene.getScene('Farm'); return !!${named('unlocks')}; })()`), `${w}: после 300-го есть новинки фермы`);
+      await end.keyboard.press('Escape');
+      await go(end, 500);
+      await click(end, await ui(end, 's.levelsBtn'));
+      await shot(end, `levels-far-${w}`);
+      const [here, last] = [await ui(end, named('level_995')), await ui(end, named('level_1000'))];
+      expect(here.y > 0 && here.y < size.height && last.y > here.y, `${w}: список открылся на 995-м, 1000-й ниже`);
+      expect((await end.evaluate(outside)).length === 0, `${w}: четырёхзначный номер в пределах экрана`);
+      await end.context().close();
     });
     // Грядки жестом: 10 пустых — 5 морковью, 5 капустой, потом все 10 одним серпом; полный амбар останавливает серп.
     const beds = only('beds').map(async (size) => {

@@ -13,7 +13,7 @@ The field is ripe and the tractors are lined up in the yard. Tap a tractor to se
 
 Hay Wagon is a relaxing puzzle with no timers and no lives. The harvest you gather builds your farm: a windmill, a bakery, a town hall and dozens of decorations, all on one map that keeps growing.
 
-300 LEVELS
+1000 LEVELS
 • A new twist every 10 levels on the way to level 90: weeds, covered tractors, giant pumpkins, gates and keys, hay bales, turning arrows, combines
 • Three stars on every level for those who plan ahead
 • The rules are the same for everyone, and every level can be solved without boosters

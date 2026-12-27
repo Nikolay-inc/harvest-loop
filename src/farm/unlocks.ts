@@ -3,7 +3,7 @@
 // Чистые функции, тест — tests/unlocks.test.ts. Окна — src/ui/unlockWindow.ts.
 
 import { BOOSTER_ICON, boostersFor, TURN_FROM } from '../data/boosters';
-import { canUpgrade, def, ITEM_TYPES, SEEDS, SHOP_BUILD, shopItemsAt, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, def, extraLevels, ITEM_TYPES, SEEDS, SHOP_BUILD, shopItemsAt, type ItemType, type Seed } from '../data/buildings';
 import { GOODS, isCrop, levelOf, ORDERS } from '../data/goods';
 import { PASS } from '../data/pass';
 import type { SaveData } from '../state/save';
@@ -22,7 +22,7 @@ export interface Unlock {
   nameKey: string;
   /** Продаётся в магазине. */
   buyable: boolean;
-  /** Грядки: на сколько вырос предел и какой он теперь. */
+  /** На сколько вырос предел (грядки, ещё одна такая же постройка) и какой он теперь (грядки). */
   n?: number;
   max?: number;
 }
@@ -38,6 +38,7 @@ function all(): Unlock[] {
     // Награды событий не открываются уровнем, лавка и доска заказов уже стоят (о доске — «заказы» ниже).
     if (it.fixed || (it.event && !it.gems)) continue;
     out.push({ kind: canUpgrade(t) || t === 'bed' ? 'building' : 'deco', id: t, level: it.level, icon: t, nameKey: `item_${t}`, buyable: true });
+    for (const level of extraLevels(t)) out.push({ kind: 'building', id: t, level, icon: t, nameKey: `item_${t}`, buyable: true, n: 1 });
   }
   for (const s of Object.keys(SEEDS) as Seed[]) out.push({ kind: 'crop', id: s, level: SEEDS[s].level, icon: s, nameKey: `crop_${s}`, buyable: false });
   for (const g of GOODS) if (!isCrop(g)) out.push({ kind: 'good', id: g, level: levelOf(g), icon: g, nameKey: `good_${g}`, buyable: false });

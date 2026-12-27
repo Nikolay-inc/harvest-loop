@@ -8,7 +8,8 @@ import { GEMS } from '../src/data/gems';
 import { syncPass } from '../src/data/pass';
 import { clockText } from '../src/farm/time';
 import { isBreather, isIntro } from '../src/core/gen';
-import { canOffer, HARD_LEVELS, Moment, OFFER_CONTENT, OFFER_DECO, OFFER_KEYS, offerDeal, offerDue, offerKeyOf, offerOn, offerReward, OFFERS, parseContent, segmentOf, startOffer, syncOffer, usualGems, visit, worth } from '../src/monetization/offers';
+import { isHard, LEVEL_COUNT, loadAllLevels } from '../src/data/levels';
+import { canOffer, Moment, OFFER_CONTENT, OFFER_DECO, OFFER_KEYS, offerDeal, offerDue, offerKeyOf, offerOn, offerReward, OFFERS, parseContent, segmentOf, startOffer, syncOffer, usualGems, visit, worth } from '../src/monetization/offers';
 import { applyPending, applyPurchase, onSale } from '../src/monetization/rules';
 import { mergeSaves, toCloudPayload } from '../src/state/merge';
 import { emptySave, migrate, type SaveData } from '../src/state/save';
@@ -117,20 +118,25 @@ describe('когда', () => {
     expect([Moment.why, Moment.bad]).toEqual([null, true]);
     Moment.won(30, 1, true, 1);
     expect([Moment.why, Moment.bad]).toEqual([null, true]);
-    Moment.won(HARD_LEVELS[0], 3, false, 0);
+    Moment.won(24, 3, false, 0);
     expect([Moment.why, Moment.bad]).toEqual(['hard', false]);
     Moment.clear();
     Moment.won(30, 3, false, 0);
-    Moment.won(HARD_LEVELS[0], 2, true, 0);
+    Moment.won(24, 2, true, 0);
     expect(Moment.why).toBeNull();
   });
-  it('трудные уровни — по проверке набора', () => {
+  it('трудные уровни — по проверке набора: их хватает, и лёгкие вводные в них не попадают', { timeout: 60_000 }, async () => {
+    await loadAllLevels();
     const [head, ...rows] = readFileSync(new URL('../docs/levels.csv', import.meta.url), 'utf8').trim().split('\n').map((l) => l.split(','));
     const at = head.indexOf('smart_win');
     const hard = rows.filter((r) => Number(r[at]) <= (Number(r[0]) > 90 && Number(r[0]) <= 150 ? 0.5 : 0.7)).map((r) => Number(r[0]));
     expect(at).toBeGreaterThan(0);
-    expect([...HARD_LEVELS]).toEqual(hard.sort((a, b) => a - b));
+    expect(Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).filter(isHard)).toEqual(hard);
+    expect(hard.slice(0, 5)).toEqual([24, 27, 34, 46, 47]);
     expect(hard.some((l) => isBreather(l) && isIntro(l))).toBe(false);
+    // Дальше 300-го трудных не меньше и не больше, чем на 151–300: сложность не растёт.
+    const share = (a: number, b: number) => hard.filter((l) => l >= a && l <= b).length / (b - a + 1);
+    for (let a = 301; a < LEVEL_COUNT; a += 175) expect(Math.abs(share(a, a + 174) - share(151, 300)), `${a}`).toBeLessThan(0.12);
   });
 });
 

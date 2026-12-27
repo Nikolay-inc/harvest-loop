@@ -1,14 +1,47 @@
-import { describe, expect, it } from 'vitest';
-import { bestMoves, lvCfg, mechanics, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN } from '../src/core/gen';
+import { describe, expect, it, vi } from 'vitest';
+import { bestMoves, DAY_BASE, isBreather, isPicture, lvCfg, mechanics, meetsTarget, parkRate, SHED_LESSON, SHED_LESSON_MIN } from '../src/core/gen';
 import { LevelGame, mechanicsOf, WEED, PUMPKIN } from '../src/core/level';
-import { fromJson, LEVELS, levelData, toJson } from '../src/data/levels';
+import { existsSync, readdirSync } from 'node:fs';
+import { fromJson, LEVEL_COUNT, LEVELS, levelData, levelReady, loadAllLevels, loadLevels, PACK, toJson } from '../src/data/levels';
+import { levelFiles, packDir } from '../scripts/levelsIO';
+
+// Пачка — сотня файлов: на занятой машине они читаются не за секунду.
+vi.setConfig({ testTimeout: 60_000 });
+/** Что было загружено сразу, до первой просьбы. */
+const atStart = Object.keys(LEVELS).length;
 
 // Быстрая проверка набора Хутора (полная — npm run verify с прогонами ботов).
 describe('уровни в JSON', () => {
-  const nums = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
+  const nums = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
 
-  it('есть все 300 уровней подряд', () => {
-    expect(nums).toEqual(Array.from({ length: 300 }, (_, i) => i + 1));
+  it('сразу загружена только первая сотня, остальные — пачками, следующая — за 10 уровней до конца', async () => {
+    expect(atStart).toBe(PACK);
+    await loadLevels(90);
+    expect([levelReady(100), levelReady(101)]).toEqual([true, false]);
+    await loadLevels(91);
+    await vi.waitFor(() => expect(levelReady(101)).toBe(true), 30_000);
+    expect(levelReady(201)).toBe(false);
+    await loadLevels(777);
+    expect([levelReady(701), levelReady(800), levelReady(801)]).toEqual([true, true, false]);
+    // Дальше набора ждать нечего: там генератор.
+    expect(levelReady(LEVEL_COUNT + 1)).toBe(true);
+    await loadLevels(LEVEL_COUNT + 1);
+  });
+
+  it('пачка не пришла — уровень всё равно открывается, его собирает генератор', () => {
+    expect(levelReady(950)).toBe(false);
+    const lv = levelData(950);
+    expect(lv.trains.length).toBeGreaterThanOrEqual(6);
+    expect(bestMoves(lv)).toBeLessThanOrEqual(lv.moves);
+  });
+
+  it('есть все 1000 уровней подряд, каждый — в папке своей пачки', async () => {
+    await loadAllLevels();
+    expect(LEVEL_COUNT).toBe(1000);
+    expect(Object.keys(LEVELS).map(Number)).toEqual(nums);
+    expect(nums.every((L) => LEVELS[L].L === L)).toBe(true);
+    expect(levelFiles()).toEqual(nums.map((L) => `${packDir(L)}/${String(L).padStart(3, '0')}.json`));
+    for (const d of readdirSync('levels').filter((d) => /^\d+-/.test(d))) expect(existsSync(`levels/${d}/pack.ts`), d).toBe(true);
   });
 
   it('числа плана: поле, культуры, прицепы, навес, дорога, лимит ходов', () => {
@@ -36,7 +69,7 @@ describe('уровни в JSON', () => {
       // Разноцветные прицепы — случайные: на уровне-смеси их может не выпасть.
       expect(has, `L${L}`).toEqual(expect.arrayContaining(want.filter((x) => x !== 'multi' || (L > 40 && L <= 50))));
       if (L <= 30) continue;
-      expect(lv.N, `L${L}`).toBe((L > 60 && L % 10 === 0) || (L > 120 && L % 5 === 0) ? 9 : 8);
+      expect(lv.N, `L${L}`).toBe((L > 60 && L % 10 === 0) || (L > 120 && L % 5 === 0 && !isBreather(L)) ? 9 : 8);
       expect(lv.yc, `L${L}`).toBe(L > 60 ? 7 : L % 2 ? 7 : 6);
       expect(lv.rows, `L${L}`).toBeLessThanOrEqual(L > 60 ? 7 : 6);
       expect(Math.max(...lv.trains.map((t) => t.len - 1)), `L${L}`).toBeLessThanOrEqual(L > 60 ? 4 : 3);
@@ -68,7 +101,7 @@ describe('уровни в JSON', () => {
   it('запас ходов: +5 на 3–4, +3 на 5–7 и вводных, +2 до 30-го, сразу после вводного и на передышках, дальше +1', () => {
     for (const L of nums.filter((n) => n > 2)) {
       const intro = L > 10 && L <= 90 && L % 10 === 1;
-      const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || L % 10 === 2 || (L > 150 && L % 5 === 2) ? 2 : 1;
+      const want = L <= 4 ? 5 : L <= 7 || intro ? 3 : L <= 30 || (L <= 150 && L % 10 === 2) || (L > 150 && isBreather(L)) ? 2 : 1;
       expect(LEVELS[L].moves! - LEVELS[L].best!, `L${L}`).toBe(want);
     }
   });
@@ -87,11 +120,11 @@ describe('уровни в JSON', () => {
       expect(mechanicsOf(lv).length, `L${L}`).toBeGreaterThanOrEqual(2);
       if (L % 10 !== 2) expect(LEVELS[L].sm!, `L${L}`).toBeLessThanOrEqual(0.85);
     }
-    // Номера уровней дня (1000 + день) — по прежним правилам.
-    expect(mechanics(1005)).toEqual(mechanics(5));
+    // Номера уровней дня — по правилам первых уровней.
+    expect(mechanics(DAY_BASE + 5)).toEqual(mechanics(5));
   });
 
-  it('долгая дорога (151–300): каждый десятый — картинка с чистым полем, соседние десятки не повторяются', () => {
+  it('долгая дорога (151+): каждый десятый — картинка с чистым полем, соседние десятки не повторяются', () => {
     for (const L of nums.filter((n) => n > 150)) {
       const lv = fromJson(LEVELS[L]);
       const has = mechanicsOf(lv);
@@ -102,6 +135,29 @@ describe('уровни в JSON', () => {
     }
     const fields = nums.map((L) => JSON.stringify([LEVELS[L].g, LEVELS[L].trains]));
     expect(new Set(fields).size).toBe(nums.length);
+  });
+
+  it('после 300-го сложность не растёт: те же цели, поля и число помех, что на 151–300, передышка — каждый четвёртый', () => {
+    const kind = (L: number) => (isPicture(L) ? 'pic' : isBreather(L) ? 'easy' : 'std');
+    /** Всё, кроме узора и набора помех: они чередуются. */
+    const rules = (L: number) => {
+      const { pat, weeds, tarps, pumpkins, hay, turns, combines, multi, gate, ...c } = lvCfg(L);
+      return JSON.stringify([kind(L), c]);
+    };
+    const load = (L: number) => JSON.stringify(mechanics(L));
+    const old = Array.from({ length: 150 }, (_, i) => 151 + i);
+    const [known, mixes] = [new Set(old.map(rules)), new Set(old.map(load))];
+    const far = [...Array.from({ length: 700 }, (_, i) => 301 + i), 1001, 1002, 1010, 1500, 5000];
+    for (const L of far) {
+      expect(known.has(rules(L)), `L${L}`).toBe(true);
+      if (kind(L) !== 'easy') expect(mixes.has(load(L)), `L${L} ${load(L)}`).toBe(true);
+    }
+    expect(far.filter((L) => L <= 1000 && isBreather(L))).toEqual(Array.from({ length: 175 }, (_, i) => 301 + i * 4));
+    // И на деле: поездов и ходов в среднем столько же.
+    const mean = (from: number, to: number, f: (L: number) => number) => nums.filter((L) => L >= from && L <= to).reduce((s, L) => s + f(L), 0) / (to - from + 1);
+    for (const f of [(L: number) => LEVELS[L].trains.length, (L: number) => LEVELS[L].best!, (L: number) => LEVELS[L].sm!]) {
+      for (let a = 301; a < 1000; a += 100) expect(mean(a, a + 99, f) / mean(151, 300, f), `${a}`).toBeGreaterThan(0.85), expect(mean(a, a + 99, f) / mean(151, 300, f), `${a}`).toBeLessThan(1.15);
+    }
   });
 
   it('цели замечают скучный, непроходимый и нечестный уровень', () => {

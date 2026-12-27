@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { def, ITEM_TYPES, SEEDS, SHOP_BUILD, SHOP_DECO, shopItemsAt } from '../src/data/buildings';
 import { TURN_FROM } from '../src/data/boosters';
 import { PASS } from '../src/data/pass';
-import { LEVEL_COUNT } from '../src/data/levels';
 import { shopCalls, tabCalls } from '../src/farm/alerts';
 import { limitOf, xpFor } from '../src/farm/farm';
 import { farmerUnlocks, newInShop, nextUnlock, seeShop, unlocksBetween } from '../src/farm/unlocks';
@@ -47,10 +46,12 @@ describe('открытия по уровням головоломки', () => {
     expect(ids(4, 5)).not.toContain('pass');
     PASS.enabled = true;
   });
-  it('ближайшее впереди: после 8-го — мельница, после готовых уровней — земля, в конце — ничего', () => {
-    expect(nextUnlock(LEVEL_COUNT + 100)).toMatchObject({ kind: 'plot', level: 410 });
+  it('ближайшее впереди: после 8-го — мельница, после 300-го — земля, в конце — ничего', () => {
+    expect(nextUnlock(400)).toMatchObject({ kind: 'building', n: 1, level: 401 });
+    expect(nextUnlock(405)).toMatchObject({ kind: 'plot', level: 410 });
     expect(nextUnlock(8)).toMatchObject({ id: 'mill', level: 9 });
-    expect(nextUnlock(950)).toBeNull();
+    expect(nextUnlock(950)).toMatchObject({ kind: 'building', n: 1 });
+    expect(nextUnlock(1000)).toBeNull();
   });
 });
 

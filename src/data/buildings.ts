@@ -159,6 +159,18 @@ export const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
 export const isItem = (t: string): t is ItemType => Object.prototype.hasOwnProperty.call(ITEMS, t);
 export const def = (t: ItemType): ItemDef => ITEMS[t];
 
+/**
+ * После последней новинки (290-й) строить есть что: каждые `step` уровней — ещё одна такая же постройка из загонов и
+ * переработок, по порядку открытия. Цены — по кругам: на них уходит урожай, который иначе копился бы без дела.
+ */
+export const EXTRA = { from: 305, step: 12, price: [1100, 1150] };
+const EXTRA_TYPES = ITEM_TYPES.filter((t) => def(t).kind === 'pen' || def(t).kind === 'craft').sort((a, b) => def(a).level - def(b).level);
+/** С каких уровней можно поставить ещё одну; пусто — больше `max` не бывает. */
+export function extraLevels(t: ItemType): number[] {
+  const i = EXTRA_TYPES.indexOf(t);
+  return i < 0 ? [] : EXTRA.price.map((_, k) => EXTRA.from + EXTRA.step * (k * EXTRA_TYPES.length + i));
+}
+
 /** Вкладки магазина: постройки за урожай; декор, дорожки и грядки за монеты. */
 export const SHOP_BUILD = ITEM_TYPES.filter((t) => !def(t).fixed && ['bed', 'pen', 'craft', 'work', 'civic'].includes(def(t).kind));
 export const SHOP_DECO = ['path', 'fence', 'stonepath', ...ITEM_TYPES.filter((t) => def(t).kind === 'deco' && !def(t).event)] as ItemType[];

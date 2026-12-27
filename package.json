@@ -18,6 +18,7 @@
     "art": "vite-node scripts/art.ts --",
     "gen-levels": "vite-node scripts/gen-levels.ts --",
     "e2e-farm": "vite-node scripts/e2e-farm.ts",
+    "e2e-offline": "vite-node scripts/e2e-offline.ts",
     "perf": "vite-node scripts/perf.ts",
     "e2e-tutorial": "vite-node scripts/e2e-tutorial.ts",
     "e2e-ftue": "vite-node scripts/e2e-ftue.ts",

@@ -1,8 +1,15 @@
 // Общее для gen-levels и verify: чтение картинок, запись JSON, отчёт CSV.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 export const pad = (L: number) => String(L).padStart(3, '0');
-export const levelPath = (L: number) => `levels/${pad(L)}.json`;
+/** Папка пачки: первые 100 уровней — в самой levels/ (они в основном файле игры), дальше — levels/0101-0200/ и так далее. */
+export const packDir = (L: number) => (L <= 100 ? 'levels' : `levels/${[1, 100].map((k) => String(Math.floor((L - 1) / 100) * 100 + k).padStart(4, '0')).join('-')}`);
+export const levelPath = (L: number) => `${packDir(L)}/${pad(L)}.json`;
+/** Все готовые уровни по порядку — пути к JSON. */
+export const levelFiles = (): string[] =>
+  ['levels', ...readdirSync('levels').filter((d) => /^\d+-\d+$/.test(d)).map((d) => `levels/${d}`)]
+    .flatMap((d) => readdirSync(d).filter((f) => /^\d+\.json$/.test(f)).map((f) => `${d}/${f}`))
+    .sort((a, b) => Number(a.match(/(\d+)\.json$/)![1]) - Number(b.match(/(\d+)\.json$/)![1]));
 
 /** Культуры в картинках: O морковь, G капуста, Y пшеница, R помидоры, P баклажаны, B черника. */
 export const LETTERS = 'OGYRPB';

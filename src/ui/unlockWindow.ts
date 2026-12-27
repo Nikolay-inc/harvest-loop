@@ -25,7 +25,8 @@ function addPic(scene: Phaser.Scene, x: number, y: number, u: Unlock, size: numb
 
 /** Что с этим делать; у товаров, бустеров и заказов хватает названия. */
 const hint = (u: Unlock) => (u.kind === 'crop' ? t('unlock_plant') : u.buyable ? t('unlock_buy') : '');
-const nameOf = (u: Unlock) => tk(u.nameKey);
+/** Ещё одна такая же постройка — с «+1». */
+const nameOf = (u: Unlock) => tk(u.nameKey) + (u.n && u.id !== 'bed' ? ` +${u.n}` : '');
 
 /** Карточка «Новое на ферме»: до четырёх новинок; «В магазин» — если что-то из них там продаётся. */
 export function openUnlocks(scene: Phaser.Scene, list: readonly Unlock[], onShop: (type: ItemType) => void): Window {

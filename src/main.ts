@@ -36,6 +36,7 @@ import { initFirebase } from './analytics/firebase';
 import { initRemote } from './analytics/remoteConfig';
 import { adTouched } from './monetization/ads';
 import { initPurchases } from './monetization/revenuecat';
+import { initOffline } from './offline';
 
 /** Язык: ?lang=<язык>|qps (qps — псевдо-язык для проверки вёрстки), иначе выбранный игроком, иначе язык системы. */
 async function initLocale() {
@@ -76,6 +77,7 @@ async function boot() {
   // Раньше сохранения нельзя: настройку музыки берём из него. Игры ещё нет, так что первое касание не пропустим.
   initAudio();
   window.addEventListener('pointerdown', () => adTouched(), { capture: true, passive: true });
+  initOffline();
   initFirebase();
   initRemote(location.search);
   await initLocale();

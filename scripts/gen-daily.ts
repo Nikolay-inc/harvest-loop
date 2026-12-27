@@ -2,7 +2,7 @@
 // G капуста, Y пшеница, R помидоры, P баклажаны, B черника, «.» — пусто. Сложность ровная и мягче обычной: их играют
 // все с 6-го уровня. Каждый решается ботом в лимит ходов.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { genLevel, type LevelCfg } from '../src/core/gen';
+import { DAY_BASE, genLevel, type LevelCfg } from '../src/core/gen';
 import { toJson } from '../src/data/levels';
 import { LETTERS } from './levelsIO';
 
@@ -18,7 +18,7 @@ for (const f of readdirSync('levels/daily').filter((f) => f.endsWith('.txt')).so
     pic, cols, N: rows.length, k: cols.length, SL: 7, RC: 10, minT: 1, maxT: 3, dens: 0.8, perturb: 0.55, jump: 6, yc: 7, maxRows: 7, slack: 2,
     target: 0.4, gt: 0.15, gmax: 0.7, rmax: 0.9, weeds: 0, tarps: 0, pumpkins: 0, hay: 0, turns: 0, combines: 0, multi: 0, gate: false,
   };
-  const lv = genLevel(1000 + n, { tries: 45, cfg });
+  const lv = genLevel(DAY_BASE + n, { tries: 45, cfg });
   if (!lv) {
     bad++;
     console.log(`${f}: ✗ не собрался`);

@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 import { COMBINE_PITCH, setMusic, sfx } from '../audio/sfx';
 import { DAILY_HARVEST, dailyIndex, winDaily } from '../data/daily';
-import { DAILY, fromJson, levelData } from '../data/levels';
+import { DAILY, fromJson, levelData, levelReady, loadLevels } from '../data/levels';
 import { BOOSTER_ICON, BOOSTER_PRICE, boostersFor, buyBooster, buyBoosterGems, continueMoves, continuePrice, payContinue, useBooster, type BoosterKind } from '../data/boosters';
 import { Ads } from '../monetization/ads';
 import { Moment } from '../monetization/offers';
@@ -27,6 +27,7 @@ import { barnBonus } from '../farm/farm';
 import { SaveService, type SaveData, type Stars } from '../state/save';
 import { ART, artKey, CROPS, hasArt, type Crop, type IconName } from '../ui/art';
 import { button, fitText, openWindow, pair } from '../ui/farmWindows';
+import { waitIn } from '../ui/waitIn';
 import { addRewardRow, gainsOfBag } from '../ui/rewardRow';
 import { bounce, countTo, flyTo, pop, pulse, shake } from '../ui/juice';
 import {
@@ -53,7 +54,7 @@ import { makeTrack, yardPoint, type Track } from '../ui/levelTrack';
 import { around, box, Coach, coachOn, tutDone, type CoachStep, type Rect } from '../ui/coach';
 import { motionOn } from '../ui/motion';
 import { confetti, dust, splash, sparkles } from '../ui/particles';
-import { W } from '../ui/theme';
+import { H, W } from '../ui/theme';
 import { TYPE } from '../ui/typo';
 import { currentView, edgeRows, stretchLayout, type ViewRect } from '../ui/viewport';
 import { afterWin } from '../farm/newbie';
@@ -151,6 +152,9 @@ export class LevelScene extends Phaser.Scene {
   private picking: BoosterKind | null = null;
   private boosterUi = new Map<BoosterKind, { btn: RoundButton; badge: Phaser.GameObjects.Container | null; x: number; y: number; pulse: Phaser.Tweens.Tween | null }>();
 
+  /** «Загрузка» — пока не пришла пачка уровней. */
+  private waiting: Phaser.GameObjects.Text | null = null;
+
   constructor() {
     super('Level');
   }
@@ -192,7 +196,18 @@ export class LevelScene extends Phaser.Scene {
     this.boosterUi = new Map();
   }
 
+  /** Уровень из пачки, которой ещё нет, ждём здесь; не дождались — его соберёт генератор. Следующая пачка грузится заранее. */
+  preload() {
+    this.waiting = null;
+    if (this.daily) return;
+    const pack = loadLevels(this.level);
+    if (levelReady(this.level)) return void pack.catch(() => undefined);
+    this.waiting = this.add.text(W / 2, H / 2, t('loading'), labelStyle(TYPE.title)).setOrigin(0.5);
+    waitIn(this, pack);
+  }
+
   create() {
+    this.waiting?.destroy();
     this.lv = this.daily ? fromJson(DAILY[dailyIndex(this.daily)]) : levelData(this.level);
     this.G = new LevelGame(this.lv);
     this.G.undoable = true;

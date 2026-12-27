@@ -19,7 +19,7 @@ import { addGems, GEM } from '../data/gems';
 import { claimable, PASS, passDue, passLeft, passOn, syncPass, tierOf } from '../data/pass';
 import { COZY_STEPS, currency, def, MAX_LEVEL, type ItemType } from '../data/buildings';
 import { GOODS, ORDERS, recipesOf, type Good } from '../data/goods';
-import { cropsNear } from '../data/levels';
+import { cropsNear, loadLevels } from '../data/levels';
 import { dayKey, questEvent, questsReady, rollQuests } from '../data/quests';
 import { buyTractor, claimStarTractors, pickTractor, type TractorId } from '../data/tractors';
 import { clockSure, farmNow } from '../farm/clock';
@@ -221,6 +221,8 @@ export class FarmScene extends Phaser.Scene {
   }
 
   create(data: { gain?: number; goods?: Ch.Bag; barn?: boolean } = {}) {
+    // Уровни игрока и, если близко, следующая пачка — пока он на ферме (уровень мог прийти и из облака).
+    void loadLevels(SaveService.load().level).catch(() => undefined);
     setMusic('farm');
     this.mode = 'play';
     this.gesture = this.ghost = this.selected = this.toast = this.tipAt = null;

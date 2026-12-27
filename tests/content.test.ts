@@ -1,7 +1,7 @@
 // Что открывается на ферме и когда: сырьё не позже постройки, работа выгодна, новинки идут до самого конца.
 import { describe, expect, it } from 'vitest';
+import { def, ITEM_TYPES, canUpgrade, SEEDS, type ItemType, extraLevels } from '../src/data/buildings';
 import { LEVEL_COUNT } from '../src/data/levels';
-import { def, ITEM_TYPES, canUpgrade, SEEDS, type ItemType } from '../src/data/buildings';
 import { GOODS, levelOf, PENS, PRICE, RECIPES, type Good } from '../src/data/goods';
 import { CROPS } from '../src/ui/art';
 
@@ -37,9 +37,15 @@ describe('новинки фермы', () => {
     for (const g of GOODS) if (RECIPES[g]) expect(PRICE[g], g).toBeGreaterThan(RECIPES[g]!.need.reduce((s, [k, n]) => s + PRICE[k] * n, 0));
   });
 
-  it('новая постройка или растение — не реже, чем раз в 12 уровней до самого конца', () => {
+  it('новая постройка или растение — не реже, чем раз в 12 уровней до 300-го (дальше новое — земля)', () => {
     const at = [...ITEM_TYPES.filter((t) => canUpgrade(t)).map((t) => def(t).level), ...Object.values(SEEDS).map((s) => s.level)].sort((a, b) => a - b);
     for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1], `после ${at[i - 1]}-го`).toBeLessThanOrEqual(12);
-    expect(at[at.length - 1]).toBeGreaterThanOrEqual(LEVEL_COUNT - 12);
+    expect(at[at.length - 1]).toBeGreaterThanOrEqual(300 - 12);
+    // Дальше — ещё по одной такой же постройке, тоже без пауз и почти до 1000-го.
+    const more = ITEM_TYPES.flatMap(extraLevels).sort((a, b) => a - b);
+    for (const [i, l] of more.entries()) expect(l - (more[i - 1] ?? 300), `${l}-й`).toBeLessThanOrEqual(12);
+    expect(new Set(more).size).toBe(more.length);
+    expect(more[more.length - 1]).toBeGreaterThanOrEqual(LEVEL_COUNT - 12);
+    expect(more[more.length - 1]).toBeLessThanOrEqual(LEVEL_COUNT);
   });
 });

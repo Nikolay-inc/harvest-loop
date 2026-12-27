@@ -1,4 +1,4 @@
-// npm run verify — каждый уровень levels/*.json решается в лимит ходов, цели выполнены на CHECK_RUNS партиях случайного и
+// npm run verify — каждый уровень из levels/ решается в лимит ходов, цели выполнены на CHECK_RUNS партиях случайного и
 // жадного ботов, «умный» игрок (smartWin) выигрывает достаточно часто, мест каждого цвета столько же, сколько урожая, и
 // ни одна из этих партий не кончилась тупиком «поезда кончились». Отчёт docs/levels.csv. Код выхода 1 — есть ошибки.
 // Уровни независимы и делятся между процессами (`--part i/n` — внутренний запуск одной части).
@@ -10,9 +10,10 @@ import { capacity, mechanicsOf, TR } from '../src/core/level';
 import { solve, STAGES, type MarketData } from '../src/core/market';
 import { DAILY_LEVELS } from '../src/data/daily';
 import { fromJson, type LevelJson } from '../src/data/levels';
+import { levelFiles } from './levelsIO';
 
 const read = (path: string) => fromJson(JSON.parse(readFileSync(path, 'utf8')) as LevelJson);
-const files = readdirSync('levels').filter((f) => /^\d+\.json$/.test(f)).sort();
+const files = levelFiles();
 const daily = readdirSync('levels/daily').filter((f) => f.endsWith('.json')).sort();
 /** Что вернула часть: строка отчёта (у уровней дня её нет) и найденные ошибки. */
 interface Result {
@@ -22,7 +23,7 @@ interface Result {
 }
 
 function checkLevel(f: string): Result {
-  const lv = read(`levels/${f}`);
+  const lv = read(f);
   const C = lvCfg(lv.L);
   const bm = bestMoves(lv);
   const problems: string[] = [];
@@ -58,11 +59,14 @@ function checkDaily(f: string): Result {
 const tasks = [...files.map((f) => () => checkLevel(f)), ...daily.map((f) => () => checkDaily(f))];
 const part = process.argv[process.argv.indexOf('--part') + 1]?.match(/^(\d+)\/(\d+)$/);
 if (part) {
-  console.log(JSON.stringify(tasks.map((run, i) => (i % +part[2] === +part[1] ? [i, run()] : null)).filter(Boolean)));
+  // Выходим, только когда всё записано: длинный вывод в трубу обрывается на process.exit.
+  const out = JSON.stringify(tasks.map((run, i) => (i % +part[2] === +part[1] ? [i, run()] : null)).filter(Boolean));
+  await new Promise((ok) => process.stdout.write(out, ok));
   process.exit(0);
 }
 
-const n = Math.max(1, Math.min(6, cpus().length - 2));
+/** На своём компьютере два ядра остаются человеку, на GitHub работают все. */
+const n = Math.max(1, Math.min(6, cpus().length - (process.env.CI ? 0 : 2)));
 const parts = await Promise.all(Array.from({ length: n }, (_, i) => new Promise<[number, Result][]>((done, fail) => {
   const p = spawn('npx', ['vite-node', 'scripts/verify.ts', '--', '--part', `${i}/${n}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   let text = '';

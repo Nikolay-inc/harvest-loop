@@ -13,6 +13,8 @@ import { keepFitted, type ViewRect } from '../ui/viewport';
 import { ART, artKey, artName, checkLoaded, hasArt, queueArt, wantsPreview, type ArtFile } from '../ui/art';
 import { motionOn } from '../ui/motion';
 import { startsOnLevel } from '../farm/newbie';
+import { loadLevels } from '../data/levels';
+import { waitIn } from '../ui/waitIn';
 import { SaveService } from '../state/save';
 import { coachOn } from '../ui/coach';
 
@@ -44,6 +46,8 @@ export class PreloadScene extends Phaser.Scene {
   private loadRest(view: ViewRect, preview: boolean) {
     const bar = this.splash(view);
     this.queued.push(...queueArt(this, undefined, preview));
+    // Пачка уровней игрока — вместе с картинками: по ней составляются и задания.
+    waitIn(this, loadLevels(SaveService.load().level));
     let shown = 0;
     this.load.on('progress', (p: number) => bar.setProgress((shown = Math.max(shown, p))));
     const done = (tries: number) => {

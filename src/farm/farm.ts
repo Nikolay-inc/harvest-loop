@@ -4,7 +4,7 @@
 
 import { rushPrice, spendGems } from '../data/gems';
 import type { BoosterKind } from '../data/boosters';
-import { canUpgrade, maxLevel, UPGRADE_FROM, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed } from '../data/buildings';
+import { canUpgrade, maxLevel, UPGRADE_FROM, COZY_STEPS, currency, def, isItem, isSeed, ITEMS, MAX_LEVEL, SEEDS, UPGRADE_COINS, type ItemType, type Seed, EXTRA, extraLevels } from '../data/buildings';
 import { BARN, BED_YIELD, isGood, ORDERS, PENS, RECIPES } from '../data/goods';
 import type { Building, SaveData } from '../state/save';
 import { autoStart, barnBlocks, doneJobs, emptyOut, gather, jobsOf, put, type Bag } from './chain';
@@ -113,7 +113,7 @@ export function flip(d: SaveData, id: string): boolean {
 export const owned = (d: SaveData, t: ItemType) => d.buildings.filter((b) => b.type === t).length + d.inventory.filter((b) => b.type === t).length;
 
 /** Уровень фермера по опыту: 10 · n · (n − 1) до уровня n, всего 80 уровней. */
-export const FARMER_MAX = 80;
+export const FARMER_MAX = 200;
 export const xpFor = (n: number) => 10 * n * (n - 1);
 export function farmerLevel(xp: number): number {
   let n = 1;
@@ -124,10 +124,16 @@ export function farmerLevel(xp: number): number {
 /** Предел грядок на уровне фермера. */
 export const bedLimit = (farmer: number) => Math.min(30, 5 + Math.floor(farmer / 2));
 /** Сколько предметов этого типа можно иметь (грядок — больше с уровнем фермера). */
-export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? bedLimit(farmerLevel(d.farmerXp)) : def(t).max ?? Infinity);
+export const limitOf = (d: SaveData, t: ItemType) => (t === 'bed' ? bedLimit(farmerLevel(d.farmerXp)) : (def(t).max ?? Infinity) + extraLevels(t).filter((l) => l <= d.level).length);
 
-/** Цена сейчас: каждая новая грядка дороже (10 → 40 монет). */
-export const priceOf = (d: SaveData, t: ItemType) => (t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? def(t).price);
+/** Цена постройки сверх обычного числа; null — обычная. */
+function extraPrice(d: SaveData, t: ItemType): number | null {
+  const over = owned(d, t) - (def(t).max ?? 1);
+  return over >= 0 && extraLevels(t).length ? EXTRA.price[Math.min(over, EXTRA.price.length - 1)] : null;
+}
+/** Цена сейчас: каждая новая грядка дороже (10 → 40 монет), как и постройки сверх обычного числа (EXTRA). */
+export const priceOf = (d: SaveData, t: ItemType) =>
+  t === 'bed' ? Math.min(40, 10 + 2 * Math.max(0, owned(d, 'bed') - 4)) : def(t).gems ?? extraPrice(d, t) ?? def(t).price;
 
 /** Почему нельзя купить: мал уровень, больше не положено, не хватает валюты. */
 export type Refusal = 'level' | 'limit' | 'money';

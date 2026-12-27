@@ -1,0 +1,9 @@
+.PP...PP.
+.PR...RP.
+.PR...RP.
+.PR...RP.
+..PPPPP..
+PPBPPPBPP
+PPPPBPPPP
+.PPPPPPP.
+..PPPPP..

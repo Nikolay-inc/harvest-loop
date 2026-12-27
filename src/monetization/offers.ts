@@ -2,6 +2,7 @@
 // насколько выгодно — чистые функции над SaveData, тест tests/offers.test.ts. Окно — src/ui/offerWindow.ts, показывает
 // ферма (FarmScene.offerTick). Числа — OFFERS, сервер меняет их через REMOTE.
 
+import { isHard } from '../data/levels';
 import { BOOSTER_PRICE, boostersFor, type BoosterKind } from '../data/boosters';
 import type { ItemType } from '../data/buildings';
 import type { Reward } from '../data/chests';
@@ -64,12 +65,6 @@ export const OFFERS = {
   /** Бустеров в запасе меньше — их и не хватает. */
   fewBoosters: 3,
 };
-
-/** Трудные уровни: «умный» игрок проходит их не чаще 7 раз из 10, а на 91–150, где трудно всё, — не чаще 5 (smart_win в docs/levels.csv, сверяет тест). */
-export const HARD_LEVELS: readonly number[] = [
-  24, 27, 34, 46, 47, 52, 58, 64, 76, 83, 96, 104, 108, 126, 134, 136, 141, 143, 145, 150, 154, 161, 163, 169, 171, 174, 176, 181,
-  183, 184, 188, 189, 194, 195, 198, 199, 205, 206, 208, 209, 216, 219, 226, 228, 233, 234, 235, 251, 261, 271, 279, 280, 284, 291, 299,
-];
 
 // ── Что внутри ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -232,7 +227,7 @@ export const Moment = {
     if (continues) return Moment.lost();
     Moment.bad = false;
     if (first && level % 10 === 0) Moment.set('tenth');
-    else if (stars === 3 && HARD_LEVELS.includes(level)) Moment.set('hard');
+    else if (stars === 3 && isHard(level)) Moment.set('hard');
   },
   clear() {
     Moment.why = null;

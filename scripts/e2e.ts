@@ -3,7 +3,7 @@
 //   --skin=<модель>  вместе с --mid: поезда выбранной модели тракторов
 //   --mid    только снимок середины уровня (бот играет 6 с) в e2e-out/mid-NNN.png
 //   --undo   «Отменить ход» и «Начать заново»: после отмены экран такой же, как до выезда, и уровень проходится
-//   --shots  только скриншоты уровней в docs/levels/NNN.webp (без прохождения)
+//   --shots  только скриншоты уровней в docs/levels/NNN.webp (без прохождения; без номеров — первые 300)
 // Браузер — установленный Google Chrome (playwright-core ничего не скачивает). Скриншоты проверки — e2e-out/ (не в git).
 import { mkdirSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -11,13 +11,14 @@ import { chromium, type Page } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
 import { botPatient, botPlan, sim } from '../src/core/bots';
-import { LEVELS, levelData } from '../src/data/levels';
+import { LEVELS, levelData, loadAllLevels } from '../src/data/levels';
 import { pad, parseRange } from './levelsIO';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const shotsOnly = args.includes('--shots');
+await loadAllLevels();
 const all = Object.keys(LEVELS).map(Number).sort((a, b) => a - b);
-const wanted = args.some((a) => !a.startsWith('-')) ? parseRange(args, [1, 1]) : all;
+const wanted = args.some((a) => !a.startsWith('-')) ? parseRange(args, [1, 1]) : all.filter((L) => !shotsOnly || L <= 300);
 const OUT = 'e2e-out';
 const SIZES = [
   { width: 375, height: 667 },
