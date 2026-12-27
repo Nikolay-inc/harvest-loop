@@ -1409,6 +1409,55 @@
       "holes": true,
       "hole": 170,
       "ground": 0.6
+    },
+    {
+      "file": "crops/grass.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "crops",
+      "names": [
+        "grass"
+      ],
+      "size": 160,
+      "ground": 0.6,
+      "solid": [
+        "grass"
+      ]
+    },
+    {
+      "file": "crops/oats.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "crops",
+      "names": [
+        "oats"
+      ],
+      "size": 160,
+      "holes": true,
+      "hole": 25,
+      "ground": 0.9
+    },
+    {
+      "file": "goods/veg_stew.png",
+      "kind": "sprites",
+      "grid": [
+        1,
+        1
+      ],
+      "folder": "goods",
+      "names": [
+        "veg_stew"
+      ],
+      "size": 128,
+      "holes": true,
+      "hole": 60,
+      "ground": 0.9
     }
   ]
 }

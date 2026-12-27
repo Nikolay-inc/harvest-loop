@@ -104,6 +104,9 @@ Reply only with the image.
 | 73 | wild\_tree\_oak.png | 1248×832 | sprites 1×1 | map | tree\_oak | 320 |
 | 74 | wild\_tree\_pine.png | 1248×832 | sprites 1×1 | map | tree\_pine | 320 |
 | 75 | wild\_tree\_birch.png | 1248×832 | sprites 1×1 | map | tree\_birch | 320 |
+| 76 | crops/grass.png | 1248×832 | sprites 1×1 | crops | grass | 160 |
+| 77 | crops/oats.png | 1248×832 | sprites 1×1 | crops | oats | 160 |
+| 78 | goods/veg\_stew.png | 1248×832 | sprites 1×1 | goods | veg\_stew | 128 |
 
 Листы 18–23 — второе задание, на белом фоне: нарезка убирает его сама (`shadow` и `holes` в манифесте — мягкие тени и просветы). Имена построек и предметов листа 19 (`cowshed_1` … `truck`) выбраны при нарезке. Товары листа 21 — в настоящем порядке картинки. `pig_eat` совпадает с `pig`, а `hen_eat` — почти с `hen`: еду показывает покачивание в коде (`HERDS` в `src/ui/farmWorld.ts`). Животные гуляют по 1–2 у своей постройки в пределах клетки. Культуры в амбаре и заказах — значки из `crops`. Грузовик нарисован вправо, влево — зеркально. Главная дорога — из `tex_road`; `tex_plaza` больше не нужна. `order_note` пока не используется.
 
