@@ -33,6 +33,7 @@
     "brand": "vite-node scripts/brand.ts --",
     "legal:sync": "vite-node scripts/legal-sync.ts --",
     "store-shots": "vite-node scripts/store-shots.ts --",
+    "store-banner": "vite-node scripts/store-banner.ts",
     "promo": "vite-node scripts/promo.ts --",
     "postinstall": "patch-package",
     "ios:strings": "vite-node scripts/ios-strings.ts"

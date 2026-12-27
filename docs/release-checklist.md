@@ -76,7 +76,7 @@ npm run legal:sync
    ```
 
 2. **Сборка**: `npm run android:bundle` → `artifacts/android/*.aab`. Номер сборки — число коммитов, поэтому сначала коммит. На GitHub — Actions → «Android release (AAB)»; секреты: `ANDROID_KEYSTORE_BASE64` (`base64 -i android/keystore/harvestloop-upload.jks`), `ANDROID_KEYSTORE_PROPERTIES` (текст файла), `APP_ENV` (текст `.env.example`), `GOOGLE_SERVICES_JSON` (текст `android/app/google-services.json`).
-3. **Play Console**: создать приложение (игра, бесплатная), Play App Signing включён, тексты — `docs/store/`, скриншоты — `artifacts/store/`.
+3. **Play Console**: создать приложение (игра, бесплатная), Play App Signing включён, тексты — `docs/store/`, скриншоты — `artifacts/store/`. Английская карточка заполнена и сохранена черновиком 27.12.2026: тексты, иконка, баннер (`npm run store-banner`), 6 скриншотов.
 4. **Содержание приложения**: политика; реклама — да; доступ без ограничений; возраст 13+; IARC — головоломка, покупки есть, случайные предметы за покупку — да (золотые сундуки «Ярмарки», шансы показаны в игре); удаление аккаунта — `delete.html`. Data safety: почта, прогресс, рекламный ID, события игры, покупки; шифрование — да; удаление — да.
 5. **Закрытый тест**: личному аккаунту разработчика, созданному после ноября 2023 года, нужно 12 тестеров 14 дней подряд, потом — заявка на рабочую версию.
 
