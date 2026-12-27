@@ -366,7 +366,7 @@ export class FarmScene extends Phaser.Scene {
   }
   private moreGems() {
     // Ни покупок, ни роликов, ни ярмарки (сайт, первые уровни) — рассказать, что это такое.
-    if (Store.available() || Ads.on() || passOn(this.save)) this.openStore();
+    if (Store.available() || (AD_RULES.places.gems > 0 && Ads.offered('gems')) || passOn(this.save)) this.openStore();
     else openGemInfo(this);
   }
 

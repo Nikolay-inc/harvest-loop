@@ -59,7 +59,7 @@ export function openStore(scene: Phaser.Scene, now: number, on: StoreHooks & { f
   const d = SaveService.load();
   const sold = PRODUCT_KEYS.filter((k) => !isOffer(k) && Store.sells(k) && onSale(d, k, now));
   const packs = sold.filter((k) => k.startsWith('gems_'));
-  const list: Row[] = [...packs, ...(Ads.on() && AD_RULES.places.gems ? ['video' as const] : []), ...(passOn(d) ? ['fair' as const] : []), ...sold.filter((k) => !packs.includes(k))];
+  const list: Row[] = [...packs, ...(AD_RULES.places.gems && Ads.offered('gems') ? ['video' as const] : []), ...(passOn(d) ? ['fair' as const] : []), ...sold.filter((k) => !packs.includes(k))];
   const pay = Store.available();
   const head = packs.length ? 0 : 250;
   const foot = pay ? 235 : 60;

@@ -2104,6 +2104,15 @@ try {
       for (let i = 0; i < 2; i++) await click(page, await ui(page, "s.named('ad_gems')"), 300);
       expect((await state(page)).gems === 61, `${w}: клевер за ролик — раз в день`);
       await shot(page, `store-video-${w}`);
+      // Реклама запущена, но роликов нет (игру ещё не проверил AdMob): серой кнопки быть не должно.
+      const dry = await open(size, save, 'ru', '&coach=off&store=fake&ads=empty');
+      await go(dry, 1200);
+      await dry.keyboard.press('Escape');
+      await go(dry, 400);
+      await click(dry, await ui(dry, "s.children.getByName('gems')"));
+      expect(await dry.evaluate(() => ((s) => !!s.named('store') && !s.named('ad_gems') && !!s.named('store_fair'))((window as any).game.scene.getScene('Farm'))), `${w}: роликов нет — строки с роликом нет`);
+      await shot(dry, `store-no-video-${w}`);
+      await dry.context().close();
       await click(page, await ui(page, "s.named('store_fair')"), 700);
       expect(await page.evaluate(() => ((s) => !!s.named('pass') && !s.named('store'))((window as any).game.scene.getScene('Farm'))), `${w}: из магазина — на Ярмарку`);
       await page.keyboard.press('Escape');

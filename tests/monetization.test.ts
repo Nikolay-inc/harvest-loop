@@ -152,6 +152,18 @@ describe('поставщики SDK', () => {
     expect(await Ads.showRewarded('free_booster')).toBe(true);
     expect(Ads.rewardedReady('free_booster')).toBe(false);
   });
+  it('строка с роликом: нет загруженного — не показываем, лимит вышел — показываем «завтра»', async () => {
+    let loaded = false;
+    expect(Ads.offered('free_booster')).toBe(false);
+    setAdProvider({ rewardedLoaded: () => loaded, showRewarded: async () => true, interstitialLoaded: () => false, showInterstitial: async () => false });
+    expect(Ads.offered('free_booster')).toBe(false);
+    loaded = true;
+    expect(Ads.offered('free_booster')).toBe(true);
+    expect(await Ads.showRewarded('free_booster')).toBe(true);
+    loaded = false;
+    expect(Ads.offered('free_booster')).toBe(true);
+    expect(Ads.rewardedReady('free_booster')).toBe(false);
+  });
   it('отмена оплаты ничего не выдаёт, подтверждение — выдаёт', async () => {
     const p: StoreProvider = { sells: () => true, price: () => '3,99 €', purchase: vi.fn().mockResolvedValueOnce({ ok: false, reason: 'cancelled' }).mockResolvedValue({ ok: true, tx: 'x1' }), restore: async () => [productId('noads')] };
     setStoreProvider(p);

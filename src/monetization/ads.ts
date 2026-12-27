@@ -20,9 +20,11 @@ export interface AdProvider {
 }
 
 const FAKE: AdProvider = { rewardedLoaded: () => true, showRewarded: async () => true, interstitialLoaded: () => true, showInterstitial: async () => true };
-const fake = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('ads') === 'fake';
+/** `?ads=empty` — реклама запущена, но роликов нет: так отвечает AdMob, пока игра не прошла его проверку. */
+const EMPTY: AdProvider = { ...FAKE, rewardedLoaded: () => false, interstitialLoaded: () => false };
+const mode = import.meta.env.DEV && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ads') : null;
 
-let provider: AdProvider | null = fake ? FAKE : null;
+let provider: AdProvider | null = mode === 'fake' ? FAKE : mode === 'empty' ? EMPTY : null;
 export const setAdProvider = (p: AdProvider | null) => void (provider = p);
 
 const sessionStart = Date.now();
@@ -61,6 +63,9 @@ export const Ads = {
 
   /** Сколько роликов ещё можно сегодня в этом месте. */
   left: (place: RewardPlace): number => (provider ? rewardedLeft(SaveService.load(), place, dayKey(Date.now())) : 0),
+
+  /** Показывать ли строку с роликом: ролик загружен или на сегодня уже всё. Роликов нет — серая кнопка только путает. */
+  offered: (place: RewardPlace): boolean => !!provider && (provider.rewardedLoaded() || Ads.left(place) === 0),
 
   /** Есть ли ролик для этого места (загружен и дневной лимит не вышел); нет — кнопку не показываем. */
   rewardedReady: (place: RewardPlace): boolean => !!provider?.rewardedLoaded() && rewardedLeft(SaveService.load(), place, dayKey(Date.now())) > 0,
