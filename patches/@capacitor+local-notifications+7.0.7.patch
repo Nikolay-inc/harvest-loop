@@ -1,0 +1,18 @@
+diff --git a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
+index e0bf257..59d1dec 100644
+--- a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
++++ b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
+@@ -35,11 +35,8 @@ public class LocalNotificationsHandler: NSObject, NotificationHandlerProtocol {
+             }
+         }
+ 
+-        return [
+-            .badge,
+-            .sound,
+-            .alert
+-        ]
++        // Hay Wagon: the reminder calls the player back, so it is never shown while the game is on screen.
++        return []
+     }
+ 
+     public func didReceive(response: UNNotificationResponse) {

@@ -493,6 +493,7 @@
   "pass_open": "Ouvrir la fête",
   "pass_open_note": "Ouvre la rangée dorée : trèfles, coffres dorés et 3 décors rares. Les cadeaux des paliers passés sont à toi tout de suite",
   "pass_all": "Tout prendre",
+  "pass_all_rest": "Autres cadeaux de la Fête",
   "pass_need": "S'ouvre au palier {n}",
   "pass_over": "La fête est finie",
   "pass_over_note": "Voici les cadeaux restants",

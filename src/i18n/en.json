@@ -493,6 +493,7 @@
   "pass_open": "Open the Fair",
   "pass_open_note": "Opens the golden row: clover, golden chests and 3 rare decorations. Gifts from tiers you passed are yours right away",
   "pass_all": "Take all",
+  "pass_all_rest": "More Fair rewards",
   "pass_need": "Opens at tier {n}",
   "pass_over": "The Fair is over",
   "pass_over_note": "Here are the gifts you didn't take",

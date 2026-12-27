@@ -493,6 +493,7 @@
   "pass_open": "Åbn dyrskuet",
   "pass_open_note": "Åbner guldrækken: kløver, guldkister og 3 sjældne pynteting. Gaver fra klarede trin er dine med det samme",
   "pass_all": "Tag alle",
+  "pass_all_rest": "Flere gaver fra Dyrskuet",
   "pass_need": "Åbner på trin {n}",
   "pass_over": "Dyrskuet er slut",
   "pass_over_note": "Her er gaverne, du ikke tog",

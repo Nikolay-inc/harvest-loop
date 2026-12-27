@@ -14,6 +14,7 @@ import { button, fitText, itemName, text } from './farmWindows';
 import { arcPoint, pop } from './juice';
 import { addIcon, addRibbon, type Window } from './kit';
 import { motionOn } from './motion';
+import { onTapOutside } from './outside';
 import { confetti, sparkles, sparks } from './particles';
 import { addRewardRow, gainsOf, type Gain } from './rewardRow';
 import { tractorName } from './progressWindows';
@@ -214,7 +215,7 @@ export function openChest(scene: Phaser.Scene, title: string, r: Reward, opts: {
     take.disableInteractive();
     scene.tweens.add({ targets: root, alpha: 0, duration: 260, onComplete: () => root.destroy() });
   };
-  dim.on('pointerup', skip);
+  onTapOutside(scene, dim, skip);
   scene.events.on('update', tick);
   const off = pushBack(() => root.close());
   root.once('destroy', () => {

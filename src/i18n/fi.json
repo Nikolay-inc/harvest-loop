@@ -493,6 +493,7 @@
   "pass_open": "Avaa markkinat",
   "pass_open_note": "Avaa kultaisen rivin: apilaa, kultaisia arkkuja ja 3 harvinaista koristetta. Läpäistyjen tasojen lahjat ovat heti sinun",
   "pass_all": "Ota kaikki",
+  "pass_all_rest": "Lisää Markkina-lahjoja",
   "pass_need": "Avautuu tasolla {n}",
   "pass_over": "Markkinat päättyivät",
   "pass_over_note": "Tässä lahjat, jotka jäivät ottamatta",

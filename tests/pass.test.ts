@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { def } from '../src/data/buildings';
-import { addPoints, buyPremium, canClaim, claimable, claimAll, claimTier, giftOf, LANES, PASS, passDue, passEvent, passLeft, passOn, seasonDeco, syncPass, tierOf, WEEKLY, weekKey } from '../src/data/pass';
+import { addPoints, buyPremium, canClaim, claimable, claimAll, claimedSum, claimTier, giftOf, LANES, PASS, passDue, passEvent, passLeft, passOn, seasonDeco, syncPass, tierOf, WEEKLY, weekKey } from '../src/data/pass';
 import { claimQuest, claimQuestChest, dayKey, questEvent } from '../src/data/quests';
 import { farmCalls } from '../src/farm/alerts';
 import { owned } from '../src/farm/farm';
@@ -112,6 +112,38 @@ describe('ступени', () => {
     expect(claimAll(d)).not.toBeNull();
     expect(d.gems).toBe(35);
     expect(claimable(d)).toHaveLength(0);
+  });
+  it('«Забрать всё»: сундуки отдельно, остальное суммой, в сохранении — ровно то же, что по одному', () => {
+    const seq = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const make = () => {
+      const d = on({ gems: 300, level: 60 });
+      reach(d, 10);
+      buyPremium(d);
+      return d;
+    };
+    // Ступени 1–10 обеих дорожек: обычный сундук, два золотых, пугало, монеты, урожай, клевер, бустеры.
+    const seed = Array.from({ length: 500 }, (_, i) => i + 1).find((s) => {
+      const c = claimAll(make(), seq(s))!.chests;
+      return c.some((q) => q.kind === 'gold' && q.reward.tractor) && c.filter((q) => q.reward.item).length > 1;
+    })!;
+    const [all, one] = [make(), make()];
+    const start = structuredClone(all);
+    const got = claimAll(all, seq(seed))!;
+    expect(got.chests.map((c) => c.kind).sort()).toEqual(['chest', 'gold', 'gold']);
+    expect(got.rest).toMatchObject({ item: 'scarecrow_gold' });
+    expect(got.rest!.gems).toBeGreaterThan(0);
+    expect(got.rest!.boosters.length).toBeGreaterThan(0);
+    const rand = seq(seed);
+    for (const [lane, n] of claimable(one)) claimTier(one, lane, n, rand);
+    expect(all).toEqual(one);
+    // Показанное равно полученному.
+    const sum = claimedSum(got);
+    expect(all.coins - start.coins).toBe(sum.coins);
+    expect(all.gems - start.gems).toBe(sum.gems);
+    expect(all.harvest - start.harvest).toBe(sum.harvest);
+    expect(all.inventory.slice(start.inventory.length).map((q) => q.type).sort()).toEqual([sum.item, ...(sum.items ?? [])].sort());
+    expect(all.tractorsOwned.filter((t) => !start.tractorsOwned.includes(t)).sort()).toEqual([sum.tractor, ...(sum.tractors ?? [])].filter(Boolean).sort());
+    for (const k of ['tow', 'shed', 'turn'] as const) expect(all.boosters[k] - start.boosters[k]).toBe(sum.boosters.filter((b) => b === k).length);
   });
   it('украшение, которое уже есть, заменяют монеты, и в магазине его больше нет', () => {
     const d = on({ gems: 300 });

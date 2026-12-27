@@ -18,6 +18,7 @@ import type { Load } from '../level/trains';
 import { GEM, GEMS } from '../data/gems';
 import { addPoints, PASS } from '../data/pass';
 import { fmt, t } from '../i18n';
+import { popBack } from '../backNav';
 import { APP_BACK } from '../lifecycle';
 import { questEvent } from '../data/quests';
 import { levelReward } from '../data/rewards';
@@ -290,10 +291,10 @@ export class LevelScene extends Phaser.Scene {
     this.syncHud();
     this.startCoach();
 
-    // «Назад» на Android и Escape — на ферму.
+    // «Назад» на Android и Escape — закрыть окно, если открыто, иначе на ферму.
     const back = () => !this.newbie && this.toFarm();
     this.game.events.on(APP_BACK, back);
-    this.input.keyboard?.on('keydown-ESC', back);
+    this.input.keyboard?.on('keydown-ESC', () => popBack() || back());
     this.events.once('shutdown', () => this.game.events.off(APP_BACK, back));
     setMusic('level');
     track(this.daily ? 'daily_start' : 'level_start', { level: this.level });
@@ -853,7 +854,7 @@ export class LevelScene extends Phaser.Scene {
     const price = BOOSTER_PRICE[k];
     const coins = SaveService.load().coins;
     const free = Ads.rewardedReady('free_booster');
-    const win = addWindow(this, { w: 820, h: free ? 850 : 700, title: t(`booster_${k}`) });
+    const win = openWindow(this, { w: 820, h: free ? 850 : 700, title: t(`booster_${k}`) });
     const c = this.add.container(0, free ? -75 : 0);
     win.content.add(c);
     c.add(addIcon(this, 0, -170, BOOSTER_ICON[k], 170));

@@ -493,6 +493,7 @@
   "pass_open": "Atvērt gadatirgu",
   "pass_open_note": "Atver zelta rindu: āboliņš, zelta lādes un 3 reti rotājumi. Pabeigto pakāpju dāvanas uzreiz ir tavas",
   "pass_all": "Ņemt visu",
+  "pass_all_rest": "Citas Gadatirgus balvas",
   "pass_need": "Atvērsies {n}. pakāpē",
   "pass_over": "Gadatirgus beidzies",
   "pass_over_note": "Te ir nepaņemtās dāvanas",

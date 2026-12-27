@@ -493,6 +493,7 @@
   "pass_open": "Yarmarkani ochish",
   "pass_open_note": "Oltin yoʻl ochiladi: sebarga, oltin sandiqlar va 3 noyob bezak. Oʻtgan pogʻonalar sovgʻalari darrov seniki",
   "pass_all": "Hammasini olish",
+  "pass_all_rest": "Yana yarmarka sovgʻalari",
   "pass_need": "{n}-pogʻonada ochiladi",
   "pass_over": "Yarmarka tugadi",
   "pass_over_note": "Mana olinmagan sovgʻalar",

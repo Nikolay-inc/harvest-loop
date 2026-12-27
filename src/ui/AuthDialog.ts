@@ -5,6 +5,7 @@
 import { Account, AccountError } from '../cloud/account';
 import { FEATURES } from '../features';
 import { isolateFromGame } from './domIsolation';
+import { MODAL, OutsideTap } from './outside';
 import { t } from '../i18n';
 import { PASSWORD_MIN, validateEmail, validatePassword, validatePasswordPair } from '../cloud/validate';
 
@@ -132,10 +133,13 @@ export function openAuthDialog(mode: AuthMode, opts: AuthDialogOptions = {}) {
   });
   root.addEventListener('keyup', (e) => e.stopPropagation());
   isolateFromGame(root);
-  // Закрываем по затемнению на 'click' — последнем событии нажатия. Если закрыть раньше
+  // По затемнению — как у окон игры (outside.ts): обычно не закрывает, с настройкой — только честный тап. Закрываем
+  // на 'click' — последнем событии нажатия. Если закрыть раньше
   // (на pointerdown), остаток того же нажатия (mousedown/click) попадёт уже в игру.
+  const tap = new OutsideTap();
+  root.addEventListener('pointerdown', (e) => (e.target === root ? tap.down(0, e.clientX, e.clientY) : tap.cancel()));
   root.addEventListener('click', (e) => {
-    if (e.target === root) close();
+    if (e.target === root && tap.up(0, e.clientX, e.clientY) && MODAL.tapOutside) close();
   });
 
   let closed = false;

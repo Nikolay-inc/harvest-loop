@@ -9,6 +9,7 @@ import { ART, artKey, hasArt, type IconName, type UiPart } from './art';
 import { bounce, countTo, pop } from './juice';
 import { motionOn } from './motion';
 import { drawIcon, drawStar, OUTLINE } from './icons';
+import { MODAL, onTapOutside } from './outside';
 import { isSoft, softIcon } from './softIcons';
 import { C, FONT, hex, W } from './theme';
 import { TYPE } from './typo';
@@ -447,7 +448,7 @@ export function addCounter(scene: Phaser.Scene, x: number, y: number, icon: Icon
 }
 
 /** Лента заголовка окна (ui/ribbon, 3-slice) с подписью. */
-export function addRibbon(scene: Phaser.Scene, x: number, y: number, w: number, label: string, h = 120): Phaser.GameObjects.Container {
+export function addRibbon(scene: Phaser.Scene, x: number, y: number, w: number, label: string, h = 120, /** Наибольшая ширина подписи. */ max = Infinity): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
   const key = art(scene, 'ribbon');
   if (key) {
@@ -481,7 +482,7 @@ export function addRibbon(scene: Phaser.Scene, x: number, y: number, w: number, 
   }
   const title = scene.add.text(0, key ? -h * 0.06 : -h * 0.12, label, labelStyle(TYPE.title)).setOrigin(0.5);
   // Длинный заголовок (армянский, греческий) сжимается до лицевой части ленты, без хвостов.
-  c.add(title.setScale(Math.min(1, (w - h * 1.5) / title.width)));
+  c.add(title.setScale(Math.min(1, Math.min(max, w - h * 1.5) / title.width)));
   c.setSize(w, h);
   return c;
 }
@@ -552,6 +553,12 @@ export interface Window extends Phaser.GameObjects.Container {
  * Окно поверх экрана: затемнение (тап по нему — закрыть), кремовое окно 9-slice, лента-заголовок, крестик,
  * появление с отскоком. Глубина — над всем (20000). onClose — после того, как окно исчезло.
  */
+/** В окне держат или ещё катится список (scrollList.ts). */
+const listBusy = (o: unknown): boolean => {
+  const { busy, list } = o as { busy?: boolean; list?: unknown[] };
+  return busy === true || (list ?? []).some(listBusy);
+};
+
 export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; title?: string; onClose?: () => void; closable?: boolean }): Window {
   const cam = scene.cameras.main;
   const cx = cam.midPoint.x;
@@ -564,7 +571,7 @@ export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; tit
   win.add(addPanel(scene, 0, 0, opts.w, opts.h, 'cream'));
   const body = scene.add.container(0, opts.title ? 30 : 0);
   win.add(body);
-  if (opts.title) win.add(addRibbon(scene, 0, -opts.h / 2 + 10, Math.min(opts.w + 60, Math.max(420, opts.title.length * 44 + 220)), opts.title));
+  if (opts.title) win.add(addRibbon(scene, 0, -opts.h / 2 + 10, Math.min(opts.w + 60, Math.max(420, opts.title.length * 44 + 220)), opts.title, 120, opts.w - (opts.closable === false ? 0 : 2 * 84))); // крестик не касается букв
   let closing = false;
   root.close = () => {
     if (closing) return;
@@ -579,7 +586,8 @@ export function addWindow(scene: Phaser.Scene, opts: { w: number; h: number; tit
   };
   if (opts.closable !== false) {
     win.add(addCloseButton(scene, opts.w / 2 - 18, -opts.h / 2 + 18, () => root.close(), 46).setName('close'));
-    dim.on('pointerup', () => root.close());
+    // Мимо окна тапают случайно, особенно прокручивая список: закрывает крестик (и «Назад»), остальное — настройка.
+    if (MODAL.tapOutside) onTapOutside(scene, dim, () => root.close(), () => listBusy(win));
   }
   root.add([dim, win]);
   root.content = body;

@@ -152,7 +152,8 @@ export function syncPass(d: SaveData, now: number, opts: { sure?: boolean; crops
   const season = seasonAt(d, p.seen);
   let left: Reward | null = null;
   if ((season?.id ?? 0) !== p.season) {
-    left = claimAll(d, opts.rand);
+    const all = claimAll(d, opts.rand);
+    left = all && claimedSum(all);
     Object.assign(p, { season: season?.id ?? 0, points: 0, premium: false, free: [], paid: [], week: '', tasks: [] });
   }
   if (season && p.week !== weekKey(p.seen)) rollWeek(d, weekKey(p.seen), opts.crops);
@@ -189,11 +190,27 @@ export function claimTier(d: SaveData, lane: Lane, n: number, rand?: () => numbe
   return r;
 }
 
-/** Всё, что ждёт, одной наградой; null — нечего. */
-export function claimAll(d: SaveData, rand?: () => number): Reward | null {
-  const got = claimable(d).map(([lane, n]) => claimTier(d, lane, n, rand)!);
-  return got.length ? sumRewards(got) : null;
+/** Забранное разом: сундуки по одному — каждый открывают отдельно, остальное — суммой. */
+export interface ClaimedAll {
+  chests: { kind: 'chest' | 'gold'; reward: Reward }[];
+  rest: Reward | null;
 }
+
+/** Всё, что ждёт; null — нечего. */
+export function claimAll(d: SaveData, rand?: () => number): ClaimedAll | null {
+  const chests: ClaimedAll['chests'] = [];
+  const rest: Reward[] = [];
+  for (const [lane, n] of claimable(d)) {
+    const kind = giftOf(d, lane, n).chest;
+    const reward = claimTier(d, lane, n, rand)!;
+    if (kind) chests.push({ kind, reward });
+    else rest.push(reward);
+  }
+  return chests.length || rest.length ? { chests, rest: rest.length ? sumRewards(rest) : null } : null;
+}
+
+/** Всё забранное одной наградой. */
+export const claimedSum = (all: ClaimedAll): Reward => sumRewards([...all.chests.map((c) => c.reward), ...(all.rest ? [all.rest] : [])]);
 
 /** Открыть золотую дорожку: всё пройденное сразу доступно. */
 export function buyPremium(d: SaveData): boolean {

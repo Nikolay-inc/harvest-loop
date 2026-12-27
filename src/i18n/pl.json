@@ -493,6 +493,7 @@
   "pass_open": "Otwórz jarmark",
   "pass_open_note": "Otwiera złoty szlak: koniczyna, złote skrzynie i 3 rzadkie ozdoby. Prezenty z ukończonych stopni są od razu twoje",
   "pass_all": "Weź wszystko",
+  "pass_all_rest": "Inne nagrody z Jarmarku",
   "pass_need": "Otworzy się na stopniu {n}",
   "pass_over": "Jarmark się skończył",
   "pass_over_note": "Oto nieodebrane prezenty",

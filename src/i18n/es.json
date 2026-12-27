@@ -493,6 +493,7 @@
   "pass_open": "Abrir la feria",
   "pass_open_note": "Abre la fila dorada: tréboles, cofres dorados y 3 adornos raros. Los regalos de los niveles pasados son tuyos al momento",
   "pass_all": "Recoger todo",
+  "pass_all_rest": "Más premios de la Feria",
   "pass_need": "Se abre en el nivel {n}",
   "pass_over": "La feria terminó",
   "pass_over_note": "Aquí están los regalos que faltaban",

@@ -8,7 +8,7 @@ import { BOOSTER_ICON } from '../data/boosters';
 import { goldOdds, type Reward } from '../data/chests';
 import { chestTractors } from '../data/tractors';
 import { GEM } from '../data/gems';
-import { buyPremium, canClaim, claimable, claimAll, claimTier, giftOf, PASS, passLeft, passNow, SEASON_DECO, tierOf, WEEKLY, weekEnd, type Lane, type TierGift } from '../data/pass';
+import { buyPremium, canClaim, claimable, claimAll, claimTier, giftOf, PASS, passLeft, passNow, SEASON_DECO, tierOf, WEEKLY, weekEnd, type ClaimedAll, type Lane, type TierGift } from '../data/pass';
 import { farmNow } from '../farm/clock';
 import { t } from '../i18n';
 import { SaveService, type SaveData } from '../state/save';
@@ -27,6 +27,8 @@ import { currentView } from './viewport';
 export interface PassHooks {
   /** Забрали: показать награду. chest — открыть сундук. */
   got(r: Reward, chest?: 'chest' | 'gold'): void;
+  /** Забрали всё разом. */
+  gotAll(all: ClaimedAll): void;
   /** Клевера не хватает. */
   more(): void;
 }
@@ -68,13 +70,13 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
   let list: ScrollList | null = null;
   let pos = -1;
 
-  const act = (fn: (d: SaveData) => Reward | null, chest?: 'chest' | 'gold') => {
-    let r: Reward | null = null;
+  const act = <T>(fn: (d: SaveData) => T | null, show: (r: T) => void) => {
+    let r: T | null = null;
     SaveService.update((d) => void (r = fn(d)));
     if (!r) return;
     sfx('coin');
     draw();
-    on.got(r, chest);
+    show(r);
   };
 
   const show = (k: typeof tab) => {
@@ -133,7 +135,7 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
     const ready = claimable(d).length;
     const gold = !d.pass.premium;
     const w = gold ? 440 : 620;
-    if (ready) body.add(button(scene, gold ? -230 : 0, footY, t('pass_all'), () => act((q) => claimAll(q)), w, 'green', 128).setName('pass_all'));
+    if (ready) body.add(button(scene, gold ? -230 : 0, footY, t('pass_all'), () => act((q) => claimAll(q), on.gotAll), w, 'green', 128).setName('pass_all'));
     if (gold) {
       const b = button(scene, 230, footY, '', () => openGold(scene, { ...on, bought: draw }), w, 'orange', 128).setName('pass_gold');
       // Кнопок две, место узкое: подпись над ценой.
@@ -172,7 +174,7 @@ export function openPass(scene: Phaser.Scene, on: PassHooks): Window {
     }
     box.setSize(CARD, CARD).setInteractive({ useHandCursor: true }).on('pointerup', () => {
       if (taken) return;
-      if (can) return act((q) => claimTier(q, lane, n), chest);
+      if (can) return act((q) => claimTier(q, lane, n), (r) => on.got(r, chest));
       sfx('tap');
       if (closed) return void openGold(scene, { ...on, bought: draw });
       const name = gift.item ? `${itemName(gift.item)} · ` : '';

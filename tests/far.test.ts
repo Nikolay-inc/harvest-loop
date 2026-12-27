@@ -3,7 +3,7 @@ import { boostersFor, continueMoves, continuePrice } from '../src/data/boosters'
 import { chestsReady, claimFarmer, openStarChest, type Reward } from '../src/data/chests';
 import { claimLogin, dailyOpen, winDaily } from '../src/data/daily';
 import { cropsNear, isHard, LEVEL_COUNT, levelData, loadAllLevels } from '../src/data/levels';
-import { addPoints, claimAll, claimable, PASS, passEvent, syncPass, tierOf } from '../src/data/pass';
+import { addPoints, claimAll, claimable, claimedSum, PASS, passEvent, syncPass, tierOf } from '../src/data/pass';
 import { claimQuest, claimQuestChest, dayKey, QUESTS_PER_DAY, questEvent, rollQuests } from '../src/data/quests';
 import { levelReward } from '../src/data/rewards';
 import { claimStarTractors } from '../src/data/tractors';
@@ -82,7 +82,7 @@ function road(from: number, to: number) {
     full(claimQuestChest(d, rand), `сундук дня, ${d.level}`);
     got.questChests++;
     passEvent(d, 'orders', 5);
-    if (claimable(d).length) full(claimAll(d, rand), `ступень, ${d.level}`);
+    if (claimable(d).length) full(claimedSum(claimAll(d, rand)!), `ступень, ${d.level}`);
     syncOrders(d, now, rand);
     expect(d.orders.list.slice(0, orderSlots(d)).every((o) => o.want.length > 0 && o.coins > 0), `заказы, ${d.level}`).toBe(true);
     expect(ordersDue(d, now)).toBe(false);

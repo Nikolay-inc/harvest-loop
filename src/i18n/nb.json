@@ -493,6 +493,7 @@
   "pass_open": "Åpne messen",
   "pass_open_note": "Åpner gullraden: kløver, gullkister og 3 sjeldne pynteting. Gaver fra trinn du har klart, er dine med en gang",
   "pass_all": "Ta alle",
+  "pass_all_rest": "Flere gaver fra Messen",
   "pass_need": "Åpnes på trinn {n}",
   "pass_over": "Messen er over",
   "pass_over_note": "Her er gavene du ikke tok",

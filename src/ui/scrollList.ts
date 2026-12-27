@@ -35,6 +35,8 @@ export interface ScrollList extends Phaser.GameObjects.Container {
   /** Прокрутить так, чтобы карточка с этим key была видна; false — такой нет. */
   reveal(key: string): boolean;
   readonly pos: number;
+  /** Список держат пальцем или он ещё катится. */
+  readonly busy: boolean;
 }
 
 export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: number, h: number, onScroll?: (pos: number) => void, opts: { /** Лента вбок: y карточки — от левого края, h — её ширина. */ across?: boolean; fade?: number } = {}): ScrollList {
@@ -206,6 +208,7 @@ export function addScrollList(scene: Phaser.Scene, x: number, top: number, w: nu
     return true;
   };
   Object.defineProperty(list, 'pos', { get: () => Phaser.Math.Clamp(s.pos, 0, s.end) });
+  Object.defineProperty(list, 'busy', { get: () => s.held || s.rolling });
   return list;
 }
 

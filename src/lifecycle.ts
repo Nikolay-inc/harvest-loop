@@ -8,7 +8,7 @@ import { holdAudio, releaseAudio } from './audio/sfx';
 import { backAction, openWindows, popBack } from './backNav';
 import { Account } from './cloud/account';
 import { clearNotes, scheduleNotes } from './notify';
-import { isNative } from './platform';
+import { isNative, platform } from './platform';
 import { SaveService } from './state/save';
 
 export const APP_PAUSE = 'app-pause';
@@ -23,7 +23,6 @@ export function pauseApp(game: Phaser.Game) {
   holdAudio('background');
   void SaveService.flush().catch(() => undefined);
   void Account.flushSync();
-  void scheduleNotes();
   game.events.emit(APP_PAUSE);
   game.loop.sleep();
 }
@@ -32,7 +31,6 @@ export function resumeApp(game: Phaser.Game) {
   if (!paused) return;
   paused = false;
   releaseAudio('background');
-  void clearNotes();
   game.loop.wake();
   game.events.emit(APP_RESUME);
 }
@@ -42,9 +40,28 @@ export function initLifecycle(game: Phaser.Game) {
   // Вкладку закрывают — дописать сохранение (в браузере запись и так синхронная, в приложении — Preferences).
   window.addEventListener('pagehide', () => void SaveService.flush().catch(() => undefined));
   if (!isNative()) return;
-  void App.addListener('appStateChange', ({ isActive }) => (isActive ? resumeApp(game) : pauseApp(game))).catch(() => undefined);
-  void App.addListener('pause', () => pauseApp(game)).catch(() => undefined);
-  void App.addListener('resume', () => resumeApp(game)).catch(() => undefined);
+  // Напоминания — только при настоящем уходе в фон. На iOS это 'pause' (didEnterBackground): isActive = false приходит и
+  // под рекламой, окном покупки, запросом разрешения и шторкой. На Android наоборот: 'pause' (onPause) бывает и под
+  // роликом, а isActive = false — это onStop, когда игры на экране уже нет; onPause всегда идёт перед ним.
+  let left = false;
+  const back = () => {
+    left = false;
+    resumeApp(game);
+    void clearNotes();
+  };
+  void clearNotes();
+  document.addEventListener('visibilitychange', () => document.hidden || void clearNotes());
+  void App.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) return back();
+    pauseApp(game);
+    if (left && platform() === 'android') void scheduleNotes();
+  }).catch(() => undefined);
+  void App.addListener('pause', () => {
+    left = true;
+    pauseApp(game);
+    if (platform() === 'ios') void scheduleNotes();
+  }).catch(() => undefined);
+  void App.addListener('resume', back).catch(() => undefined);
   void App.addListener('backButton', () => handleBack(game)).catch(() => undefined);
 }
 

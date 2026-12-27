@@ -2262,8 +2262,19 @@ try {
       await tap('pass_paid_5', 5000);
       await shot(page, `pass-chest-${w}`);
       await tap('chest_take', 1500);
-      await tap('pass_all', 900);
-      await shot(page, `pass-all-${w}`);
+      // Сундуки открываются по одному, остальное — последним окном.
+      const pic = (name: string) => draw(page).then(() => page.screenshot({ path: `artifacts/e2e/pass-all-${name}-${w}.png` }));
+      const there = (name: string) => page.evaluate((q) => !!(0, eval)(`(s) => ${q}`)((window as any).game.scene.getScene('Farm')), named(name));
+      await tap('pass_all', 700);
+      for (const n of [1, 2]) {
+        expect((await there('chest_scene')) && !(await there('fair_rest')), `${w}: «Забрать всё» — открывается сундук ${n}`);
+        await pic(`chest${n}`);
+        await go(page, 5000);
+        await pic(`chest${n}-open`);
+        await tap('chest_take', 1500);
+      }
+      expect(!(await there('chest_scene')) && (await there('fair_rest')), `${w}: после сундуков — остальные награды`);
+      await pic('rest');
       const all = await state(page);
       expect(all.pass.free.length === 11 && all.pass.paid.length === 11, `${w}: «Забрать всё» — обе дорожки до 11-й ступени`);
       expect(all.inventory.some((q) => q.type === 'scarecrow_gold'), `${w}: золотое пугало на складе`);
@@ -2350,6 +2361,113 @@ try {
     });
     await Promise.all(fair);
     if (part === 'pass') throw 0;
+    // ── Окна закрывает крестик ──
+    const modals = only('modals').map(async (size) => {
+      const w = size.width;
+      const save: SaveData = { ...emptySave(), level: 60, coins: 300, farmerSeen: 99, chests: 9 };
+      save.pass = { ...save.pass, season: 1, start: dayKey(Date.now()), points: 3 * PASS.perTier, seen: Date.now() - 1000 };
+      const page = await open(size, save);
+      const farm = <T>(p: Page, code: string) => p.evaluate((c) => (0, eval)(`(s) => ${c}`)((window as any).game.scene.getScene('Farm')), code) as Promise<T>;
+      const opened = (p: Page) => farm<boolean>(p, `!!${named('close')}`);
+      /** Мимо окна: снизу по центру. */
+      const out = { x: size.width / 2, y: size.height - 6 };
+      const windows = [['shop', `s.shop('build')`], ['pass', 's.openFair()'], ['levels', 's.levels()']] as const;
+      const show = async (p: Page, code: string) => {
+        await farm(p, `void ${code}`);
+        await go(p, 700);
+      };
+      /** Палец лёг на список и поднялся за краем окна. */
+      const swipe = async (p: Page) => {
+        const l = await ui(p, named('list'));
+        await draw(p);
+        await p.mouse.move(l.x, l.y + 60);
+        await p.mouse.down();
+        await go(p, 60);
+        const held = await farm<boolean>(p, `${named('list')}.busy`);
+        await p.mouse.move(out.x, out.y, { steps: 6 });
+        await go(p, 100);
+        await p.mouse.up();
+        await go(p, 400);
+        expect(held, `${w}: палец взялся за список`);
+      };
+      for (const [name, code] of windows) {
+        await show(page, code);
+        await swipe(page);
+        expect(await opened(page), `${w}: ${name} — прокрутка с отпусканием за краем не закрывает`);
+        await click(page, out, 600);
+        expect(await opened(page), `${w}: ${name} — тап по затемнению не закрывает`);
+        await click(page, await ui(page, named('close')), 600);
+        expect(!(await opened(page)), `${w}: ${name} — крестик закрывает`);
+      }
+      // Окно входа — HTML, правило то же.
+      const auth = async (p: Page) => {
+        await p.evaluate(`import('/src/ui/AuthDialog.ts').then((m) => void m.openAuthDialog('login'))`);
+        const html = () => p.locator('.hl-auth').count();
+        const box = (await p.locator('.hl-auth h2, .hl-auth p').first().boundingBox())!;
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await p.mouse.down();
+        await p.mouse.move(out.x, out.y, { steps: 5 });
+        await p.mouse.up();
+        const swiped = await html();
+        await p.mouse.click(out.x, out.y);
+        return [swiped, await html()];
+      };
+      expect((await auth(page)).join() === '1,1', `${w}: окно входа — ни свайп, ни тап мимо не закрывают`);
+      await page.locator('.hl-auth__close').click();
+      expect((await page.locator('.hl-auth').count()) === 0, `${w}: окно входа — крестик закрывает`);
+      // «Назад» на уровне закрывает окно бустера, а не уводит на ферму.
+      const back = await page.evaluate(() => {
+        const g = (window as any).game;
+        g.scene.getScene('Farm').scene.start('Level', { level: 24 });
+        g.scene.processQueue();
+        const s = g.scene.getScene('Level');
+        const run = (ms: number) => { for (let k = 0; k < ms; k += 33) s.sys.step(((window as any).hlNow += 33), 33); };
+        const windows = () => s.children.list.filter((o: any) => o.content && o.close).length;
+        s.tweens.getDelta = () => 33;
+        s.buyWindow('tow');
+        run(500);
+        const was = windows();
+        s.input.keyboard.emit('keydown-ESC');
+        run(500);
+        g.scene.processQueue();
+        return [was, windows(), g.scene.isActive('Level')].join();
+      });
+      expect(back === '1,0,true', `${w}: «Назад» закрывает окно бустера, уровень остаётся (${back})`);
+      await page.context().close();
+      // Настройка с сервера: закрывает честный тап снаружи, и только он.
+      const tapOut = await open(size, save, 'ru', '&coach=off&rc=build_time_mult:0,modal_tap_outside:1');
+      for (const [name, code] of windows) {
+        await show(tapOut, code);
+        await swipe(tapOut);
+        expect(await opened(tapOut), `${w}: ${name}, настройка включена — свайп изнутри наружу не закрывает`);
+        await go(tapOut, 1500);
+        await drag(tapOut, { x: out.x - 60, y: out.y }, { x: out.x + 60, y: out.y });
+        expect(await opened(tapOut), `${w}: ${name}, настройка включена — сдвиг по затемнению не закрывает`);
+        if (name !== 'pass') {
+          // Список брошен и едет.
+          const l = await ui(tapOut, named('list'));
+          await draw(tapOut);
+          await tapOut.mouse.move(l.x, l.y + 200);
+          await tapOut.mouse.down();
+          for (const y of [160, 110, 50]) {
+            await tapOut.mouse.move(l.x, l.y + y);
+            await go(tapOut, 16);
+          }
+          await tapOut.mouse.up();
+          await go(tapOut, 33);
+          const busy = await farm<boolean>(tapOut, `${named('list')}.busy`);
+          await click(tapOut, out, 300);
+          expect(busy && (await opened(tapOut)), `${w}: ${name}, настройка включена — пока список едет, тап не закрывает (${busy}, ${await opened(tapOut)})`);
+          await go(tapOut, 5000);
+        }
+        await click(tapOut, out, 600);
+        expect(!(await opened(tapOut)), `${w}: ${name}, настройка включена — тап снаружи закрывает`);
+      }
+      expect((await auth(tapOut)).join() === '1,0', `${w}: окно входа, настройка включена — закрывает только тап`);
+      await tapOut.context().close();
+    });
+    await Promise.all(modals);
+    if (part === 'modals') throw 0;
     // Сервер картинок отвечает 503: временный сбой не заметен, постоянный — вся игра кодом, без падения.
     if (!part || part === 'load') {
       await Promise.all([2, Infinity].map(async (fails) => {

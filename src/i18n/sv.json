@@ -493,6 +493,7 @@
   "pass_open": "Öppna mässan",
   "pass_open_note": "Öppnar guldraden: klöver, guldkistor och 3 sällsynta dekorationer. Gåvor från klarade steg är dina direkt",
   "pass_all": "Ta alla",
+  "pass_all_rest": "Fler gåvor från Mässan",
   "pass_need": "Öppnas på steg {n}",
   "pass_over": "Mässan är slut",
   "pass_over_note": "Här är gåvorna du inte tog",

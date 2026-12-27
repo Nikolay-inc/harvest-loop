@@ -493,6 +493,7 @@
   "pass_open": "Vásár megnyitása",
   "pass_open_note": "Megnyitja az arany sort: lóhere, aranyládák és 3 ritka dísz. A teljesített fokok ajándékai azonnal a tieid",
   "pass_all": "Mindet elveszem",
+  "pass_all_rest": "További vásári ajándékok",
   "pass_need": "A(z) {n}. fokon nyílik",
   "pass_over": "Véget ért a vásár",
   "pass_over_note": "Itt vannak a megmaradt ajándékok",

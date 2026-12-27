@@ -15,6 +15,7 @@ import { REWARD } from '../data/rewards';
 import { PLOT_PRICES } from '../farm/map';
 import { OFFER_CONTENT, OFFER_KEYS, OFFERS, parseContent } from '../monetization/offers';
 import { AD_RULES, PRODUCTS, SHOP_RULES } from '../monetization/rules';
+import { MODAL } from '../ui/outside';
 
 /** Ключ → [по умолчанию, от, до]; true/false — флаг; строка — как описано рядом. Вне границ — по умолчанию. */
 export const REMOTE = {
@@ -104,6 +105,8 @@ export const REMOTE = {
   offer_s_content: 'gems:100,boosters:3,coins:500',
   offer_m_content: 'gems:300,boosters:6,coins:1500',
   offer_l_content: 'gems:450,boosters:8,coins:2500,decor:120',
+  // Окна: закрывать ли тапом по затемнению (обычно — только крестиком).
+  modal_tap_outside: false,
 } as const satisfies Record<string, readonly [number, number, number] | boolean | string>;
 
 export type RemoteKey = keyof typeof REMOTE;
@@ -184,6 +187,7 @@ export function applyRemote(v: RemoteValues) {
   Object.assign(PASS, { enabled: v.pass_enabled, id: v.season_id, start: v.season_start, price: v.pass_premium_price, perTier: v.pass_tier_points, quest: v.pass_points_quest, chest: v.pass_points_chest, win: v.pass_points_win, replay: v.pass_points_replay });
   Object.assign(OFFERS, { enabled: v.offer_enabled, durationMs: v.offer_duration_min * 60_000, cooldownMs: v.offer_cooldown_h * 3600_000 });
   for (const k of OFFER_KEYS) OFFERS.content[k] = parseContent(v[`${k}_content`], OFFER_CONTENT[k]);
+  MODAL.tapOutside = v.modal_tap_outside;
   Object.assign(MARKET, { enabled: v.market_enabled, anchor: v.market_anchor, every: v.market_every, days: v.market_days });
 }
 

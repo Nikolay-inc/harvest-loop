@@ -415,6 +415,10 @@ export class FarmScene extends Phaser.Scene {
     track('pass_open', { season: this.save.pass.season, tier: tierOf(this.save) });
     openPass(this, {
       got: (r, chest) => this.reward(t('pass_title'), r, chest ? { chest: true, gold: chest === 'gold' } : {}),
+      gotAll: ({ chests, rest }) => {
+        for (const c of chests) this.reward(t('pass_title'), c.reward, { chest: true, gold: c.kind === 'gold' });
+        if (rest) this.reward(t(chests.length ? 'pass_all_rest' : 'pass_title'), rest, { name: 'fair_rest' });
+      },
       more: () => this.moreGems(),
     });
   }
@@ -742,14 +746,18 @@ export class FarmScene extends Phaser.Scene {
     this.nextReward();
   }
 
-  private reward(title: string, r: Reward, opts: { chest?: boolean; gold?: boolean; note?: string; above?: () => ReturnType<typeof addFarmerNews> } = {}) {
+  private reward(title: string, r: Reward, opts: { chest?: boolean; gold?: boolean; note?: string; name?: string; above?: () => ReturnType<typeof addFarmerNews> } = {}) {
     for (const id of tractorsOf(r)) track('tractor_unlock', { id, via: 'reward' });
     if (opts.chest) {
       this.held += r.coins;
       this.heldGems += r.gems ?? 0;
       this.refresh();
       this.rewards.push(() => openChest(this, title, r, { gold: opts.gold, above: opts.above?.(), onTake: (loot) => this.takeLoot(loot, r) }));
-    } else this.rewards.push(() => openReward(this, title, r, opts));
+    } else this.rewards.push(() => {
+        const win = openReward(this, title, r, opts);
+        win.setName(opts.name ?? 'reward');
+        return win;
+      });
     this.nextReward();
   }
 

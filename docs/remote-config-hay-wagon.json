@@ -493,6 +493,12 @@
         "value": "gems:450,boosters:8,coins:2500,decor:120"
       },
       "valueType": "STRING"
+    },
+    "modal_tap_outside": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "valueType": "BOOLEAN"
     }
   }
 }
