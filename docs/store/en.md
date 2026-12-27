@@ -21,7 +21,7 @@ Hay Wagon is a relaxing puzzle with no timers and no lives. The harvest you gath
 A FARM OF YOUR OWN
 • One big farm that grows from a homestead into a town
 • Place and move everything the way you like
-• Hens, mills and dairies bring coins while you are away
+• Raise animals, bake bread, churn butter and sell it all at your own stall
 
 SOMETHING NEW EVERY DAY
 • A picture level of the day with a double harvest
@@ -37,7 +37,7 @@ PLAY YOUR WAY
 • Play offline, save to the cloud if you wish
 • 33 languages
 
-Free to play. Reward videos play only when you choose; the store has clover (it speeds things up and buys rare decor), No Ads and occasional limited-time packs. Every level and building is available without paying.
+Free to play, with short ads between some levels. Reward videos play only when you choose; the store has clover (it speeds things up and buys rare decor), No Ads and occasional limited-time packs. Every level and building is available without paying.
 
 ## App Store
 

@@ -11,6 +11,7 @@ import { addBot, openGame, run, startStage, winner, type Size } from './stage';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Размеры, которые принимают сторы. */
 const DEVICES: Record<string, Size> = {
+  iphone63: { width: 402, height: 874, dpr: 3 }, // 1206×2622 — этот размер App Store требует
   iphone67: { width: 430, height: 932, dpr: 3 }, // 1290×2796
   iphone65: { width: 414, height: 896, dpr: 3 }, // 1242×2688
   ipad129: { width: 1024, height: 1366, dpr: 2 }, // 2048×2732
