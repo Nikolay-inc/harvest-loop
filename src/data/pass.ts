@@ -245,7 +245,7 @@ export const WEEKLY: Record<string, WeekTask> = {
   perfect: { on: 'perfect', side: 'level', goal: by(24, 25, 26), points: 250 },
   spare: { on: 'spare', side: 'level', goal: by(34, 36, 38), points: 250 },
   booster: { on: 'booster', side: 'level', goal: by(10, 14, 14), points: 200 },
-  harvest: { on: 'harvest', side: 'level', goal: by(3400, 4400, 5200), points: 250 },
+  harvest: { on: 'harvest', side: 'level', goal: by(2500, 4200, 4400), points: 250 },
   carrot: crop('carrot'),
   cabbage: crop('cabbage'),
   wheat: crop('wheat'),

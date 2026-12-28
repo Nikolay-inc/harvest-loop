@@ -11,7 +11,7 @@ import { setMovesExtra } from '../data/levels';
 import { GEMS } from '../data/gems';
 import { MARKET } from '../data/market';
 import { PASS } from '../data/pass';
-import { REWARD } from '../data/rewards';
+import { HARVEST_CURVE, parseCurve, REWARD } from '../data/rewards';
 import { PLOT_PRICES } from '../farm/map';
 import { OFFER_CONTENT, OFFER_KEYS, OFFERS, parseContent } from '../monetization/offers';
 import { AD_RULES, PRODUCTS, SHOP_RULES } from '../monetization/rules';
@@ -20,8 +20,10 @@ import { MODAL } from '../ui/outside';
 /** Ключ → [по умолчанию, от, до]; true/false — флаг; строка — как описано рядом. Вне границ — по умолчанию. */
 export const REMOTE = {
   // Награды за уровень.
-  // Урожай: 1 — по 2 за грядку; опыт фермера от него не меняется.
+  // Урожай: общий множитель (с 11-го уровня) и сколько за грядку по уровням («уровень:множитель», между точками — по прямой).
+  // Опыт фермера от них не меняется.
   reward_harvest_mult: [1, 0.2, 5],
+  reward_harvest_curve: HARVEST_CURVE,
   reward_coins_base: [20, 0, 500],
   reward_coins_per_level: [4, 0, 100],
   reward_move_bonus: [5, 0, 100],
@@ -156,7 +158,7 @@ const coins = (n: number, k: number) => Math.max(1, Math.round(n * k));
 
 /** Разложить значения по правилам игры. Повторный вызов считает от исходных чисел. */
 export function applyRemote(v: RemoteValues) {
-  Object.assign(REWARD, { harvestMult: v.reward_harvest_mult, base: v.reward_coins_base, perLevel: v.reward_coins_per_level, moveBonus: v.reward_move_bonus });
+  Object.assign(REWARD, { curve: parseCurve(v.reward_harvest_curve) ?? parseCurve(HARVEST_CURVE)!, harvestMult: v.reward_harvest_mult, base: v.reward_coins_base, perLevel: v.reward_coins_per_level, moveBonus: v.reward_move_bonus });
   setMovesExtra(parseMoves(v.level_moves_extra));
   for (const [k, item] of Object.entries(ITEMS) as [string, ItemDef][]) {
     const b = baseItems[k];

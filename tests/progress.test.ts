@@ -101,6 +101,11 @@ describe('задания дня', () => {
   });
 });
 
+it('урожая за грядку: до 10-го уровня — как было, после урока меньше, на плотных уровнях снова больше', () => {
+  expect([1, 5, 10, 12, 30, 60, 105, 200, 1000].map((l) => levelReward(l, 100, 0, 1, false).harvest)).toEqual([230, 230, 230, 160, 170, 230, 180, 220, 230]);
+  expect(levelReward(11, 100, 0, 1, false).harvest).toBe(195);
+});
+
 it('награда уровня: повтор даёт пятую часть', () => {
   expect(levelReward(10, 49, 2, 1.1, false)).toEqual({ harvest: 124, xp: 54, coins: 70, bonus: 10 });
   expect(levelReward(10, 49, 2, 1.1, true)).toEqual({ harvest: 25, xp: 11, coins: 14, bonus: 2 });

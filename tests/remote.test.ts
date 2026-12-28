@@ -49,6 +49,19 @@ describe('настройки с сервера', () => {
     expect(levelReward(1, 10, 0, 1, false).coins).toBe(104);
     expect(levelData(10).moves).toBe(moves + 2);
   });
+  it('урожай за уровни: общий множитель не трогает первые десять, кривая — по точкам, ошибка в ней — прежняя', () => {
+    const at = (l: number) => levelReward(l, 100, 0, 1, false).harvest;
+    const was = [5, 10, 11, 30, 60].map(at);
+    set({ reward_harvest_mult: 0.5 });
+    expect([5, 10].map(at)).toEqual(was.slice(0, 2));
+    [11, 30, 60].forEach((l, i) => expect(Math.abs(at(l) - was[i + 2] / 2)).toBeLessThanOrEqual(1));
+    set({ reward_harvest_curve: '10:2, 20:1' });
+    expect([1, 10, 15, 20, 900].map(at)).toEqual([200, 200, 150, 100, 100]);
+    for (const bad of ['20:1,10:2', '10:9', '10:', 'мало']) {
+      set({ reward_harvest_curve: bad });
+      expect([5, 10, 11, 30, 60].map(at), bad).toEqual(was);
+    }
+  });
   it('клевер и «Ярмарка»: цены, наборы, номер и начало сезона', () => {
     set({ pass_premium_price: 250, season_id: 4, season_start: '2027-02-01', gems_pack_m: 220, gems_rush_minutes: 5, gems_rush_curve: 0.5, gems_deco_arch: 90 });
     expect(PASS).toMatchObject({ price: 250, id: 4, start: '2027-02-01' });

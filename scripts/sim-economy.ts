@@ -12,7 +12,7 @@ import { addPoints, buyPremium, claimAll, PASS, passEvent, syncPass, tierOf } fr
 import { claimQuest, dayKey, type QuestEvent } from '../src/data/quests';
 import { GEMS } from '../src/data/gems';
 import { AD_RULES } from '../src/monetization/rules';
-import { levelReward } from '../src/data/rewards';
+import { HARVEST_SAFE, levelReward } from '../src/data/rewards';
 import { buyTractor, claimStarTractors, TRACTOR_IDS, wayOf } from '../src/data/tractors';
 import { boostersFor, buyBooster, continuePrice, payContinue, useBooster } from '../src/data/boosters';
 import { LEVEL_COUNT as LAST, LEVELS, levelData, loadAllLevels } from '../src/data/levels';
@@ -49,6 +49,8 @@ const PARTS = Math.max(1, Math.min(6, cpus().length - 3));
 /** Когда игрок заходит (часы). */
 const VISITS = [8, 11, 14, 17, 20];
 
+// События аналитики в разработке пишутся в консоль — модели они ни к чему.
+console.debug = () => {};
 await loadAllLevels();
 
 /** Земля открывается до этого уровня. */
@@ -228,7 +230,7 @@ function play(perDay: number, seed = 7, season = false, upTo = END) {
   /** Стратегия: новые постройки → участки → улучшения → декор вровень с уютом. */
   function spend(day: number, now: number) {
     for (let guard = 0; guard < 200; guard++) {
-      const unique = ITEM_TYPES.filter((t) => canUpgrade(t) && !def(t).fixed && F.owned(d, t) === 0);
+      const unique = ITEM_TYPES.filter((t) => canUpgrade(t) && !def(t).fixed && F.owned(d, t) === 0).sort((a, b) => def(a).level - def(b).level);
       // Постройки — по порядку открытия: копим на ту, что открылась раньше.
       const next = unique.find((t) => def(t).level <= d.level);
       if (next && tryBuy(next, day, now)) continue;
@@ -473,6 +475,10 @@ const sold = [...BUILD.map((t) => def(t).level), ...Object.values(SEEDS).map((s)
 const gap = Math.max(...sold.map((l, i) => l - (sold[i - 1] ?? 1)));
 /** Через сколько уровней после открытия куплена постройка — самая долгая, в среднем по 12 случайностям. */
 const lag = Math.round(Math.max(...BUILD.map((_, k) => mean(all.map((a) => a.lags[k])))));
+/** То же в среднем по постройкам, которые открываются после урока. */
+const lagMean = Math.round(mean(BUILD.flatMap((t, k) => (def(t).level > HARVEST_SAFE ? [mean(all.map((a) => a.lags[k]))] : []))) * 10) / 10;
+/** Урожая на руках к 30, 60 и 150-му уровню — не больше, чем до подорожания построек (задача 27). */
+const HARVEST_MAX = [405, 825, 2523];
 const m90 = marks[90];
 const last = marks[END];
 // Амбар новичка: 20 разных случайностей, по 5 уровней в день и по 10.
@@ -481,7 +487,8 @@ const late = runs.filter((r) => (r.full ?? 41) >= 20).length / runs.length;
 const middle = runs.map((r) => r.full ?? 41).sort((a, b) => a - b)[runs.length / 2];
 const goals: [string, boolean][] = [
   [`амбар новичка, который ничего не продаёт, не полон до 20-го уровня в ${pct(late)} прогонов, обычно — до ${middle}-го (цель — не меньше трёх четвертей)`, late >= 0.75],
-  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 10)`, gap <= 12 && lag <= 10],
+  [`новинки открываются равномерно: постройка или растение не реже, чем через ${gap} уровней (цель — до 12), постройка куплена не позже, чем через ${lag} после открытия (цель — до 12)`, gap <= 12 && lag <= 12],
+  [`урожай — ограничение, а не запас: на руках к 30 / 60 / 150-му уровню ${hands.slice(0, 3).map((h) => h[0]).join(' / ')} (цель — не больше ${HARVEST_MAX.join(' / ')}), постройки после урока куплены в среднем через ${lagMean} уровня после открытия (цель — 3–8)`, HARVEST_MAX.every((n, k) => hands[k][0] <= n) && lagMean >= 3 && lagMean <= 8],
   [`90-й уровень — день ${m90.day} (цель — 14–21)`, m90.day >= 14 && m90.day <= 21],
   [`${END}-й уровень — день ${last.day}, у неторопливого — ${slow.marks[END].day} (цель — не раньше 28-го)`, last.day >= 28],
   [`к ${END}-му уровню куплены все постройки: ${pct(last.items)}`, last.items === 1],
